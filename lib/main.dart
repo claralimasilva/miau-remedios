@@ -5,6 +5,7 @@ import 'dart:typed_data';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:flutter_ota_update/flutter_ota_update.dart';
@@ -30,6 +31,7 @@ Color get alertBorder => _darkPalette ? const Color(0xFF704459) : const Color(0x
 Color get disabledSurface => _darkPalette ? const Color(0xFF403640) : const Color(0xFFE9E2E6);
 
 final notifications = FlutterLocalNotificationsPlugin();
+const _notificationSettingsChannel = MethodChannel('miau_remedios/notification_settings');
 
 
 class AppUpdateService {
@@ -127,6 +129,24 @@ Future<void> main() async {
   });
 }
 
+class NotificationAccess {
+  static Future<bool> notificationsEnabled() async {
+    final plugin = notifications.resolvePlatformSpecificImplementation<
+        AndroidFlutterLocalNotificationsPlugin>();
+    return await plugin?.areNotificationsEnabled() ?? false;
+  }
+
+  static Future<bool> exactAlarmsEnabled() async {
+    final plugin = notifications.resolvePlatformSpecificImplementation<
+        AndroidFlutterLocalNotificationsPlugin>();
+    return await plugin?.canScheduleExactNotifications() ?? false;
+  }
+
+  static Future<void> openSettings() async {
+    await _notificationSettingsChannel.invokeMethod<void>('openNotificationSettings');
+  }
+}
+
 class NotificationService {
   static Future<void>? _initializing;
   static const channelId = 'medication_reminders_v6';
@@ -157,7 +177,7 @@ class NotificationService {
       audioAttributesUsage: AudioAttributesUsage.notification,
     );
     await androidPlugin?.createNotificationChannel(channel);
-    await androidPlugin?.requestNotificationsPermission();
+    // A permissão é solicitada pela interface após a primeira tela carregar.
   }
 
   static Future<void> scheduleDaily({
@@ -750,6 +770,9 @@ class _HomeScreenState extends State<HomeScreen> {
   int tab = 0;
   DateTime _historyDate = DateTime.now();
   int _reportDays = 7;
+  bool _notificationsEnabled = true;
+  bool _exactAlarmsEnabled = true;
+  bool _notificationPromptShown = false;
 
   @override
   void initState() {
@@ -762,6 +785,11 @@ class _HomeScreenState extends State<HomeScreen> {
     if (!mounted) return;
     if (!store.hasProfileName) {
       await _showFirstLaunchNameDialog();
+    }
+    if (!mounted) return;
+    await _refreshNotificationAccess();
+    if (mounted && (!_notificationsEnabled || !_exactAlarmsEnabled)) {
+      _showNotificationAccessDialog();
     }
     if (mounted) await _checkForUpdates();
   }
@@ -835,6 +863,76 @@ class _HomeScreenState extends State<HomeScreen> {
     }
   }
 
+  Future<void> _refreshNotificationAccess() async {
+    try {
+      final notificationsAllowed = await NotificationAccess.notificationsEnabled();
+      final exactAllowed = await NotificationAccess.exactAlarmsEnabled();
+      if (!mounted) return;
+      setState(() {
+        _notificationsEnabled = notificationsAllowed;
+        _exactAlarmsEnabled = exactAllowed;
+      });
+    } catch (error) {
+      debugPrint('Não foi possível consultar as permissões de notificação: $error');
+    }
+  }
+
+  void _showNotificationAccessDialog() {
+    if (_notificationPromptShown || !mounted) return;
+    _notificationPromptShown = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || (_notificationsEnabled && _exactAlarmsEnabled)) return;
+      showDialog<void>(
+        context: context,
+        builder: (dialogContext) => AlertDialog(
+          backgroundColor: blush,
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(26)),
+          title: Text('Ative os lembretes', style: TextStyle(color: ink, fontWeight: FontWeight.w800)),
+          content: Text(
+            'O Miau Remédios precisa de autorização para avisar quando chegar a hora dos medicamentos. Ative as notificações e os alarmes para não perder nenhum horário.',
+            style: TextStyle(color: ink),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext),
+              child: Text('Depois', style: TextStyle(color: muted)),
+            ),
+            FilledButton.icon(
+              style: FilledButton.styleFrom(backgroundColor: pink),
+              onPressed: () async {
+                Navigator.pop(dialogContext);
+                await _requestNotificationAccess();
+              },
+              icon: const Icon(Icons.notifications_active_outlined),
+              label: const Text('Ativar agora'),
+            ),
+          ],
+        ),
+      );
+    });
+  }
+
+  Future<void> _enableNotificationAccess() async {
+    final plugin = notifications.resolvePlatformSpecificImplementation<
+        AndroidFlutterLocalNotificationsPlugin>();
+    try {
+      var granted = await plugin?.requestNotificationsPermission() ?? false;
+      if (!granted) {
+        await NotificationAccess.openSettings();
+      } else {
+        var exact = await plugin?.canScheduleExactNotifications() ?? false;
+        if (!exact) {
+          await plugin?.requestExactAlarmsPermission();
+          exact = await plugin?.canScheduleExactNotifications() ?? false;
+        }
+      }
+    } catch (error) {
+      debugPrint('Falha ao solicitar permissões: $error');
+      try { await NotificationAccess.openSettings(); } catch (_) {}
+    }
+    await _refreshNotificationAccess();
+  }
+
   Future<void> _showFirstLaunchNameDialog() async {
     final controller = TextEditingController();
     final formKey = GlobalKey<FormState>();
@@ -894,7 +992,13 @@ class _HomeScreenState extends State<HomeScreen> {
           _history(),
         ];
         return Scaffold(
-          body: SafeArea(child: pages[tab]),
+          body: SafeArea(child: Column(
+            children: [
+              if (!_notificationsEnabled || !_exactAlarmsEnabled)
+                _notificationWarningBanner(),
+              Expanded(child: pages[tab]),
+            ],
+          )),
           floatingActionButton: tab == 1 ? FloatingActionButton(
             backgroundColor: pink,
             foregroundColor: Colors.white,
@@ -914,6 +1018,55 @@ class _HomeScreenState extends State<HomeScreen> {
           ),
         );
       },
+    );
+  }
+
+  Widget _notificationWarningBanner() {
+    final missingNotifications = !_notificationsEnabled;
+    return Container(
+      width: double.infinity,
+      margin: const EdgeInsets.fromLTRB(14, 10, 14, 6),
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: alertSurface,
+        border: Border.all(color: alertBorder),
+        borderRadius: BorderRadius.circular(18),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(Icons.notifications_off_outlined, color: deepPink),
+          const SizedBox(width: 10),
+          Expanded(child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text('Lembretes desativados', style: TextStyle(color: ink, fontWeight: FontWeight.w800)),
+              const SizedBox(height: 3),
+              Text(
+                missingNotifications
+                  ? 'Ative as notificações em Configurações > Aplicativos > Miau Remédios > Notificações.'
+                  : 'Ative “Alarmes e lembretes” em Configurações > Aplicativos > Miau Remédios para receber avisos no horário certo.',
+                style: TextStyle(color: muted, fontSize: 12),
+              ),
+              const SizedBox(height: 8),
+              Wrap(spacing: 8, runSpacing: 4, children: [
+                TextButton(
+                  onPressed: _requestNotificationAccess,
+                  child: const Text('Tentar ativar'),
+                ),
+                TextButton(
+                  onPressed: () async {
+                    try { await NotificationAccess.openSettings(); } catch (error) {
+                      debugPrint('Não foi possível abrir configurações: $error');
+                    }
+                  },
+                  child: const Text('Abrir configurações'),
+                ),
+              ]),
+            ],
+          )),
+        ],
+      ),
     );
   }
 
@@ -1698,6 +1851,7 @@ class _HomeScreenState extends State<HomeScreen> {
           actions: [TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Fechar'))],
         ),
       );
+      await _refreshNotificationAccess();
     } catch (error) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
