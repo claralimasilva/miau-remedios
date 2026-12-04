@@ -807,7 +807,7 @@ class _HomeScreenState extends State<HomeScreen> {
         builder: (dialogContext) => AlertDialog(
           backgroundColor: blush,
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(26)),
-          title: Text('Uma atualização está disponível!'),
+          title: const Text('Uma atualização está disponível!'),
           content: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 420, maxHeight: 360),
             child: SingleChildScrollView(
@@ -829,7 +829,7 @@ class _HomeScreenState extends State<HomeScreen> {
                     Text(notes, style: TextStyle(color: ink)),
                   ],
                   const SizedBox(height: 12),
-                  Text('O download será feito pelo navegador. Para concluir, abra o APK e confirme a atualização no Android.',
+                  Text('O APK será baixado pelo próprio aplicativo. O Android solicitará confirmação para instalar.',
                     style: TextStyle(color: muted, fontSize: 12)),
                 ],
               ),
@@ -842,19 +842,12 @@ class _HomeScreenState extends State<HomeScreen> {
             ),
             FilledButton.icon(
               style: FilledButton.styleFrom(backgroundColor: pink),
-              onPressed: () async {
-                final uri = Uri.tryParse(update['downloadUrl'] ?? '');
-                if (uri == null) return;
-                final opened = await launchUrl(uri, mode: LaunchMode.externalApplication);
-                if (dialogContext.mounted) Navigator.pop(dialogContext);
-                if (!opened && mounted) {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(content: Text('Não foi possível abrir o link de download.')),
-                  );
-                }
+              onPressed: () {
+                Navigator.pop(dialogContext);
+                _downloadAutomaticUpdate();
               },
               icon: const Icon(Icons.download),
-              label: Text('Atualizar'),
+              label: const Text('Atualizar'),
             ),
           ],
         ),
@@ -862,6 +855,81 @@ class _HomeScreenState extends State<HomeScreen> {
     } catch (error, stack) {
       debugPrint('Não foi possível verificar atualizações: $error');
       debugPrintStack(stackTrace: stack);
+    }
+  }
+
+  Future<void> _downloadAutomaticUpdate() async {
+    const updater = FlutterOtaUpdate(
+      owner: 'claralimasilva',
+      repo: 'miau-remedios',
+      assetPattern: RegExp(r'^miau-remedios-[0-9]+\\.[0-9]+\\.[0-9]+\\.apk$'),
+    );
+
+    var downloadingDialogOpen = true;
+    StateSetter? updateProgressState;
+    double? progress;
+
+    showDialog<void>(
+      context: context,
+      barrierDismissible: false,
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (dialogContext, setDialogState) {
+          updateProgressState = setDialogState;
+          return AlertDialog(
+            backgroundColor: blush,
+            title: Text('Baixando atualização', style: TextStyle(color: ink, fontWeight: FontWeight.w800)),
+            content: Column(mainAxisSize: MainAxisSize.min, children: [
+              LinearProgressIndicator(value: progress, color: pink),
+              const SizedBox(height: 12),
+              Text(progress == null ? 'Conectando ao GitHub...' : '${(progress! * 100).round()}%',
+                style: TextStyle(color: muted)),
+            ]),
+          );
+        },
+      ),
+    );
+
+    try {
+      final release = await updater.checkForUpdate();
+      if (release == null) {
+        if (mounted && downloadingDialogOpen) {
+          Navigator.of(context, rootNavigator: true).pop();
+          downloadingDialogOpen = false;
+        }
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('A atualização não está mais disponível.')),
+          );
+        }
+        return;
+      }
+
+      await updater.downloadAndInstall(
+        release,
+        onProgress: (received, total) {
+          if (total > 0) {
+            final value = (received / total).clamp(0.0, 1.0).toDouble();
+            updateProgressState?.call(() => progress = value);
+          }
+        },
+      );
+      // O plugin conclui quando o instalador do Android é aberto.
+      if (mounted && downloadingDialogOpen) {
+        Navigator.of(context, rootNavigator: true).pop();
+        downloadingDialogOpen = false;
+      }
+    } catch (error, stack) {
+      if (mounted && downloadingDialogOpen) {
+        Navigator.of(context, rootNavigator: true).pop();
+        downloadingDialogOpen = false;
+      }
+      debugPrint('Falha ao baixar atualização automática: $error');
+      debugPrintStack(stackTrace: stack);
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Não foi possível baixar a atualização: $error')),
+        );
+      }
     }
   }
 
