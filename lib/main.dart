@@ -554,8 +554,9 @@ class MedicationStore extends ChangeNotifier {
         record.dateKey == date && record.scheduledTime == doseSlot);
     if (alreadyRecorded) return false;
 
-    final today = doseDateKey(DateTime.now());
-    final awardedCoins = date == today;
+    // Toda tomada confirmada pelo usuário, inclusive quando registrada
+    // depois da meia-noite, recebe moedas. O histórico impede duplicidade.
+    const awardedCoins = true;
     // Registros retroativos documentam uma tomada passada, mas não podem
     // descontar do estoque atual do aparelho.
     final consumed = date == today && medication.stockRemaining != null
