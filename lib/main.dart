@@ -1,7 +1,9 @@
 import 'dart:convert';
+import 'dart:io';
 import 'dart:math' as math;
 import 'dart:typed_data';
 import 'package:intl/date_symbol_data_local.dart';
+import 'package:package_info_plus/package_info_plus.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
@@ -10,6 +12,7 @@ import 'package:intl/intl.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:timezone/data/latest.dart' as tzdata;
 import 'package:timezone/timezone.dart' as tz;
+import 'package:url_launcher/url_launcher.dart';
 
 bool get _darkPalette => store.themePreference == 'dark' ||
     (store.themePreference == 'system' &&
@@ -27,6 +30,64 @@ Color get alertBorder => _darkPalette ? const Color(0xFF704459) : const Color(0x
 Color get disabledSurface => _darkPalette ? const Color(0xFF403640) : const Color(0xFFE9E2E6);
 
 final notifications = FlutterLocalNotificationsPlugin();
+
+
+class AppUpdateService {
+  static const _releaseApi =
+      'https://api.github.com/repos/claralimasilva/miau-remedios/releases/latest';
+
+  static Future<Map<String, String>?> check() async {
+    final packageInfo = await PackageInfo.fromPlatform();
+    final client = HttpClient()..connectionTimeout = const Duration(seconds: 8);
+    try {
+      final request = await client.getUrl(Uri.parse(_releaseApi))
+          .timeout(const Duration(seconds: 10));
+      request.headers.set(HttpHeaders.acceptHeader, 'application/vnd.github+json');
+      request.headers.set(HttpHeaders.userAgentHeader, 'Miau-Remedios-Android');
+      final response = await request.close().timeout(const Duration(seconds: 10));
+      if (response.statusCode != HttpStatus.ok) return null;
+      final body = await utf8.decoder.bind(response).join()
+          .timeout(const Duration(seconds: 10));
+      final release = jsonDecode(body) as Map<String, dynamic>;
+      final tag = (release['tag_name'] as String? ?? '').replaceFirst(RegExp(r'^[vV]'), '');
+      if (tag.isEmpty || !_isNewer(tag, packageInfo.version)) return null;
+
+      final assets = (release['assets'] as List<dynamic>? ?? const []);
+      final apk = assets.cast<Map<String, dynamic>>().where((asset) =>
+          (asset['name'] as String? ?? '').toLowerCase().endsWith('.apk')).firstOrNull;
+      final downloadUrl = apk?['browser_download_url'] as String?;
+      if (downloadUrl == null || downloadUrl.isEmpty) return null;
+
+      return {
+        'version': tag,
+        'currentVersion': packageInfo.version,
+        'notes': (release['body'] as String? ?? '').trim(),
+        'downloadUrl': downloadUrl,
+      };
+    } finally {
+      client.close(force: true);
+    }
+  }
+
+  static bool _isNewer(String latest, String installed) {
+    List<int> numbers(String value) => value
+        .replaceFirst(RegExp(r'^[vV]'), '')
+        .split('+')
+        .first
+        .split('.')
+        .map((part) => int.tryParse(part) ?? 0)
+        .toList();
+    final a = numbers(latest);
+    final b = numbers(installed);
+    for (var i = 0; i < (a.length > b.length ? a.length : b.length); i++) {
+      final left = i < a.length ? a[i] : 0;
+      final right = i < b.length ? b[i] : 0;
+      if (left != right) return left > right;
+    }
+    return false;
+  }
+}
+
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -698,10 +759,80 @@ class _HomeScreenState extends State<HomeScreen> {
 
   Future<void> _loadAndRequestName() async {
     await store.load();
-    if (!mounted || store.hasProfileName) return;
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted && !store.hasProfileName) _showFirstLaunchNameDialog();
-    });
+    if (!mounted) return;
+    if (!store.hasProfileName) {
+      await _showFirstLaunchNameDialog();
+    }
+    if (mounted) await _checkForUpdates();
+  }
+
+  Future<void> _checkForUpdates() async {
+    try {
+      final update = await AppUpdateService.check();
+      if (!mounted || update == null) return;
+      final notes = update['notes'] ?? '';
+      await showDialog<void>(
+        context: context,
+        barrierDismissible: true,
+        builder: (dialogContext) => AlertDialog(
+          backgroundColor: blush,
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(26)),
+          title: Text('Uma atualização está disponível!'),
+          content: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 420, maxHeight: 360),
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  CatFace(size: 76),
+                  const SizedBox(height: 10),
+                  Text('Miau Remédios ${update['version']}',
+                    style: TextStyle(color: deepPink, fontWeight: FontWeight.w800)),
+                  const SizedBox(height: 6),
+                  Text('Versão instalada: ${update['currentVersion']}',
+                    style: TextStyle(color: muted, fontSize: 12)),
+                  if (notes.isNotEmpty) ...[
+                    const SizedBox(height: 14),
+                    Text('O que mudou', style: TextStyle(color: ink, fontWeight: FontWeight.w700)),
+                    const SizedBox(height: 5),
+                    Text(notes, style: TextStyle(color: ink)),
+                  ],
+                  const SizedBox(height: 12),
+                  Text('O download será feito pelo navegador. Para concluir, abra o APK e confirme a atualização no Android.',
+                    style: TextStyle(color: muted, fontSize: 12)),
+                ],
+              ),
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext),
+              child: Text('Agora não', style: TextStyle(color: muted)),
+            ),
+            FilledButton.icon(
+              style: FilledButton.styleFrom(backgroundColor: pink),
+              onPressed: () async {
+                final uri = Uri.tryParse(update['downloadUrl'] ?? '');
+                if (uri == null) return;
+                final opened = await launchUrl(uri, mode: LaunchMode.externalApplication);
+                if (dialogContext.mounted) Navigator.pop(dialogContext);
+                if (!opened && mounted) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(content: Text('Não foi possível abrir o link de download.')),
+                  );
+                }
+              },
+              icon: const Icon(Icons.download),
+              label: Text('Atualizar'),
+            ),
+          ],
+        ),
+      );
+    } catch (error, stack) {
+      debugPrint('Não foi possível verificar atualizações: $error');
+      debugPrintStack(stackTrace: stack);
+    }
   }
 
   Future<void> _showFirstLaunchNameDialog() async {
