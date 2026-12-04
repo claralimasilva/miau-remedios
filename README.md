@@ -1,40 +1,62 @@
-# Miau Remédios — versão 1.0.14
+# Miau Remédios
 
-## Novidades desta versão
+Aplicativo Flutter para organizar medicamentos, acompanhar horários de uso e manter um histórico dos registros de doses.
 
-- Um medicamento pode ter vários horários no mesmo dia (por exemplo, 07:00, 13:00 e 21:00); cada horário é uma dose independente.
-- Cada horário recebe um alarme diário independente, com identificador próprio.
-- A tela inicial mostra cada horário como uma dose separada, e a progressão diária considera a quantidade de horários cadastrados.
-- Cada dose pode ser registrada/desfeita independentemente; o histórico identifica a dose pelo medicamento, data e horário previsto. Ao marcar, o app também registra a hora real da tomada, que pode ser corrigida no histórico.
-- O histórico e os relatórios continuam organizados por data, com registro do horário real da tomada.
-- As notificações antigas de versões anteriores são canceladas durante a migração para evitar lembretes duplicados.
-- Configurações agora incluem **Verificar atualizações**, que consulta as GitHub Releases, compara a versão instalada, baixa o APK e valida seu SHA-256 antes de abrir o instalador do Android.
-- O instalador do Android ainda exige confirmação do usuário. Na primeira atualização, o Android também pode pedir autorização para instalar aplicativos desconhecidos.
+## Sobre o projeto
 
-## Compatibilidade e dados
+O Miau Remédios foi desenvolvido para ajudar no acompanhamento da rotina de medicamentos por meio de uma interface simples e de recursos de organização e registro.
 
-- Medicamentos salvos nas versões anteriores são migrados automaticamente: o horário antigo vira o primeiro horário do novo esquema.
-- Medicamentos, perfil, moedas, skins e histórico continuam armazenados localmente no aparelho. Não há sincronização de dados pessoais com o GitHub.
-- O APK de atualização precisa manter o mesmo `applicationId` e a mesma chave de assinatura da instalação existente, caso contrário o Android não permitirá atualizar por cima.
+Entre os recursos do aplicativo estão:
+
+- Cadastro e gerenciamento de medicamentos.
+- Configuração de um ou mais horários para cada medicamento.
+- Notificações locais para lembrar os horários cadastrados.
+- Registro das doses e consulta ao histórico.
+- Relatórios para acompanhar os registros ao longo do tempo.
+- Perfil, moedas e opções de personalização.
+
+## Tecnologias
+
+- Flutter e Dart
+- Android
+- `flutter_local_notifications` para notificações locais
+- `shared_preferences` para armazenamento local
+
+## Dados e privacidade
+
+Os dados do aplicativo, como medicamentos, perfil e histórico, são armazenados localmente no dispositivo. O projeto não utiliza o GitHub para sincronizar dados pessoais.
+
+## Executar o projeto
+
+Com o Flutter instalado e configurado, na raiz do repositório execute:
+
+```bash
+flutter pub get
+flutter run
+```
 
 ## Gerar APK no Fedora
 
-Extraia o ZIP sobre o projeto existente, preservando a pasta `android` e o `applicationId`. Na raiz do projeto execute:
+Na raiz do projeto, execute:
 
 ```bash
 bash scripts/gerar_apk.sh
 ```
 
-O script executa a configuração Android, `flutter clean`, `flutter pub get` e `flutter build apk --release`. O nome final é derivado automaticamente da versão em `pubspec.yaml`, por exemplo:
+O APK de release é gerado em:
 
-`build/app/outputs/flutter-apk/miau-remedios-1.0.14.apk`
+```text
+build/app/outputs/flutter-apk/
+```
 
-## Atualizações pelo GitHub
+O nome do arquivo é definido pelo script e pela versão configurada em `pubspec.yaml`.
 
-O atualizador está apontado para o repositório público `claralimasilva/miau-remedios`. O botão só poderá encontrar atualizações depois que esse repositório for criado, receber o código-fonte e tiver Releases com um APK compatível. O workflow `.github/workflows/release-apk.yml` compila e publica o APK quando uma tag `vX.Y.Z` é enviada.
+## Publicação de versões
 
-Leia `GITHUB_ATUALIZACOES.md` antes de configurar a primeira publicação. Em especial, confirme a chave que assina o APK atual: o GitHub Actions precisa usar a mesma chave. Não envie keystore, senhas ou tokens para o repositório nem para o chat.
+O repositório possui um workflow do GitHub Actions em `.github/workflows/release-apk.yml`. O envio de uma tag no formato `vX.Y.Z` inicia a compilação e a publicação do APK como uma GitHub Release.
 
-## Som das notificações
+Para configurar ou manter esse processo, consulte [GITHUB_ATUALIZACOES.md](GITHUB_ATUALIZACOES.md). A publicação exige que os segredos de assinatura Android estejam configurados no repositório. Não armazene keystores, senhas ou tokens no controle de versão.
 
-O áudio `android-res/raw/miau_alerta.wav` é o Sweet Kitty Meow do Mixkit. Consulte `AUDIO_CREDITS.txt` para a origem e licença.
+## Créditos
+
+O áudio de notificação utilizado pelo aplicativo está documentado em [AUDIO_CREDITS.txt](AUDIO_CREDITS.txt).
