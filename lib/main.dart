@@ -2139,6 +2139,27 @@ class _MedicationDialogState extends State<MedicationDialog> {
         ...times.map((scheduled) => InputChip(
           avatar: Icon(Icons.alarm, size: 16, color: deepPink),
           label: Text(formatTimeOfDay(scheduled)),
+          tooltip: 'Toque para alterar este horário',
+          onPressed: () async {
+            final selected = await showTimePicker(
+              context: context,
+              initialTime: scheduled,
+            );
+            if (selected == null) return;
+            final formatted = formatTimeOfDay(selected);
+            final duplicate = times.any((existing) =>
+                existing != scheduled && formatTimeOfDay(existing) == formatted);
+            if (duplicate) {
+              setState(() => validationError = 'Esse horário já foi adicionado.');
+              return;
+            }
+            setState(() {
+              final index = times.indexOf(scheduled);
+              if (index >= 0) times[index] = selected;
+              times.sort((a, b) => formatTimeOfDay(a).compareTo(formatTimeOfDay(b)));
+              validationError = null;
+            });
+          },
           onDeleted: times.length > 1 ? () => setState(() => times.remove(scheduled)) : null,
         )),
         ActionChip(
@@ -2164,7 +2185,7 @@ class _MedicationDialogState extends State<MedicationDialog> {
         ),
       ]),
       const SizedBox(height: 4),
-      Text('Você pode adicionar quantos horários forem necessários para cada dia.',
+      Text('Toque em um horário para alterá-lo ou use “Adicionar horário” para incluir outros.',
         style: TextStyle(color: muted, fontSize: 12)),
       if (validationError != null)
         Align(alignment: Alignment.centerLeft, child: Text(
