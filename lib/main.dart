@@ -1584,7 +1584,9 @@ class _HomeScreenState extends State<HomeScreen> {
     ]),
   );
 
-  void _showAbout() {
+  Future<void> _showAbout() async {
+    final packageInfo = await PackageInfo.fromPlatform();
+    if (!mounted) return;
     showDialog<void>(
       context: context,
       builder: (ctx) => AlertDialog(
@@ -1597,7 +1599,7 @@ class _HomeScreenState extends State<HomeScreen> {
           const SizedBox(height: 8),
           Text('Desenvolvido por: Clara Cavalcante', textAlign: TextAlign.center, style: TextStyle(color: ink)),
           const SizedBox(height: 4),
-          Text('Versão 1.0.14', style: TextStyle(color: muted, fontSize: 12)),
+          Text('Versão ${packageInfo.version}', style: TextStyle(color: muted, fontSize: 12)),
         ]),
         actions: [TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Fechar'))],
       ),
