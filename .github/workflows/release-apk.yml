@@ -27,6 +27,11 @@ jobs:
           channel: stable
           cache: true
 
+      - name: Configure Maven Central mirror
+        run: |
+          mkdir -p ~/.gradle/init.d
+          cp .github/gradle/maven_central_mirror.gradle ~/.gradle/init.d/
+
       - name: Prepare version and signing key
         id: meta
         shell: bash
