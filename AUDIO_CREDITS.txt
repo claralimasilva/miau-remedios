@@ -1,0 +1,5 @@
+Audio: Sweet Kitty Meow (Mixkit)
+Library: https://mixkit.co/free-sound-effects/cat/
+License: Mixkit Sound Effects Free License
+License terms: https://mixkit.co/license/modal/sfxFree/
+The sound effect is embedded as part of the Miau Remédios application and is not offered as a standalone audio asset.

@@ -1,0 +1,48 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <group
+        android:scaleX="0.88"
+        android:scaleY="0.88"
+        android:pivotX="54"
+        android:pivotY="54">
+        <path
+            android:fillColor="#FFF9FA"
+            android:pathData="M23,49 L25,28 Q25,23 30,27 L44,40 Q54,36 64,40 L78,27 Q83,23 83,28 L85,49 Q91,59 85,73 Q78,88 54,90 Q30,88 23,73 Q17,59 23,49 Z" />
+        <path
+            android:fillColor="#F4B8CD"
+            android:pathData="M28,47 L30,32 L43,43 Q36,44 28,47 Z" />
+        <path
+            android:fillColor="#F4B8CD"
+            android:pathData="M80,47 L78,32 L65,43 Q72,44 80,47 Z" />
+        <path
+            android:fillColor="#765164"
+            android:pathData="M39,55a3.5,4.5 0,1 0,7 0a3.5,4.5 0,1 0,-7 0" />
+        <path
+            android:fillColor="#765164"
+            android:pathData="M62,55a3.5,4.5 0,1 0,7 0a3.5,4.5 0,1 0,-7 0" />
+        <path
+            android:fillColor="#FFFFFF"
+            android:pathData="M41.5,53.5a1.1,1.1 0,1 0,2.2 0a1.1,1.1 0,1 0,-2.2 0" />
+        <path
+            android:fillColor="#FFFFFF"
+            android:pathData="M64.5,53.5a1.1,1.1 0,1 0,2.2 0a1.1,1.1 0,1 0,-2.2 0" />
+        <path
+            android:fillColor="#F5C2D3"
+            android:pathData="M27,67a7,4 0,1 0,14 0a7,4 0,1 0,-14 0" />
+        <path
+            android:fillColor="#F5C2D3"
+            android:pathData="M67,67a7,4 0,1 0,14 0a7,4 0,1 0,-14 0" />
+        <path
+            android:fillColor="#E99BB8"
+            android:pathData="M50,62 Q54,60 58,62 L54,67 Z" />
+        <path
+            android:fillColor="#765164"
+            android:pathData="M53,66 L54.8,66 L54.8,69.5 Q54.8,74 50,74 Q46.5,74 44.5,71.5 L46,70.2 Q47.5,72 50,72 Q53,72 53,69.5 Z" />
+        <path
+            android:fillColor="#765164"
+            android:pathData="M53.2,66 L55,66 L55,69.5 Q55,74 59.8,74 Q63.3,74 65.3,71.5 L63.8,70.2 Q62.3,72 59.8,72 Q56.8,72 56.8,69.5 Z" />
+    </group>
+</vector>

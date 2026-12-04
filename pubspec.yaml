@@ -1,0 +1,26 @@
+name: remedios_da_clara
+description: Aplicativo local para organização de medicamentos e horários.
+publish_to: 'none'
+version: 1.0.14+16
+
+environment:
+  sdk: '>=3.4.0 <4.0.0'
+
+dependencies:
+  flutter:
+    sdk: flutter
+  flutter_localizations:
+    sdk: flutter
+  flutter_local_notifications: ^19.0.0
+  shared_preferences: ^2.5.3
+  timezone: ^0.10.0
+  intl: ^0.20.2
+  flutter_ota_update: ^0.0.1
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^5.0.0
+
+flutter:
+  uses-material-design: true
