@@ -68,32 +68,5 @@ PY
 echo "Configuração aplicada: ícones, som Miau, permissões e receivers de alarmes locais, nome externo '${APP_LABEL}'."
 
 
-# If CI provides android/key.properties, attach that signing key to Release builds.
-# The keystore and passwords must come from private CI secrets, never from Git.
-GRADLE_FILE="$PROJECT_DIR/android/app/build.gradle.kts"
-KEY_PROPERTIES="$PROJECT_DIR/android/key.properties"
-if [[ -f "$GRADLE_FILE" && -f "$KEY_PROPERTIES" ]] && ! grep -q 'miauRelease' "$GRADLE_FILE"; then
-  cat >> "$GRADLE_FILE" <<'KOTLIN'
 
-// Miau Remédios: CI signing configuration (key.properties is provided by GitHub Secrets).
-android {
-    signingConfigs {
-        create("miauRelease") {
-            val signingProps = java.util.Properties().apply {
-                rootProject.file("key.properties").inputStream().use { load(it) }
-            }
-            storeFile = rootProject.file(signingProps.getProperty("storeFile"))
-            storePassword = signingProps.getProperty("storePassword")
-            keyAlias = signingProps.getProperty("keyAlias")
-            keyPassword = signingProps.getProperty("keyPassword")
-        }
-    }
-    buildTypes {
-        getByName("release") {
-            signingConfig = signingConfigs.getByName("miauRelease")
-        }
-    }
-}
-KOTLIN
-  echo "Assinatura Release configurada com android/key.properties."
-fi
+
