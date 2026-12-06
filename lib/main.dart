@@ -793,12 +793,31 @@ class _HomeScreenState extends State<HomeScreen> {
     if (mounted && (!_notificationsEnabled || !_exactAlarmsEnabled)) {
       _showNotificationAccessDialog();
     }
-    if (mounted) await _checkForUpdates();
+
+    // A consulta automática acontece em silêncio; somente uma versão nova
+    // gera o diálogo de atualização. Falhas de rede não afetam a abertura.
+    if (mounted) {
+      _checkForUpdatesSilently();
+    }
   }
 
-  Future<void> _checkForUpdates() async {
-    // O popup automático reutiliza exatamente o fluxo nativo do botão manual.
-    await _checkForAppUpdates();
+  Future<void> _checkForUpdatesSilently() async {
+    try {
+      final release = await AppUpdateService.check();
+      if (!mounted || release == null) return;
+
+      // Aguarda o primeiro frame e eventuais diálogos de permissões/nome.
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        _showAvailableUpdateDialog(
+          version: release['version']!,
+          notes: release['notes'] ?? '',
+        );
+      });
+    } catch (error) {
+      // A verificação automática é propositalmente silenciosa.
+      debugPrint('Verificação automática de atualização ignorada: $error');
+    }
   }
 
   Future<void> _refreshNotificationAccess() async {
@@ -1626,73 +1645,69 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
-  Future<void> _checkForAppUpdates() async {
-    // Este repositório será a origem pública das Releases do Miau Remédios.
+  Future<void> _showAvailableUpdateDialog({
+    required String version,
+    required String notes,
+  }) async {
+    if (!mounted) return;
+
+    final accepted = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        backgroundColor: blush,
+        title: Text('Atualização disponível',
+            style: TextStyle(color: ink, fontWeight: FontWeight.w800)),
+        content: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text('Nova versão: $version',
+                  style: TextStyle(color: deepPink, fontWeight: FontWeight.w800)),
+              if (notes.trim().isNotEmpty) ...[
+                const SizedBox(height: 10),
+                Text(notes, style: TextStyle(color: ink)),
+              ],
+              const SizedBox(height: 10),
+              Text(
+                'O Android abrirá a tela de instalação. Você precisará confirmar a atualização.',
+                style: TextStyle(color: muted, fontSize: 12),
+              ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('Agora não'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: const Text('Baixar atualização'),
+          ),
+        ],
+      ),
+    );
+
+    if (accepted == true && mounted) {
+      await _downloadAndInstallUpdate();
+    }
+  }
+
+  Future<void> _downloadAndInstallUpdate() async {
     const owner = 'claralimasilva';
     const repository = 'miau-remedios';
     final updater = FlutterOtaUpdate(
       owner: owner,
       repo: repository,
-      assetPattern: RegExp(r'^miau-remedios-[0-9]+\.[0-9]+\.[0-9]+\.apk$'),
+      assetPattern: RegExp(r'^miau-remedios-[0-9]+\\.[0-9]+\\.[0-9]+\\.apk$'),
     );
 
-    var checkingDialogOpen = true;
     var downloadingDialogOpen = false;
     StateSetter? updateProgressState;
     double? progress;
 
-    showDialog<void>(
-      context: context,
-      barrierDismissible: false,
-      builder: (dialogContext) => const AlertDialog(
-        content: Row(children: [
-          CircularProgressIndicator(),
-          SizedBox(width: 18),
-          Expanded(child: Text('Verificando atualizações no GitHub...')),
-        ]),
-      ),
-    );
-
     try {
-      final release = await updater.checkForUpdate();
-      if (!mounted) return;
-      if (checkingDialogOpen) {
-        Navigator.of(context, rootNavigator: true).pop();
-        checkingDialogOpen = false;
-      }
-      if (release == null) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Você já está usando a versão mais recente.')),
-        );
-        return;
-      }
-
-      final accepted = await showDialog<bool>(
-        context: context,
-        builder: (dialogContext) => AlertDialog(
-          backgroundColor: blush,
-          title: Text('Atualização disponível', style: TextStyle(color: ink, fontWeight: FontWeight.w800)),
-          content: SingleChildScrollView(child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text('Nova versão: ${release.version}', style: TextStyle(color: deepPink, fontWeight: FontWeight.w800)),
-              if (release.notes.trim().isNotEmpty) ...[
-                const SizedBox(height: 10),
-                Text(release.notes, style: TextStyle(color: ink)),
-              ],
-              const SizedBox(height: 10),
-              Text('O Android abrirá a tela de instalação. Você precisará confirmar a atualização.', style: TextStyle(color: muted, fontSize: 12)),
-            ],
-          )),
-          actions: [
-            TextButton(onPressed: () => Navigator.pop(dialogContext, false), child: const Text('Agora não')),
-            FilledButton(onPressed: () => Navigator.pop(dialogContext, true), child: const Text('Baixar atualização')),
-          ],
-        ),
-      );
-      if (accepted != true || !mounted) return;
-
       downloadingDialogOpen = true;
       showDialog<void>(
         context: context,
@@ -1702,27 +1717,53 @@ class _HomeScreenState extends State<HomeScreen> {
             updateProgressState = setDialogState;
             return AlertDialog(
               backgroundColor: blush,
-              title: Text('Baixando atualização', style: TextStyle(color: ink, fontWeight: FontWeight.w800)),
-              content: Column(mainAxisSize: MainAxisSize.min, children: [
-                LinearProgressIndicator(value: progress, color: pink),
-                const SizedBox(height: 12),
-                Text(progress == null ? 'Conectando ao GitHub...' : '${(progress! * 100).round()}%',
-                  style: TextStyle(color: muted)),
-              ]),
+              title: Text('Baixando atualização',
+                  style: TextStyle(color: ink, fontWeight: FontWeight.w800)),
+              content: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  LinearProgressIndicator(value: progress, color: pink),
+                  const SizedBox(height: 12),
+                  Text(
+                    progress == null
+                        ? 'Conectando ao GitHub...'
+                        : '${(progress! * 100).round()}%',
+                    style: TextStyle(color: muted),
+                  ),
+                ],
+              ),
             );
           },
         ),
       );
 
+      // O mesmo mecanismo nativo do botão manual baixa o APK e inicia
+      // o instalador do Android, sem encaminhar o usuário ao navegador.
+      final release = await updater.checkForUpdate();
+      if (release == null) {
+        if (mounted && downloadingDialogOpen) {
+          Navigator.of(context, rootNavigator: true).pop();
+          downloadingDialogOpen = false;
+        }
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('A atualização não está mais disponível.')),
+          );
+        }
+        return;
+      }
+
       await updater.downloadAndInstall(
         release,
         onProgress: (received, total) {
           if (total > 0) {
-            final newProgress = (received / total).clamp(0.0, 1.0).toDouble();
+            final newProgress =
+                (received / total).clamp(0.0, 1.0).toDouble();
             updateProgressState?.call(() => progress = newProgress);
           }
         },
       );
+
       // downloadAndInstall termina quando o instalador do Android abre.
       if (mounted && downloadingDialogOpen) {
         Navigator.of(context, rootNavigator: true).pop();
@@ -1733,13 +1774,32 @@ class _HomeScreenState extends State<HomeScreen> {
         Navigator.of(context, rootNavigator: true).pop();
         downloadingDialogOpen = false;
       }
-      if (mounted && checkingDialogOpen) {
-        Navigator.of(context, rootNavigator: true).pop();
-        checkingDialogOpen = false;
-      }
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text('Não foi possível atualizar: $error')),
+      );
+    }
+  }
+
+  Future<void> _checkForAppUpdates() async {
+    // Fluxo manual: mantém o aviso de verificação e informa quando já está atualizada.
+    try {
+      final release = await AppUpdateService.check();
+      if (!mounted) return;
+      if (release == null) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Você já está usando a versão mais recente.')),
+        );
+        return;
+      }
+      await _showAvailableUpdateDialog(
+        version: release['version']!,
+        notes: release['notes'] ?? '',
+      );
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Não foi possível verificar atualizações: $error')),
       );
     }
   }
