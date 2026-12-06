@@ -1,0 +1,126 @@
+name: Automatic Android release
+
+on:
+  workflow_run:
+    workflows: ["Flutter quality checks"]
+    types: [completed]
+    branches: [main]
+
+permissions:
+  contents: write
+
+concurrency:
+  group: automatic-android-release
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    if: >-
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.event == 'push'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout tested commit
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+          fetch-depth: 0
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Configure Maven Central mirror
+        run: |
+          mkdir -p ~/.gradle/init.d
+          cp .github/gradle/maven_central_mirror.gradle ~/.gradle/init.d/
+
+      - name: Calculate next version and configure signing
+        id: meta
+        shell: bash
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_STORE_PASSWORD: ${{ secrets.ANDROID_STORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+
+          if [[ -z "${ANDROID_KEYSTORE_BASE64}" || -z "${ANDROID_STORE_PASSWORD}" || -z "${ANDROID_KEY_ALIAS}" || -z "${ANDROID_KEY_PASSWORD}" ]]; then
+            echo "Missing Android signing secrets. Configure the four ANDROID_* repository secrets." >&2
+            exit 1
+          fi
+
+          git fetch --force --tags
+          LATEST_TAG="$(git tag --list 'v[0-9]*' --sort=-version:refname | head -n1)"
+          if [[ -z "$LATEST_TAG" ]]; then
+            LATEST_TAG="v$(sed -nE 's/^version: ([0-9]+\.[0-9]+\.[0-9]+)\+.*/\1/p' pubspec.yaml)"
+          fi
+
+          VERSION="$(python3 - "$LATEST_TAG" <<'PY'
+          import re, sys
+          match = re.fullmatch(r'v?(\d+)\.(\d+)\.(\d+)', sys.argv[1])
+          if not match:
+              raise SystemExit(f"Invalid latest version tag: {sys.argv[1]}")
+          major, minor, patch = map(int, match.groups())
+          print(f"{major}.{minor}.{patch + 1}")
+          PY
+          )"
+
+          BUILD_NUMBER="$((1000 + GITHUB_RUN_NUMBER))"
+          python3 - "$VERSION" "$BUILD_NUMBER" <<'PY'
+          from pathlib import Path
+          import sys
+          path = Path('pubspec.yaml')
+          text = path.read_text()
+          import re
+          updated, count = re.subn(
+              r'^version: .*$',
+              f'version: {sys.argv[1]}+{sys.argv[2]}',
+              text,
+              count=1,
+              flags=re.M,
+          )
+          if count != 1:
+              raise SystemExit('Could not update pubspec.yaml version')
+          path.write_text(updated)
+          PY
+
+          printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > android/upload-keystore.jks
+          cat > android/key.properties <<EOF
+          storeFile=upload-keystore.jks
+          storePassword=${ANDROID_STORE_PASSWORD}
+          keyAlias=${ANDROID_KEY_ALIAS}
+          keyPassword=${ANDROID_KEY_PASSWORD}
+          EOF
+
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "build_number=$BUILD_NUMBER" >> "$GITHUB_OUTPUT"
+
+      - name: Build signed APK
+        run: |
+          set -euo pipefail
+          bash scripts/gerar_apk.sh
+          APK="build/app/outputs/flutter-apk/miau-remedios-${{ steps.meta.outputs.version }}.apk"
+          test -s "$APK"
+          sha256sum "$APK" > "$APK.sha256"
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v${{ steps.meta.outputs.version }}
+          target_commitish: ${{ github.event.workflow_run.head_sha }}
+          name: Miau Remédios v${{ steps.meta.outputs.version }}
+          generate_release_notes: true
+          fail_on_unmatched_files: true
+          files: |
+            build/app/outputs/flutter-apk/miau-remedios-${{ steps.meta.outputs.version }}.apk
+            build/app/outputs/flutter-apk/miau-remedios-${{ steps.meta.outputs.version }}.apk.sha256
