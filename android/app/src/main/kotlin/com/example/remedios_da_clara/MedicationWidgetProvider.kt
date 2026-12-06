@@ -64,7 +64,7 @@ class MedicationWidgetProvider : AppWidgetProvider() {
 
             // O plugin persiste alarmes para restaurá-los após reinicializações.
             // Remove também o acompanhamento cancelado para não reaparecer no reboot.
-            val cache = context.getSharedPreferences("notification_plugin_cache", Context.MODE_PRIVATE)
+            val cache = context.getSharedPreferences("scheduled_notifications", Context.MODE_PRIVATE)
             val raw = cache.getString("scheduled_notifications", null) ?: return
             try {
                 val saved = JSONArray(raw)
@@ -180,6 +180,8 @@ class MedicationWidgetProvider : AppWidgetProvider() {
             put("stockConsumed", consumed)
             put("status", "taken")
         })
+        val orderedHistory = JSONArray()
+        updatedToSortedHistory(updated).forEach { orderedHistory.put(it) }
 
         val times = medication.optJSONArray("times") ?: JSONArray().put(medication.optString("time", "07:00"))
         var allTaken = dateKey == today
@@ -201,7 +203,7 @@ class MedicationWidgetProvider : AppWidgetProvider() {
 
         prefs.edit()
             .putString(KEY_MEDICATIONS, medications.toString())
-            .putString(KEY_HISTORY, updated.toString())
+            .putString(KEY_HISTORY, orderedHistory.toString())
             .putInt(KEY_COINS, prefs.getInt(KEY_COINS, 0) + 5)
             .apply()
 
@@ -212,6 +214,14 @@ class MedicationWidgetProvider : AppWidgetProvider() {
         MainActivity.notifyDoseChanged()
         updateAllWidgets(context)
     }
+
+    private fun updatedToSortedHistory(history: JSONArray): List<JSONObject> =
+        (0 until history.length())
+            .mapNotNull { history.optJSONObject(it) }
+            .sortedWith(
+                compareByDescending<JSONObject> { it.optString("dateKey") }
+                    .thenByDescending { it.optString("takenAt") }
+            )
 
     private fun render(context: Context, manager: AppWidgetManager, widgetId: Int,
                        prefs: android.content.SharedPreferences) {
