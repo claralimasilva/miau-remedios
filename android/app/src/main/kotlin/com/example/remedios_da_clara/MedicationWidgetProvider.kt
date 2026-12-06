@@ -8,6 +8,7 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.res.Configuration
+import android.content.res.ColorStateList
 import android.graphics.Color
 import android.os.Build
 import android.view.View
@@ -204,6 +205,11 @@ class MedicationWidgetProvider : AppWidgetProvider() {
         views.setTextColor(R.id.widget_take_button, Color.WHITE)
         views.setTextViewText(R.id.widget_progress, "$takenCount de $total doses tomadas")
         views.setProgressBar(R.id.widget_progress_bar, 100, if (total == 0) 0 else takenCount * 100 / total, false)
+        if (Build.VERSION.SDK_INT >= 31) {
+            views.setColorStateList(R.id.widget_progress_bar, "setProgressTintList", ColorStateList.valueOf(primary))
+            views.setColorStateList(R.id.widget_progress_bar, "setProgressBackgroundTintList", ColorStateList.valueOf(
+                if (dark) Color.rgb(73, 48, 61) else Color.rgb(247, 220, 231)))
+        }
 
         if (next == null) {
             views.setTextViewText(R.id.widget_title, if (total == 0) "Vamos começar?" else "Tudo certo por hoje")
