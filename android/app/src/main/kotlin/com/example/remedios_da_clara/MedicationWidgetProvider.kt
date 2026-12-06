@@ -23,6 +23,7 @@ class MedicationWidgetProvider : AppWidgetProvider() {
     companion object {
         private const val PREFS = "FlutterSharedPreferences"
         private const val ACTION_TAKE_DOSE = "com.example.remedios_da_clara.TAKE_DOSE"
+        const val ACTION_REFRESH_WIDGET = "com.example.remedios_da_clara.REFRESH_WIDGET"
         private const val KEY_MEDICATIONS = "flutter.medications_v1"
         private const val KEY_HISTORY = "flutter.dose_history_v1"
         private const val KEY_THEME = "flutter.theme_preference_v1"
@@ -57,6 +58,57 @@ class MedicationWidgetProvider : AppWidgetProvider() {
             (context.getSystemService(Context.ALARM_SERVICE) as AlarmManager).cancel(pending)
             (context.getSystemService(Context.NOTIFICATION_SERVICE) as android.app.NotificationManager).cancel(id)
             pending.cancel()
+
+            // O plugin persiste alarmes para restaurá-los após reinicializações.
+            // Remove também o acompanhamento cancelado para não reaparecer no reboot.
+            val cache = context.getSharedPreferences("notification_plugin_cache", Context.MODE_PRIVATE)
+            val raw = cache.getString("scheduled_notifications", null) ?: return
+            try {
+                val saved = JSONArray(raw)
+                val remaining = JSONArray()
+                for (index in 0 until saved.length()) {
+                    val item = saved.optJSONObject(index) ?: continue
+                    if (item.optInt("id", -1) != id) remaining.put(item)
+                }
+                cache.edit().putString("scheduled_notifications", remaining.toString()).apply()
+            } catch (_: Exception) {
+                // O cancelamento do AlarmManager já foi executado.
+            }
+        }
+
+        private fun scheduleWidgetRefresh(context: Context, widgetId: Int, time: String) {
+            val parts = time.split(":")
+            if (parts.size != 2) return
+            val trigger = java.util.Calendar.getInstance().apply {
+                set(java.util.Calendar.HOUR_OF_DAY, parts[0].toInt())
+                set(java.util.Calendar.MINUTE, parts[1].toInt())
+                set(java.util.Calendar.SECOND, 0)
+                set(java.util.Calendar.MILLISECOND, 0)
+            }.timeInMillis
+            if (trigger <= System.currentTimeMillis()) return
+            val intent = Intent(context, MedicationWidgetActionReceiver::class.java).apply {
+                action = ACTION_REFRESH_WIDGET
+                data = android.net.Uri.parse("miau://widget-refresh/" + widgetId)
+            }
+            val flags = PendingIntent.FLAG_UPDATE_CURRENT or
+                (if (Build.VERSION.SDK_INT >= 23) PendingIntent.FLAG_IMMUTABLE else 0)
+            val pending = PendingIntent.getBroadcast(context, widgetId + 10000, intent, flags)
+            val alarms = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+            if (Build.VERSION.SDK_INT >= 23) alarms.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, trigger, pending)
+            else alarms.set(AlarmManager.RTC_WAKEUP, trigger, pending)
+        }
+
+        private fun cancelWidgetRefresh(context: Context, widgetId: Int) {
+            val intent = Intent(context, MedicationWidgetActionReceiver::class.java).apply {
+                action = ACTION_REFRESH_WIDGET
+                data = android.net.Uri.parse("miau://widget-refresh/" + widgetId)
+            }
+            val flags = PendingIntent.FLAG_UPDATE_CURRENT or
+                (if (Build.VERSION.SDK_INT >= 23) PendingIntent.FLAG_IMMUTABLE else 0)
+            PendingIntent.getBroadcast(context, widgetId + 10000, intent, flags).also {
+                (context.getSystemService(Context.ALARM_SERVICE) as AlarmManager).cancel(it)
+                it.cancel()
+            }
         }
 
         private fun isDark(context: Context, prefs: android.content.SharedPreferences): Boolean =
@@ -200,7 +252,8 @@ class MedicationWidgetProvider : AppWidgetProvider() {
         views.setTextColor(R.id.widget_medication, text)
         views.setTextColor(R.id.widget_time, primary)
         views.setTextColor(R.id.widget_caption, muted)
-        views.setInt(R.id.widget_take_button, "setBackgroundResource", R.drawable.widget_button)
+        views.setInt(R.id.widget_take_button, "setBackgroundResource",
+            if (due) R.drawable.widget_button else R.drawable.widget_button_disabled)
         views.setTextColor(R.id.widget_take_button, Color.WHITE)
         views.setTextViewText(R.id.widget_progress, "$takenCount de $total doses tomadas")
         views.setProgressBar(R.id.widget_progress_bar, 100, if (total == 0) 0 else takenCount * 100 / total, false)
@@ -211,6 +264,7 @@ class MedicationWidgetProvider : AppWidgetProvider() {
         }
 
         if (next == null) {
+            cancelWidgetRefresh(context, widgetId)
             views.setTextViewText(R.id.widget_title, if (total == 0) "Vamos começar?" else "Tudo certo por hoje")
             views.setTextViewText(R.id.widget_medication,
                 if (total == 0) "Cadastre um medicamento no app" else "Todas as doses foram registradas")
@@ -218,14 +272,15 @@ class MedicationWidgetProvider : AppWidgetProvider() {
             views.setTextViewText(R.id.widget_caption, "Miau Remédios")
             views.setViewVisibility(R.id.widget_take_button, View.GONE)
         } else {
+            if (due) cancelWidgetRefresh(context, widgetId) else scheduleWidgetRefresh(context, widgetId, next.time)
             views.setTextViewText(R.id.widget_title, if (due) "Hora do medicamento" else "Próxima dose")
             views.setTextViewText(R.id.widget_medication, next.name + " · " + next.amount)
             views.setTextViewText(R.id.widget_time, next.time)
-            views.setTextViewText(R.id.widget_caption, if (due) "Já tomou? Registre aqui." else "Toque para registrar quando tomar.")
-            views.setTextViewText(R.id.widget_take_button, "Tomei ✓")
+            views.setTextViewText(R.id.widget_caption, if (due) "Já tomou? Registre aqui." else "O botão libera no horário.")
+            views.setTextViewText(R.id.widget_take_button, if (due) "Tomei ✓" else "No horário")
             views.setViewVisibility(R.id.widget_take_button, View.VISIBLE)
-            views.setBoolean(R.id.widget_take_button, "setEnabled", true)
-            run {
+            views.setBoolean(R.id.widget_take_button, "setEnabled", due)
+            if (due) {
                 val click = Intent(context, MedicationWidgetActionReceiver::class.java).apply {
                     action = ACTION_TAKE_DOSE
                     putExtra("medicationId", next.id)
@@ -237,6 +292,8 @@ class MedicationWidgetProvider : AppWidgetProvider() {
                     PendingIntent.FLAG_UPDATE_CURRENT or
                         (if (Build.VERSION.SDK_INT >= 23) PendingIntent.FLAG_IMMUTABLE else 0))
                 views.setOnClickPendingIntent(R.id.widget_take_button, pending)
+            } else {
+                views.setOnClickPendingIntent(R.id.widget_take_button, null)
             }
         }
 
@@ -252,6 +309,10 @@ class MedicationWidgetProvider : AppWidgetProvider() {
 
 class MedicationWidgetActionReceiver : android.content.BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
+        if (intent.action == MedicationWidgetProvider.ACTION_REFRESH_WIDGET) {
+            MedicationWidgetProvider.updateAllWidgets(context)
+            return
+        }
         val id = intent.getIntExtra("medicationId", -1)
         val time = intent.getStringExtra("scheduledTime") ?: return
         val date = intent.getStringExtra("dateKey") ?: return
