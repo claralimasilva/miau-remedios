@@ -229,7 +229,8 @@ class NotificationService {
     final now = tz.TZDateTime.now(tz.local);
     final slotCount = medications.fold<int>(0, (sum, item) => sum + item.times.length);
     if (slotCount == 0) return;
-    final daysToSchedule = (450 ~/ (slotCount * 3)).clamp(1, 3);
+    if (slotCount > 125) return;
+    final daysToSchedule = (400 ~/ (slotCount * 3)).clamp(1, 3);
     for (final medication in medications) {
       for (final time in medication.times) {
         for (var offset = -1; offset <= 3; offset++) {
@@ -2076,6 +2077,9 @@ class _HomeScreenState extends State<HomeScreen> {
             }
           }
         }
+      }
+      if (notificationsGranted == true && exactGranted == true) {
+        await NotificationService.refreshFollowUps(store.items, store.history);
       }
       if (notificationsGranted == true && exactGranted == true) {
         await NotificationService.refreshFollowUps(store.items, store.history);
