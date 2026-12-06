@@ -549,6 +549,13 @@ class Medication {
     return stockRemaining! / dailyUse;
   }
 
+  String get stockForecastLabel {
+    final days = estimatedStockDays;
+    if (days == null) return '';
+    if (days < 1) return 'menos de 1 dia';
+    return 'aprox. ${days.floor()} dia(s)';
+  }
+
   Map<String, dynamic> toJson() => {
     'id': id, 'name': name, 'amount': amount, 'time': time, 'times': times,
     'note': note, 'taken': taken, 'takenDate': takenDate,
@@ -1950,6 +1957,22 @@ class _HomeScreenState extends State<HomeScreen> {
     final totalUnrecorded = byDayUnrecorded.values.fold<int>(0, (sum, value) => sum + value);
     final totalDue = takenRecords.length + totalSkipped + totalMissed + totalUnrecorded;
     final adherence = totalDue == 0 ? 0.0 : takenRecords.length / totalDue;
+    final punctualityRecords = takenRecords.where((record) => record.takenAt != null).toList();
+    var earlyCount = 0, onTimeCount = 0, lateUnderHourCount = 0, lateOverHourCount = 0;
+    for (final record in punctualityRecords) {
+      final scheduled = DateTime.tryParse('${record.dateKey}T${record.scheduledTime}:00');
+      if (scheduled == null) continue;
+      final difference = record.takenAt!.difference(scheduled).inMinutes;
+      if (difference < -15) {
+        earlyCount++;
+      } else if (difference <= 15) {
+        onTimeCount++;
+      } else if (difference <= 60) {
+        lateUnderHourCount++;
+      } else {
+        lateOverHourCount++;
+      }
+    }
     final medicationRanking = medicationNames;
 
     return ListView(padding: const EdgeInsets.fromLTRB(22, 22, 22, 96), children: [
@@ -1985,10 +2008,10 @@ class _HomeScreenState extends State<HomeScreen> {
         padding: const EdgeInsets.all(18),
         decoration: BoxDecoration(color: surfaceColor, borderRadius: BorderRadius.circular(22)),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text('${dayRecords.where((record) => record.status == 'taken').length} tomada(s) · ${dayRecords.where((record) => record.status == 'skipped').length} pulada(s)',
+          Text('${dayRecords.where((record) => record.status == 'taken').length} tomada(s) · ${dayRecords.where((record) => record.status == 'skipped').length} pulada(s) · ${dayRecords.where((record) => record.status == 'missed').length} esquecida(s)',
             style: TextStyle(color: ink, fontSize: 18, fontWeight: FontWeight.w800)),
           const SizedBox(height: 4),
-          Text(dayRecords.isEmpty ? 'Nenhuma dose registrada nesta data.' : 'Tomadas e doses puladas registradas neste dia.', style: TextStyle(color: muted, fontSize: 12)),
+          Text(dayRecords.isEmpty ? 'Nenhuma dose registrada nesta data.' : 'Tomadas, doses puladas e esquecidas registradas neste dia.', style: TextStyle(color: muted, fontSize: 12)),
         ]),
       ),
       const SizedBox(height: 14),
@@ -2001,6 +2024,13 @@ class _HomeScreenState extends State<HomeScreen> {
       const SizedBox(height: 5),
       Text('Resumo dos registros de doses neste aparelho.', style: TextStyle(color: muted, fontSize: 12)),
       const SizedBox(height: 10),
+      Wrap(spacing: 8, runSpacing: 6, children: [
+        OutlinedButton.icon(onPressed: _exportHistoryCsv, icon: const Icon(Icons.table_chart_outlined), label: const Text('CSV')),
+        OutlinedButton.icon(onPressed: _exportHistoryPdf, icon: const Icon(Icons.picture_as_pdf_outlined), label: const Text('PDF')),
+        OutlinedButton.icon(onPressed: _exportBackup, icon: const Icon(Icons.backup_outlined), label: const Text('Backup')),
+        OutlinedButton.icon(onPressed: _restoreBackup, icon: const Icon(Icons.restore), label: const Text('Restaurar')),
+      ]),
+      const SizedBox(height: 10),
       Wrap(spacing: 8, children: [
         ChoiceChip(label: const Text('7 dias'), selected: _reportDays == 7, onSelected: (_) => setState(() => _reportDays = 7)),
         ChoiceChip(label: const Text('30 dias'), selected: _reportDays == 30, onSelected: (_) => setState(() => _reportDays = 30)),
@@ -2009,11 +2039,13 @@ class _HomeScreenState extends State<HomeScreen> {
       const SizedBox(height: 10),
       Row(children: [
         Expanded(child: _reportMetric('${takenRecords.length}', 'Tomadas')),
-        const SizedBox(width: 7),
+        const SizedBox(width: 8),
         Expanded(child: _reportMetric('$totalSkipped', 'Puladas')),
-        const SizedBox(width: 7),
+      ]),
+      const SizedBox(height: 8),
+      Row(children: [
         Expanded(child: _reportMetric('$totalMissed', 'Esquecidas')),
-        const SizedBox(width: 7),
+        const SizedBox(width: 8),
         Expanded(child: _reportMetric('$totalUnrecorded', 'Sem registro')),
       ]),
       const SizedBox(height: 8),
@@ -2023,6 +2055,17 @@ class _HomeScreenState extends State<HomeScreen> {
         Expanded(child: _reportMetric('$activeDays', 'Dias com tomadas')),
         const SizedBox(width: 7),
         Expanded(child: _reportMetric(average.toStringAsFixed(1).replaceAll('.', ','), 'Tomadas/dia')),
+      ]),
+      const SizedBox(height: 16),
+      Text('Pontualidade das tomadas registradas', style: TextStyle(color: ink, fontSize: 16, fontWeight: FontWeight.w800)),
+      const SizedBox(height: 4),
+      Text('Considera o horário previsto e o horário real salvo. Até 15 minutos de diferença é classificado como no horário.', style: TextStyle(color: muted, fontSize: 11)),
+      const SizedBox(height: 8),
+      Wrap(spacing: 8, runSpacing: 8, children: [
+        _reportMetric('$onTimeCount', 'No horário'),
+        _reportMetric('$earlyCount', 'Antecipadas'),
+        _reportMetric('$lateUnderHourCount', 'Atraso até 1h'),
+        _reportMetric('$lateOverHourCount', 'Atraso acima de 1h'),
       ]),
       const SizedBox(height: 16),
       Text(_reportDays == 7 ? 'Atividade por dia' : 'Atividade por semana',
@@ -2778,6 +2821,7 @@ class MedicationList extends StatelessWidget {
             '${m.amount} · ${m.times.join(' / ')}'
             '${m.note.isEmpty ? '' : '\n${m.note}'}'
             '${m.stockRemaining == null ? '\nEstoque não cadastrado' : '\nEstoque: ${m.stockLabel}'}'
+            '${m.estimatedStockDays == null ? '' : '\nDuração estimada: ${m.stockForecastLabel}'}'
             '${m.needsRestock ? ' · Comprar mais' : ''}',
             style: TextStyle(color: m.needsRestock ? deepPink : muted),
           ),
