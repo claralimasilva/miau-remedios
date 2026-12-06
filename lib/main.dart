@@ -542,6 +542,13 @@ class Medication {
       ? 'Estoque não cadastrado'
       : '${formatQuantity(stockRemaining!)} $stockUnit';
 
+  double? get estimatedStockDays {
+    if (stockRemaining == null) return null;
+    final dailyUse = unitsPerDose * times.length;
+    if (dailyUse <= 0) return null;
+    return stockRemaining! / dailyUse;
+  }
+
   Map<String, dynamic> toJson() => {
     'id': id, 'name': name, 'amount': amount, 'time': time, 'times': times,
     'note': note, 'taken': taken, 'takenDate': takenDate,
@@ -1742,13 +1749,16 @@ class _HomeScreenState extends State<HomeScreen> {
         record.dateKey.compareTo(startKey) >= 0 && record.dateKey.compareTo(endKey) <= 0).toList();
     final takenRecords = periodRecords.where((record) => record.status == 'taken').toList();
     final skippedRecords = periodRecords.where((record) => record.status == 'skipped').toList();
+    final missedRecords = periodRecords.where((record) => record.status == 'missed').toList();
     final activeDays = takenRecords.map((record) => record.dateKey).toSet().length;
     final average = takenRecords.length / _reportDays;
     final byMedicationTaken = <String, int>{};
     final byMedicationSkipped = <String, int>{};
+    final byMedicationMissed = <String, int>{};
     final byMedicationUnrecorded = <String, int>{};
     final byDayTaken = <String, int>{};
     final byDaySkipped = <String, int>{};
+    final byDayMissed = <String, int>{};
     final byDayUnrecorded = <String, int>{};
 
     for (final record in takenRecords) {
@@ -1758,6 +1768,11 @@ class _HomeScreenState extends State<HomeScreen> {
     for (final record in skippedRecords) {
       byMedicationSkipped.update(record.medicationName, (value) => value + 1, ifAbsent: () => 1);
       byDaySkipped.update(record.dateKey, (value) => value + 1, ifAbsent: () => 1);
+    }
+
+    for (final record in missedRecords) {
+      byMedicationMissed.update(record.medicationName, (value) => value + 1, ifAbsent: () => 1);
+      byDayMissed.update(record.dateKey, (value) => value + 1, ifAbsent: () => 1);
     }
 
     // Estima doses vencidas sem registro apenas a partir do primeiro registro
@@ -1792,15 +1807,16 @@ class _HomeScreenState extends State<HomeScreen> {
     final medicationNames = <String>{
       ...byMedicationTaken.keys,
       ...byMedicationSkipped.keys,
+      ...byMedicationMissed.keys,
       ...byMedicationUnrecorded.keys,
     }.toList();
     medicationNames.sort((a, b) {
-      final aTotal = (byMedicationTaken[a] ?? 0) + (byMedicationSkipped[a] ?? 0) + (byMedicationUnrecorded[a] ?? 0);
-      final bTotal = (byMedicationTaken[b] ?? 0) + (byMedicationSkipped[b] ?? 0) + (byMedicationUnrecorded[b] ?? 0);
+      final aTotal = (byMedicationTaken[a] ?? 0) + (byMedicationSkipped[a] ?? 0) + (byMedicationMissed[a] ?? 0) + (byMedicationUnrecorded[a] ?? 0);
+      final bTotal = (byMedicationTaken[b] ?? 0) + (byMedicationSkipped[b] ?? 0) + (byMedicationMissed[b] ?? 0) + (byMedicationUnrecorded[b] ?? 0);
       return bTotal.compareTo(aTotal);
     });
 
-    final activityBuckets = <({String label, int taken, int skipped, int unrecorded})>[];
+    final activityBuckets = <({String label, int taken, int skipped, int missed, int unrecorded})>[];
     if (_reportDays == 7) {
       for (var offset = 0; offset < 7; offset++) {
         final date = periodStart.add(Duration(days: offset));
@@ -1809,6 +1825,7 @@ class _HomeScreenState extends State<HomeScreen> {
           label: DateFormat('dd/MM').format(date),
           taken: byDayTaken[key] ?? 0,
           skipped: byDaySkipped[key] ?? 0,
+          missed: byDayMissed[key] ?? 0,
           unrecorded: byDayUnrecorded[key] ?? 0,
         ));
       }
@@ -1818,22 +1835,24 @@ class _HomeScreenState extends State<HomeScreen> {
         final start = periodStart.add(Duration(days: bucket * 7));
         final endCandidate = start.add(const Duration(days: 6));
         final end = endCandidate.isAfter(todayDate) ? todayDate : endCandidate;
-        var taken = 0, skipped = 0, unrecorded = 0;
+        var taken = 0, skipped = 0, missed = 0, unrecorded = 0;
         for (var day = start; !day.isAfter(end); day = day.add(const Duration(days: 1))) {
           final key = doseDateKey(day);
           taken += byDayTaken[key] ?? 0;
           skipped += byDaySkipped[key] ?? 0;
+          missed += byDayMissed[key] ?? 0;
           unrecorded += byDayUnrecorded[key] ?? 0;
         }
         activityBuckets.add((
           label: "${DateFormat('dd/MM').format(start)}–${DateFormat('dd/MM').format(end)}",
-          taken: taken, skipped: skipped, unrecorded: unrecorded,
+          taken: taken, skipped: skipped, missed: missed, unrecorded: unrecorded,
         ));
       }
     }
     final totalSkipped = skippedRecords.length;
+    final totalMissed = missedRecords.length;
     final totalUnrecorded = byDayUnrecorded.values.fold<int>(0, (sum, value) => sum + value);
-    final totalDue = takenRecords.length + totalSkipped + totalUnrecorded;
+    final totalDue = takenRecords.length + totalSkipped + totalMissed + totalUnrecorded;
     final adherence = totalDue == 0 ? 0.0 : takenRecords.length / totalDue;
     final medicationRanking = medicationNames;
 
