@@ -1142,7 +1142,11 @@ class MedicationStore extends ChangeNotifier {
         }
       }
     }
-    await NotificationService.refreshFollowUps(items, history);
+    try {
+      await NotificationService.refreshFollowUps(items, history);
+    } catch (error) {
+      debugPrint('Dados restaurados, mas não foi possível recriar todos os lembretes: $error');
+    }
     notifyListeners();
   }
 }
@@ -1626,10 +1630,16 @@ class _HomeScreenState extends State<HomeScreen> {
               if (value == 'skipped' || value == 'missed') {
                 await store.setDoseStatus(m, scheduledTime, dateKey, value);
               } else {
-                await store.snoozeDose(m, scheduledTime, dateKey, int.parse(value));
-                if (mounted) ScaffoldMessenger.of(context).showSnackBar(
-                  SnackBar(content: Text('Lembrete adiado por $value minutos.')),
-                );
+                try {
+                  await store.snoozeDose(m, scheduledTime, dateKey, int.parse(value));
+                  if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(content: Text('Lembrete adiado por $value minutos.')),
+                  );
+                } catch (error) {
+                  if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(content: Text('Não foi possível adiar o lembrete: $error')),
+                  );
+                }
               }
             },
             itemBuilder: (_) => const [
