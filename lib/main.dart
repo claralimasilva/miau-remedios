@@ -149,7 +149,150 @@ class NotificationAccess {
 
 class NotificationService {
   static Future<void>? _initializing;
+  static NotificationResponse? _pendingResponse;
   static const channelId = 'medication_reminders_v6';
+  static const _actionTaken = 'miau_dose_taken';
+  static const _actionSkipped = 'miau_dose_skipped';
+
+  static void handleNotificationResponse(NotificationResponse response) {
+    if (response.actionId == null) return;
+    _pendingResponse = response;
+    processPendingResponse().catchError((Object error) {
+      debugPrint('Falha ao processar ação da notificação: $error');
+    });
+  }
+
+  static Future<void> processPendingResponse() async {
+    final response = _pendingResponse;
+    if (response == null || !store.isLoaded) return;
+    _pendingResponse = null;
+    await store.handleNotificationAction(response);
+  }
+
+  static List<AndroidNotificationAction> get _doseActions => [
+    const AndroidNotificationAction(
+      _actionTaken, 'Tomei', showsUserInterface: true, cancelNotification: true,
+    ),
+    const AndroidNotificationAction(
+      _actionSkipped, 'Pulei', showsUserInterface: true, cancelNotification: true,
+    ),
+  ];
+
+  static int _followUpId(int medicationId, String time, String dateKey, int stage) {
+    final value = '$medicationId:$time:$dateKey:$stage';
+    var hash = 0x811C9DC5;
+    for (final codeUnit in value.codeUnits) {
+      hash ^= codeUnit;
+      hash = (hash * 0x01000193) & 0x3fffffff;
+    }
+    return 1000000000 + hash;
+  }
+
+  static Future<void> cancelFollowUps(int medicationId, String time, String dateKey) async {
+    for (final stage in [1, 6, 24]) {
+      await notifications.cancel(_followUpId(medicationId, time, dateKey, stage));
+    }
+  }
+
+  static Future<void> cancelMedicationFollowUps(int medicationId, List<String> times) async {
+    final now = DateTime.now();
+    for (final time in times) {
+      for (var offset = -1; offset <= 4; offset++) {
+        final date = DateTime(now.year, now.month, now.day).add(Duration(days: offset));
+        await cancelFollowUps(medicationId, time, doseDateKey(date));
+      }
+    }
+  }
+
+  static Future<void> completeDose(Medication medication, String time, String dateKey) async {
+    await cancelFollowUps(medication.id, time, dateKey);
+    if (dateKey != doseDateKey(DateTime.now())) return;
+    final parts = time.split(':');
+    final alarmId = medicationAlarmId(medication.id, time);
+    await notifications.cancel(alarmId);
+    await scheduleDaily(
+      id: alarmId,
+      medicationId: medication.id,
+      scheduledTime: time,
+      name: medication.name,
+      amount: medication.amount,
+      time: TimeOfDay(hour: int.parse(parts[0]), minute: int.parse(parts[1])),
+      startTomorrow: true,
+    );
+  }
+
+  static Future<void> refreshFollowUps(
+    List<Medication> medications,
+    List<DoseRecord> history,
+  ) async {
+    await initialize();
+    final now = tz.TZDateTime.now(tz.local);
+    final slotCount = medications.fold<int>(0, (sum, item) => sum + item.times.length);
+    if (slotCount == 0) return;
+    final daysToSchedule = (450 ~/ (slotCount * 3)).clamp(1, 3);
+    for (final medication in medications) {
+      for (final time in medication.times) {
+        for (var offset = -1; offset <= 3; offset++) {
+          final date = DateTime(now.year, now.month, now.day).add(Duration(days: offset));
+          await cancelFollowUps(medication.id, time, doseDateKey(date));
+        }
+        final parts = time.split(':');
+        for (var offset = 0; offset < daysToSchedule; offset++) {
+          final date = DateTime(now.year, now.month, now.day).add(Duration(days: offset));
+          final dateKey = doseDateKey(date);
+          final handled = history.any((record) =>
+              record.medicationId == medication.id &&
+              record.dateKey == dateKey &&
+              record.scheduledTime == time);
+          if (handled) continue;
+          final scheduled = tz.TZDateTime(
+            tz.local, date.year, date.month, date.day,
+            int.parse(parts[0]), int.parse(parts[1]),
+          );
+          final reminders = <({int stage, Duration delay, String title, String body})>[
+            (stage: 1, delay: const Duration(hours: 1),
+              title: 'Miau Remédios · Lembrete',
+              body: 'Você ainda não registrou ${medication.name} (${medication.amount}), previsto para $time.'),
+            (stage: 6, delay: const Duration(hours: 6),
+              title: 'Miau Remédios · Dose pendente',
+              body: 'Já se passaram 6 horas do horário de ${medication.name}. Você tomou essa dose?'),
+            (stage: 24, delay: const Duration(hours: 24, minutes: 1),
+              title: 'Miau Remédios · Você esqueceu?',
+              body: 'Você esqueceu de tomar ${medication.name} no horário $time?'),
+          ];
+          for (final reminder in reminders) {
+            final at = scheduled.add(reminder.delay);
+            if (!at.isAfter(now)) continue;
+            final details = NotificationDetails(android: AndroidNotificationDetails(
+              channelId, 'Alarmes de medicamentos',
+              channelDescription: 'Lembretes diários com som Miau e vibração',
+              importance: Importance.max, priority: Priority.high,
+              playSound: true,
+              sound: const RawResourceAndroidNotificationSound('miau_alerta'),
+              enableVibration: true,
+              vibrationPattern: Int64List.fromList([0, 260, 140, 260]),
+              audioAttributesUsage: AudioAttributesUsage.notification,
+              category: AndroidNotificationCategory.reminder,
+              visibility: NotificationVisibility.public,
+              ticker: 'Miau Remédios · Dose pendente',
+              icon: 'ic_stat_miau',
+              actions: _doseActions,
+            ));
+            await notifications.zonedSchedule(
+              _followUpId(medication.id, time, dateKey, reminder.stage),
+              reminder.title, reminder.body, at, details,
+              payload: jsonEncode({
+                'medicationId': medication.id,
+                'scheduledTime': time,
+                'dateKey': dateKey,
+              }),
+              androidScheduleMode: AndroidScheduleMode.exactAllowWhileIdle,
+            );
+          }
+        }
+      }
+    }
+  }
 
   static Future<void> initialize() {
     return _initializing ??= _initialize();
@@ -160,7 +303,7 @@ class NotificationService {
     tz.setLocalLocation(tz.getLocation('America/Fortaleza'));
     const android = AndroidInitializationSettings('@mipmap/ic_launcher');
     const settings = InitializationSettings(android: android);
-    await notifications.initialize(settings);
+    await notifications.initialize(settings, onDidReceiveNotificationResponse: handleNotificationResponse);
     final androidPlugin = notifications.resolvePlatformSpecificImplementation<
         AndroidFlutterLocalNotificationsPlugin>();
     // Um ID novo cria um canal novo no Android, permitindo aplicar o som Miau
@@ -182,16 +325,21 @@ class NotificationService {
 
   static Future<void> scheduleDaily({
     required int id,
+    required int medicationId,
+    required String scheduledTime,
     required String name,
     required String amount,
     required TimeOfDay time,
+    bool startTomorrow = false,
   }) async {
     await initialize();
     final now = tz.TZDateTime.now(tz.local);
     var scheduled = tz.TZDateTime(
       tz.local, now.year, now.month, now.day, time.hour, time.minute,
     );
-    if (!scheduled.isAfter(now)) scheduled = scheduled.add(const Duration(days: 1));
+    if (startTomorrow || !scheduled.isAfter(now)) {
+      scheduled = tz.TZDateTime(tz.local, now.year, now.month, now.day + 1, time.hour, time.minute);
+    }
     final androidPlugin = notifications.resolvePlatformSpecificImplementation<
         AndroidFlutterLocalNotificationsPlugin>();
     final exactAllowed = await androidPlugin?.canScheduleExactNotifications();
@@ -216,12 +364,14 @@ class NotificationService {
         visibility: NotificationVisibility.public,
         ticker: 'Miau Remédios · Hora do medicamento',
         icon: 'ic_stat_miau',
+        actions: _doseActions,
       ),
     );
     // Não usar fallback inexact: para lembretes de medicamento, um atraso
     // silencioso seria pior que informar claramente que falta permissão.
     await notifications.zonedSchedule(
       id, 'Miau Remédios · Hora do remédio', '$name · $amount', scheduled, details,
+      payload: jsonEncode({'medicationId': medicationId, 'scheduledTime': scheduledTime}),
       androidScheduleMode: AndroidScheduleMode.exactAllowWhileIdle,
       matchDateTimeComponents: DateTimeComponents.time,
     );
@@ -334,6 +484,7 @@ class DoseRecord {
     this.takenAt,
     this.coinsAwarded = false,
     this.stockConsumed = 0,
+    this.status = 'taken',
   });
 
   final int medicationId;
@@ -344,6 +495,7 @@ class DoseRecord {
   final DateTime? takenAt;
   final bool coinsAwarded;
   final double stockConsumed;
+  final String status;
 
   Map<String, dynamic> toJson() => {
     'medicationId': medicationId,
@@ -354,6 +506,7 @@ class DoseRecord {
     'takenAt': takenAt?.toIso8601String(),
     'coinsAwarded': coinsAwarded,
     'stockConsumed': stockConsumed,
+    'status': status,
   };
 
   factory DoseRecord.fromJson(Map<String, dynamic> json) => DoseRecord(
@@ -367,6 +520,7 @@ class DoseRecord {
         : DateTime.tryParse(json['takenAt'] as String),
     coinsAwarded: json['coinsAwarded'] as bool? ?? false,
     stockConsumed: (json['stockConsumed'] as num?)?.toDouble() ?? 0,
+    status: json['status'] as String? ?? 'taken',
   );
 }
 
@@ -398,6 +552,7 @@ class MedicationStore extends ChangeNotifier {
   static const _equippedSkinKey = 'miau_equipped_skin_v1';
   final List<Medication> items = [];
   final List<DoseRecord> history = [];
+  bool isLoaded = false;
   String profileName = '';
   String themePreference = 'system'; // system, light, dark
   int coins = 0;
@@ -477,7 +632,7 @@ class MedicationStore extends ChangeNotifier {
         for (final medication in items) {
           final hasAllToday = medication.times.every((time) => history.any((record) =>
               record.medicationId == medication.id &&
-              record.dateKey == today && record.scheduledTime == time));
+              record.dateKey == today && record.scheduledTime == time && record.status == 'taken'));
           medication.taken = hasAllToday;
           medication.takenDate = hasAllToday ? today : null;
         }
@@ -501,6 +656,7 @@ class MedicationStore extends ChangeNotifier {
             final parts = time.split(':');
             await NotificationService.scheduleDaily(
               id: medicationAlarmId(medication.id, time),
+              medicationId: medication.id, scheduledTime: time,
               name: medication.name, amount: medication.amount,
               time: TimeOfDay(hour: int.parse(parts[0]), minute: int.parse(parts[1])),
             );
@@ -510,10 +666,13 @@ class MedicationStore extends ChangeNotifier {
           }
         }
       }
+      await NotificationService.refreshFollowUps(items, history);
     } catch (error, stack) {
       debugPrint('Falha ao restaurar alarmes: $error');
       debugPrintStack(stackTrace: stack);
     }
+    isLoaded = true;
+    await NotificationService.processPendingResponse();
   }
 
   Future<void> _save() async {
@@ -535,24 +694,30 @@ class MedicationStore extends ChangeNotifier {
       final parts = time.split(':');
       await NotificationService.scheduleDaily(
         id: medicationAlarmId(medication.id, time),
+        medicationId: medication.id, scheduledTime: time,
         name: medication.name,
         amount: medication.amount,
         time: TimeOfDay(hour: int.parse(parts[0]), minute: int.parse(parts[1])),
       );
     }
+    await NotificationService.refreshFollowUps(items, history);
   }
 
   Future<bool> recordDose(
     Medication medication,
     DateTime takenAt, {
     String? scheduledTime,
+    String? scheduledDateKey,
   }) async {
-    final date = doseDateKey(takenAt);
+    final date = scheduledDateKey ?? doseDateKey(takenAt);
     final doseSlot = scheduledTime ?? formatTimeOfDay(TimeOfDay.fromDateTime(takenAt));
-    final alreadyRecorded = history.any((record) =>
+    final existingIndex = history.indexWhere((record) =>
         record.medicationId == medication.id &&
         record.dateKey == date && record.scheduledTime == doseSlot);
-    if (alreadyRecorded) return false;
+    if (existingIndex >= 0) {
+      if (history[existingIndex].status == 'taken') return false;
+      history.removeAt(existingIndex);
+    }
 
     // Toda tomada confirmada pelo usuário, inclusive quando registrada
     // depois da meia-noite, recebe moedas. O histórico impede duplicidade.
@@ -587,11 +752,54 @@ class MedicationStore extends ChangeNotifier {
     if (date == today) {
       medication.taken = medication.times.every((time) => history.any((record) =>
           record.medicationId == medication.id &&
-          record.dateKey == today && record.scheduledTime == time));
+          record.dateKey == today && record.scheduledTime == time && record.status == 'taken'));
       medication.takenDate = medication.taken ? date : null;
     }
     await _save();
+    await NotificationService.completeDose(medication, doseSlot, date);
+    await NotificationService.refreshFollowUps(items, history);
     return true;
+  }
+
+  Future<bool> skipDose(Medication medication, String scheduledTime, String dateKey) async {
+    final existing = history.any((record) =>
+        record.medicationId == medication.id &&
+        record.dateKey == dateKey &&
+        record.scheduledTime == scheduledTime);
+    if (existing) return false;
+    history.add(DoseRecord(
+      medicationId: medication.id,
+      medicationName: medication.name,
+      amount: medication.amount,
+      scheduledTime: scheduledTime,
+      dateKey: dateKey,
+      status: 'skipped',
+    ));
+    history.sort((a, b) => b.dateKey.compareTo(a.dateKey));
+    await _save();
+    await NotificationService.completeDose(medication, scheduledTime, dateKey);
+    await NotificationService.refreshFollowUps(items, history);
+    return true;
+  }
+
+  Future<void> handleNotificationAction(NotificationResponse response) async {
+    final raw = response.payload;
+    if (raw == null || raw.isEmpty) return;
+    final data = jsonDecode(raw) as Map<String, dynamic>;
+    final medicationId = data['medicationId'] as int?;
+    final scheduledTime = data['scheduledTime'] as String?;
+    if (medicationId == null || scheduledTime == null) return;
+    final medication = items.where((item) => item.id == medicationId).firstOrNull;
+    if (medication == null) return;
+    final dateKey = data['dateKey'] as String? ?? doseDateKey(DateTime.now());
+    if (response.actionId == 'miau_dose_taken') {
+      await recordDose(
+        medication, DateTime.now(), scheduledTime: scheduledTime,
+        scheduledDateKey: dateKey,
+      );
+    } else if (response.actionId == 'miau_dose_skipped') {
+      await skipDose(medication, scheduledTime, dateKey);
+    }
   }
 
   Future<void> removeDoseRecord(DoseRecord record) async {
@@ -612,7 +820,7 @@ class MedicationStore extends ChangeNotifier {
     if (medication != null && removed.dateKey == today) {
       final allToday = medication.times.every((time) => history.any((item) =>
           item.medicationId == medication.id &&
-          item.dateKey == today && item.scheduledTime == time));
+          item.dateKey == today && item.scheduledTime == time && item.status == 'taken'));
       medication.taken = allToday;
       medication.takenDate = allToday ? today : null;
     }
@@ -637,6 +845,7 @@ class MedicationStore extends ChangeNotifier {
       takenAt: DateTime(date.year, date.month, date.day, takenAt.hour, takenAt.minute),
       coinsAwarded: original.coinsAwarded,
       stockConsumed: original.stockConsumed,
+      status: original.status,
     );
     await _save();
   }
@@ -657,17 +866,20 @@ class MedicationStore extends ChangeNotifier {
     for (final oldTime in previous.times) {
       await NotificationService.cancel(medicationAlarmId(previous.id, oldTime));
     }
+    await NotificationService.cancelMedicationFollowUps(previous.id, previous.times);
     items[index] = medication;
     await _save();
     for (final time in medication.times) {
       final parts = time.split(':');
       await NotificationService.scheduleDaily(
         id: medicationAlarmId(medication.id, time),
+        medicationId: medication.id, scheduledTime: time,
         name: medication.name,
         amount: medication.amount,
         time: TimeOfDay(hour: int.parse(parts[0]), minute: int.parse(parts[1])),
       );
     }
+    await NotificationService.refreshFollowUps(items, history);
   }
 
   Future<bool> buyItem(String id, int price) async {
@@ -709,14 +921,16 @@ class MedicationStore extends ChangeNotifier {
     for (final time in medication.times) {
       await NotificationService.cancel(medicationAlarmId(medication.id, time));
     }
+    await NotificationService.cancelMedicationFollowUps(medication.id, medication.times);
     await _save();
+    await NotificationService.refreshFollowUps(items, history);
   }
 
   int get takenCount {
     final today = doseDateKey(DateTime.now());
     return items.fold<int>(0, (count, medication) => count + medication.times.where((time) =>
         history.any((record) => record.medicationId == medication.id &&
-            record.dateKey == today && record.scheduledTime == time)).length);
+            record.dateKey == today && record.scheduledTime == time && record.status == 'taken')).length);
   }
 
   int get totalDoseCount => items.fold<int>(0, (sum, item) => sum + item.times.length);
@@ -1165,7 +1379,7 @@ class _HomeScreenState extends State<HomeScreen> {
 
   Widget _doseTile(Medication m, String scheduledTime) {
     final record = store.recordFor(m, DateTime.now(), scheduledTime);
-    final isTaken = record != null;
+    final isTaken = record?.status == 'taken';
     return Container(
       margin: const EdgeInsets.only(bottom: 10),
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 13),
@@ -1189,7 +1403,7 @@ class _HomeScreenState extends State<HomeScreen> {
           style: FilledButton.styleFrom(backgroundColor: isTaken ? disabledSurface : pink,
             foregroundColor: isTaken ? muted : Colors.white),
           onPressed: () => _handleDoseAction(m, scheduledTime),
-          child: Text(isTaken ? 'Tomado' : 'Tomei'),
+          child: Text(isTaken ? 'Tomado' : record?.status == 'skipped' ? 'Pulei' : 'Tomei'),
         ),
       ]),
     );
@@ -1261,8 +1475,8 @@ class _HomeScreenState extends State<HomeScreen> {
 
   Future<void> _handleDoseAction(Medication medication, String scheduledTime) async {
     final existing = store.recordFor(medication, DateTime.now(), scheduledTime);
-    if (existing != null) {
-      await store.removeDoseRecord(existing);
+    if (existing?.status == 'taken') {
+      await store.removeDoseRecord(existing!);
       return;
     }
     final takenAt = await _chooseTakenDateTime();
@@ -1360,9 +1574,11 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   Widget _historyRecordTile(DoseRecord record) {
-    final actual = record.takenAt == null
-        ? 'Horário não registrado na versão anterior'
-        : 'Tomado às ${DateFormat('HH:mm').format(record.takenAt!)}';
+    final actual = record.status == 'skipped'
+        ? 'Dose pulada'
+        : record.takenAt == null
+            ? 'Horário não registrado na versão anterior'
+            : 'Tomado às ${DateFormat('HH:mm').format(record.takenAt!)}';
     return Container(
       margin: const EdgeInsets.only(bottom: 10),
       padding: const EdgeInsets.all(15),
@@ -1376,7 +1592,7 @@ class _HomeScreenState extends State<HomeScreen> {
           Text(record.amount, style: TextStyle(color: muted, fontSize: 12)),
           Text('$actual · Horário previsto ${record.scheduledTime}', style: TextStyle(color: muted, fontSize: 12)),
         ])),
-        IconButton(
+        if (record.status == 'taken') IconButton(
           tooltip: 'Corrigir horário da tomada',
           onPressed: () => _editDoseTime(record),
           icon: Icon(Icons.edit_outlined, color: pink),
@@ -1396,6 +1612,7 @@ class _HomeScreenState extends State<HomeScreen> {
     final startKey = doseDateKey(periodStart);
     final endKey = doseDateKey(todayDate);
     final periodRecords = store.history.where((record) =>
+        record.status == 'taken' &&
         record.dateKey.compareTo(startKey) >= 0 && record.dateKey.compareTo(endKey) <= 0).toList();
     final activeDays = periodRecords.map((record) => record.dateKey).toSet().length;
     final average = periodRecords.length / _reportDays;
