@@ -1861,7 +1861,7 @@ class _HomeScreenState extends State<HomeScreen> {
         }),
       ],
       const SizedBox(height: 12),
-      Text('“Sem registro” é uma estimativa: o horário já passou e não existe tomada nem dose pulada salva. O cálculo histórico começa no primeiro registro conhecido de cada medicamento; se ele não tiver histórico, considera apenas hoje. Isso não confirma que a dose foi esquecida.',
+      Text('“Sem registro” é uma estimativa: o horário já passou e não existe tomada nem dose pulada salva. O cálculo histórico começa no primeiro registro conhecido de cada medicamento; se ele não tiver histórico, considera apenas hoje, e usa os horários atualmente cadastrados. Alterações antigas de horários podem afetar a estimativa. Isso não confirma que a dose foi esquecida.',
         style: TextStyle(color: muted, fontSize: 11)),
     ]);
   }
@@ -2176,9 +2176,6 @@ class _HomeScreenState extends State<HomeScreen> {
             }
           }
         }
-      }
-      if (notificationsGranted == true && exactGranted == true) {
-        await NotificationService.refreshFollowUps(store.items, store.history);
       }
       if (notificationsGranted == true && exactGranted == true) {
         await NotificationService.refreshFollowUps(store.items, store.history);
