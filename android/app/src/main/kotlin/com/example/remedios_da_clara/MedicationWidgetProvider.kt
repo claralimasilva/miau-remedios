@@ -146,7 +146,10 @@ class MedicationWidgetProvider : AppWidgetProvider() {
     override fun onReceive(context: Context, intent: Intent) {
         super.onReceive(context, intent)
         when (intent.action) {
-            Intent.ACTION_CONFIGURATION_CHANGED -> updateAllWidgets(context)
+            Intent.ACTION_CONFIGURATION_CHANGED,
+            Intent.ACTION_DATE_CHANGED,
+            Intent.ACTION_TIME_CHANGED,
+            Intent.ACTION_TIMEZONE_CHANGED -> updateAllWidgets(context)
         }
     }
 
