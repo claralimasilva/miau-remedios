@@ -197,7 +197,7 @@ class NotificationService {
   static Future<void> cancelMedicationFollowUps(int medicationId, List<String> times) async {
     final now = DateTime.now();
     for (final time in times) {
-      for (var offset = -1; offset <= 4; offset++) {
+      for (var offset = -1; offset <= 31; offset++) {
         final date = DateTime(now.year, now.month, now.day).add(Duration(days: offset));
         await cancelFollowUps(medicationId, time, doseDateKey(date));
       }
@@ -230,7 +230,7 @@ class NotificationService {
     final slotCount = medications.fold<int>(0, (sum, item) => sum + item.times.length);
     if (slotCount == 0) return;
     if (slotCount > 125) return;
-    final daysToSchedule = (400 ~/ (slotCount * 3)).clamp(1, 3);
+    final daysToSchedule = (400 ~/ (slotCount * 3)).clamp(1, 30);
     for (final medication in medications) {
       for (final time in medication.times) {
         for (var offset = -1; offset <= 3; offset++) {
