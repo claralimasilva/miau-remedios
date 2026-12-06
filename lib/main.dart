@@ -2232,7 +2232,19 @@ class _HomeScreenState extends State<HomeScreen> {
       withData: true,
     );
     if (picked == null || picked.files.single.bytes == null || !mounted) return;
-    final data = jsonDecode(utf8.decode(picked.files.single.bytes!)) as Map<String, dynamic>;
+    Map<String, dynamic> data;
+    try {
+      final decoded = jsonDecode(utf8.decode(picked.files.single.bytes!));
+      if (decoded is! Map<String, dynamic>) {
+        throw const FormatException('O arquivo selecionado não contém um objeto JSON válido.');
+      }
+      data = decoded;
+    } catch (error) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Arquivo de backup inválido: $error')),
+      );
+      return;
+    }
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
