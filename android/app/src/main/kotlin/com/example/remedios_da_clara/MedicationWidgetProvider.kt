@@ -2,7 +2,7 @@ package com.example.remedios_da_clara
 
 import android.app.AlarmManager
 import android.app.PendingIntent
-import android.app.appwidget.AppWidgetManager
+import android.appwidget.AppWidgetManager
 import android.appwidget.AppWidgetProvider
 import android.content.ComponentName
 import android.content.Context
@@ -54,7 +54,7 @@ class MedicationWidgetProvider : AppWidgetProvider() {
                 (if (Build.VERSION.SDK_INT >= 23) PendingIntent.FLAG_IMMUTABLE else 0)
             val pending = PendingIntent.getBroadcast(context, id, intent, flags)
             (context.getSystemService(Context.ALARM_SERVICE) as AlarmManager).cancel(pending)
-            context.getSystemService(android.app.NotificationManager::class.java)?.cancel(id)
+            (context.getSystemService(Context.NOTIFICATION_SERVICE) as android.app.NotificationManager).cancel(id)
             pending.cancel()
         }
 
@@ -211,8 +211,6 @@ class MedicationWidgetProvider : AppWidgetProvider() {
         views.setTextColor(R.id.widget_take_button, Color.WHITE)
         views.setTextViewText(R.id.widget_progress, "$takenCount de $total doses tomadas")
         views.setProgressBar(R.id.widget_progress_bar, 100, if (total == 0) 0 else takenCount * 100 / total, false)
-        views.setInt(R.id.widget_progress_bar, "setProgressTintList", primary)
-        views.setInt(R.id.widget_progress_bar, "setProgressBackgroundTintList", track)
 
         if (next == null) {
             views.setTextViewText(R.id.widget_title, if (total == 0) "Vamos começar?" else "Tudo certo por hoje")
