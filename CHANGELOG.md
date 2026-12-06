@@ -1,3 +1,34 @@
 # Changelog
 
+## [1.0.30] - 2026-12-06
+
+### Novidades
+
+- Melhorar changelog e diálogos animados
+
+### Correções
+
+- Separar contador no cabeçalho do widget
+- Corrigir leitura do changelog e animação do popup
+- Preservar metadados do build ao atualizar changelog
+- Ocultar link técnico no popup de changelog
+- Tornar leitura de seções do changelog mais robusta
+- Reparar parser de seções do changelog
+- Restaurar e estabilizar leitura do changelog
+- Corrigir escapes do parser e animação do popup
+- Corrigir parser Dart do changelog
+- Estabilizar parser do changelog
+- Restaurar arquivo principal e corrigir parser do changelog
+
+### Documentação
+
+- Adicionar changelog versionado
+
+### Outras melhorias
+
+- Gerar changelog versionado automaticamente
+- Adicionar gerador de changelog por versão
+
+[Comparação completa](https://github.com/claralimasilva/miau-remedios/compare/v1.0.29...9095010ae8e0effb5fe876a0bb2452c20ac70bce)
+
 As alterações de cada versão são geradas automaticamente a partir dos commits incluídos na publicação.
