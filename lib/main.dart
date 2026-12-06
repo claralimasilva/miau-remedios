@@ -43,7 +43,6 @@ Future<T?> showMiauDialog<T>({
   bool useRootNavigator = true,
   RouteSettings? routeSettings,
   Offset? anchorPoint,
-  TraversalEdgeBehavior? traversalEdgeBehavior,
   bool? requestFocus,
 }) {
   return showGeneralDialog<T>(
@@ -84,7 +83,6 @@ Future<T?> showMiauDialog<T>({
     useRootNavigator: useRootNavigator,
     routeSettings: routeSettings,
     anchorPoint: anchorPoint,
-    traversalEdgeBehavior: traversalEdgeBehavior,
     requestFocus: requestFocus,
   );
 }
