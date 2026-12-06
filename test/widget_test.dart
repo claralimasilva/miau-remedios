@@ -1,30 +1,26 @@
-// This is a basic Flutter widget test.
-//
-// To perform an interaction with a widget in your test, use the WidgetTester
-// utility in the flutter_test package. For example, you can send tap and scroll
-// gestures. You can also use WidgetTester to find child widgets in the widget
-// tree, read text, and verify that the values of widget properties are correct.
-
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:material_ui/material_ui.dart';
-
 import 'package:remedios_da_clara/main.dart';
 
 void main() {
-  testWidgets('Counter increments smoke test', (WidgetTester tester) async {
-    // Build our app and trigger a frame.
-    await tester.pumpWidget(const MyApp());
+  group('medicationAlarmId', () {
+    test('is stable for the same medication and time', () {
+      expect(medicationAlarmId(12, '08:30'), medicationAlarmId(12, '08:30'));
+    });
 
-    // Verify that our counter starts at 0.
-    expect(find.text('0'), findsOneWidget);
-    expect(find.text('1'), findsNothing);
+    test('differs for different medication/time combinations', () {
+      expect(medicationAlarmId(12, '08:30'), isNot(medicationAlarmId(12, '20:30')));
+      expect(medicationAlarmId(12, '08:30'), isNot(medicationAlarmId(13, '08:30')));
+    });
 
-    // Tap the '+' icon and trigger a frame.
-    await tester.tap(find.byIcon(Icons.add));
-    await tester.pump();
+    test('returns a positive Android notification id', () {
+      final id = medicationAlarmId(12, '08:30');
+      expect(id, greaterThan(0));
+      expect(id, lessThanOrEqualTo(0x7fffffff));
+    });
+  });
 
-    // Verify that our counter has incremented.
-    expect(find.text('0'), findsNothing);
-    expect(find.text('1'), findsOneWidget);
+  test('formatTimeOfDay zero-pads hour and minute', () {
+    expect(formatTimeOfDay(const TimeOfDay(hour: 7, minute: 5)), '07:05');
   });
 }
