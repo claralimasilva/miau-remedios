@@ -7,10 +7,27 @@ import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
 
 class MainActivity : FlutterActivity() {
+    companion object {
+        private var widgetChannel: MethodChannel? = null
+        fun notifyDoseChanged() {
+            widgetChannel?.invokeMethod("doseChanged", null)
+        }
+    }
+
+    private val widgetChannelName = "miau_remedios/widget"
     private val channelName = "miau_remedios/notification_settings"
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        widgetChannel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, widgetChannelName)
+        widgetChannel?.setMethodCallHandler { call, result ->
+            if (call.method == "updateWidget") {
+                MedicationWidgetProvider.updateAllWidgets(this)
+                result.success(null)
+            } else {
+                result.notImplemented()
+            }
+        }
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, channelName)
             .setMethodCallHandler { call, result ->
                 if (call.method == "openNotificationSettings") {
@@ -27,5 +44,9 @@ class MainActivity : FlutterActivity() {
                     result.notImplemented()
                 }
             }
+    }
+    override fun onDestroy() {
+        widgetChannel = null
+        super.onDestroy()
     }
 }
