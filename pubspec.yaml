@@ -22,8 +22,12 @@ dependencies:
   cross_file: ^0.3.5+2
   share_plus: ^12.0.1
   pdf: ^3.11.3
-  archive: ^4.4.0
   printing: ^5.14.2
+
+dependency_overrides:
+  # image 4.11.0 calls archive.ZLibDecoder.decodeLazy, only available in archive >=4.4.
+  # pdf 3.11.x constrains archive to <4.1. Pin a compatible image release until these constraints converge.
+  image: 4.10.2
 
 dev_dependencies:
   flutter_test:
