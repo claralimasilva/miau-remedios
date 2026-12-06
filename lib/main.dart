@@ -181,7 +181,18 @@ class AppUpdateService {
       if (response.statusCode == HttpStatus.ok) {
         final changelog = await utf8.decoder.bind(response).join()
             .timeout(const Duration(seconds: 7));
-        final headingPattern = '^## \\[' + RegExp.escape(version) + '\\][^\\n]*\
+        final headingPattern = '^## \\[' + RegExp.escape(version) + '\\]';
+        final heading = RegExp(headingPattern, multiLine: true)
+            .firstMatch(changelog);
+        if (heading != null) {
+          final remaining = changelog.substring(heading.end);
+          final nextHeading = RegExp(r'^## \[', multiLine: true)
+              .firstMatch(remaining);
+          final section = remaining.substring(
+            0, nextHeading?.start ?? remaining.length,
+          ).trim();
+          if (section.isNotEmpty) return section;
+        }
       }
     } catch (error) {
       debugPrint('Não foi possível ler o CHANGELOG.md: $error');
@@ -190,7 +201,6 @@ class AppUpdateService {
     }
     return _legacyReleaseNotes(fallbackBody);
   }
-
   static Future<String> _legacyReleaseNotes(String body) async {
     final compare = RegExp(
       r'https://github\.com/claralimasilva/miau-remedios/compare/([^\s)]+)',
