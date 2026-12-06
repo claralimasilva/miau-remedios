@@ -1068,6 +1068,75 @@ class MedicationStore extends ChangeNotifier {
   }
 
   int get totalDoseCount => items.fold<int>(0, (sum, item) => sum + item.times.length);
+
+  Map<String, dynamic> createBackupData() => {
+    'format': 'miau-remedios-backup',
+    'schemaVersion': 1,
+    'exportedAt': DateTime.now().toIso8601String(),
+    'medications': items.map((item) => item.toJson()).toList(),
+    'history': history.map((record) => record.toJson()).toList(),
+    'profileName': profileName,
+    'themePreference': themePreference,
+    'coins': coins,
+    'ownedItems': ownedItems.toList(),
+    'equippedItem': equippedItem,
+    'ownedSkins': ownedSkins.toList(),
+    'equippedSkin': equippedSkin,
+  };
+
+  Future<void> restoreBackupData(Map<String, dynamic> data) async {
+    if (data['format'] != 'miau-remedios-backup' ||
+        data['schemaVersion'] != 1 ||
+        data['medications'] is! List ||
+        data['history'] is! List) {
+      throw const FormatException('Este arquivo não é um backup válido do Miau Remédios.');
+    }
+    final restoredItems = (data['medications'] as List)
+        .map((entry) => Medication.fromJson(Map<String, dynamic>.from(entry as Map)))
+        .toList();
+    final restoredHistory = (data['history'] as List)
+        .map((entry) => DoseRecord.fromJson(Map<String, dynamic>.from(entry as Map)))
+        .toList();
+
+    await notifications.cancelAll();
+    items
+      ..clear()
+      ..addAll(restoredItems);
+    history
+      ..clear()
+      ..addAll(restoredHistory);
+    profileName = data['profileName'] as String? ?? '';
+    themePreference = ['system', 'light', 'dark'].contains(data['themePreference'])
+        ? data['themePreference'] as String : 'system';
+    coins = (data['coins'] as num?)?.toInt() ?? 0;
+    ownedItems = (data['ownedItems'] as List?)?.map((e) => e.toString()).toSet() ?? {'default'};
+    equippedItem = data['equippedItem'] as String? ?? 'default';
+    ownedSkins = (data['ownedSkins'] as List?)?.map((e) => e.toString()).toSet() ?? {'default'};
+    equippedSkin = data['equippedSkin'] as String? ?? 'default';
+    if (!ownedSkins.contains(equippedSkin)) equippedSkin = 'default';
+    _nextId = items.isEmpty ? 1 : items.map((item) => item.id).reduce(math.max) + 1;
+    await _save();
+
+    for (final medication in items) {
+      for (final time in medication.times) {
+        final parts = time.split(':');
+        try {
+          await NotificationService.scheduleDaily(
+            id: medicationAlarmId(medication.id, time),
+            medicationId: medication.id,
+            scheduledTime: time,
+            name: medication.name,
+            amount: medication.amount,
+            time: TimeOfDay(hour: int.parse(parts[0]), minute: int.parse(parts[1])),
+          );
+        } catch (error) {
+          debugPrint('Não foi possível restaurar o alarme de $time: $error');
+        }
+      }
+    }
+    await NotificationService.refreshFollowUps(items, history);
+    notifyListeners();
+  }
 }
 
 final store = MedicationStore();
