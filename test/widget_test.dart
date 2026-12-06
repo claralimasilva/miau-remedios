@@ -15,7 +15,7 @@ void main() {
     test('returns a positive Android notification id', () {
       final id = medicationAlarmId(12, '08:30');
       expect(id, greaterThan(0));
-      expect(id, lessThanOrEqualTo(0x7fffffff));
+      expect(id, lessThan(200000000));
     });
   });
 }
