@@ -1114,7 +1114,7 @@ class MedicationStore extends ChangeNotifier {
     ownedSkins = (data['ownedSkins'] as List?)?.map((e) => e.toString()).toSet() ?? {'default'};
     equippedSkin = data['equippedSkin'] as String? ?? 'default';
     if (!ownedSkins.contains(equippedSkin)) equippedSkin = 'default';
-    _nextId = items.isEmpty ? 1 : items.map((item) => item.id).reduce(math.max) + 1;
+    _nextId = items.isEmpty ? 1 : items.map((item) => item.id).reduce((a, b) => a > b ? a : b) + 1;
     await _save();
 
     for (final medication in items) {
@@ -2104,6 +2104,124 @@ class _HomeScreenState extends State<HomeScreen> {
       Text(label, style: TextStyle(color: muted, fontSize: 10)),
     ]),
   );
+
+  Future<void> _exportHistoryCsv() async {
+    final rows = <List<String>>[
+      ['Data', 'Medicamento', 'Dose', 'Horário previsto', 'Horário real', 'Status'],
+      ...store.history.map((record) => [
+        record.dateKey,
+        record.medicationName,
+        record.amount,
+        record.scheduledTime,
+        record.takenAt == null ? '' : DateFormat('HH:mm').format(record.takenAt!),
+        record.status == 'taken' ? 'Tomada' : record.status == 'skipped' ? 'Pulada' : 'Esquecida',
+      ]),
+    ];
+    String quote(String value) => '"\${value.replaceAll('"', '""')}"';
+    final csv = rows.map((row) => row.map(quote).join(';')).join('\r\n');
+    final bytes = Uint8List.fromList(utf8.encode('\uFEFF$csv'));
+    await SharePlus.instance.share(ShareParams(
+      files: [XFile.fromData(bytes, mimeType: 'text/csv', name: 'miau-remedios-historico.csv')],
+      text: 'Histórico do Miau Remédios',
+    ));
+  }
+
+  Future<void> _exportHistoryPdf() async {
+    final document = pw.Document();
+    final records = [...store.history]
+      ..sort((a, b) => b.dateKey.compareTo(a.dateKey));
+    final rows = <List<String>>[
+      ['Data', 'Medicamento', 'Previsto', 'Real', 'Status'],
+      ...records.map((record) => [
+        DateFormat('dd/MM/yy').format(DateTime.parse(record.dateKey)),
+        record.medicationName,
+        record.scheduledTime,
+        record.takenAt == null ? '—' : DateFormat('HH:mm').format(record.takenAt!),
+        record.status == 'taken' ? 'Tomada' : record.status == 'skipped' ? 'Pulada' : 'Esquecida',
+      ]),
+    ];
+    document.addPage(pw.MultiPage(
+      build: (_) => [
+        pw.Text('Miau Remédios', style: pw.TextStyle(fontSize: 22, fontWeight: pw.FontWeight.bold)),
+        pw.SizedBox(height: 4),
+        pw.Text('Relatório de histórico · Gerado em \${DateFormat('dd/MM/yyyy HH:mm').format(DateTime.now())}'),
+        pw.SizedBox(height: 16),
+        pw.Table(
+          border: pw.TableBorder.all(color: PdfColor.fromInt(0xFFE5C9D5), width: 0.5),
+          columnWidths: const {
+            0: pw.FlexColumnWidth(1.1), 1: pw.FlexColumnWidth(2.3),
+            2: pw.FlexColumnWidth(0.9), 3: pw.FlexColumnWidth(0.8),
+            4: pw.FlexColumnWidth(1.0),
+          },
+          children: rows.asMap().entries.map((entry) => pw.TableRow(
+            decoration: entry.key == 0 ? const pw.BoxDecoration(color: PdfColor.fromInt(0xFFF8E6EE)) : null,
+            children: entry.value.map((value) => pw.Padding(
+              padding: const pw.EdgeInsets.all(5),
+              child: pw.Text(value, style: pw.TextStyle(
+                fontSize: 8,
+                fontWeight: entry.key == 0 ? pw.FontWeight.bold : pw.FontWeight.normal,
+              )),
+            )).toList(),
+          )).toList(),
+        ),
+      ],
+    ));
+    await Printing.sharePdf(bytes: await document.save(), filename: 'miau-remedios-relatorio.pdf');
+  }
+
+  Future<void> _exportBackup() async {
+    final json = const JsonEncoder.withIndent('  ').convert(store.createBackupData());
+    await SharePlus.instance.share(ShareParams(
+      files: [XFile.fromData(
+        Uint8List.fromList(utf8.encode(json)),
+        mimeType: 'application/json',
+        name: 'miau-remedios-backup.json',
+      )],
+      text: 'Backup dos dados do Miau Remédios',
+    ));
+  }
+
+  Future<void> _restoreBackup() async {
+    final picked = await FilePicker.platform.pickFiles(
+      type: FileType.custom,
+      allowedExtensions: ['json'],
+      withData: true,
+    );
+    if (picked == null || picked.files.single.bytes == null || !mounted) return;
+    final data = jsonDecode(utf8.decode(picked.files.single.bytes!)) as Map<String, dynamic>;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: blush,
+        title: Text('Restaurar backup?', style: TextStyle(color: ink, fontWeight: FontWeight.w800)),
+        content: Text(
+          'Os medicamentos, histórico, moedas e personalizações atuais serão substituídos pelos dados do arquivo selecionado.',
+          style: TextStyle(color: ink),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancelar')),
+          FilledButton(
+            style: FilledButton.styleFrom(backgroundColor: pink),
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Restaurar'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    try {
+      await store.restoreBackupData(data);
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Backup restaurado. Os dados e lembretes foram atualizados.')),
+      );
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Não foi possível restaurar o backup: $error')),
+      );
+    }
+  }
 
   Future<void> _showAbout() async {
     final packageInfo = await PackageInfo.fromPlatform();
