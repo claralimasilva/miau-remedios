@@ -1533,12 +1533,37 @@ class _HomeScreenState extends State<HomeScreen> {
             ),
           ),
         ])),
-        FilledButton(
-          style: FilledButton.styleFrom(backgroundColor: isTaken ? disabledSurface : pink,
-            foregroundColor: isTaken ? muted : Colors.white),
-          onPressed: () => _handleDoseAction(m, scheduledTime),
-          child: Text(isTaken ? 'Tomado' : record?.status == 'skipped' ? 'Pulei' : 'Tomei'),
-        ),
+        Column(mainAxisSize: MainAxisSize.min, children: [
+          FilledButton(
+            style: FilledButton.styleFrom(backgroundColor: isTaken ? disabledSurface : pink,
+              foregroundColor: isTaken ? muted : Colors.white),
+            onPressed: () => _handleDoseAction(m, scheduledTime),
+            child: Text(isTaken ? 'Tomado' : record?.status == 'skipped' ? 'Pulei' : record?.status == 'missed' ? 'Esquecida' : 'Tomei'),
+          ),
+          PopupMenuButton<String>(
+            tooltip: 'Mais opções para esta dose',
+            icon: Icon(Icons.more_horiz, color: muted),
+            onSelected: (value) async {
+              final dateKey = doseDateKey(DateTime.now());
+              if (value == 'skipped' || value == 'missed') {
+                await store.setDoseStatus(m, scheduledTime, dateKey, value);
+              } else {
+                await store.snoozeDose(m, scheduledTime, dateKey, int.parse(value));
+                if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+                  SnackBar(content: Text('Lembrete adiado por $value minutos.')),
+                );
+              }
+            },
+            itemBuilder: (_) => const [
+              PopupMenuItem(value: 'skipped', child: Text('Marcar como pulada')),
+              PopupMenuItem(value: 'missed', child: Text('Marcar como esquecida')),
+              PopupMenuDivider(),
+              PopupMenuItem(value: '10', child: Text('Adiar 10 minutos')),
+              PopupMenuItem(value: '15', child: Text('Adiar 15 minutos')),
+              PopupMenuItem(value: '30', child: Text('Adiar 30 minutos')),
+            ],
+          ),
+        ]),
       ]),
     );
   }
@@ -1710,7 +1735,9 @@ class _HomeScreenState extends State<HomeScreen> {
   Widget _historyRecordTile(DoseRecord record) {
     final actual = record.status == 'skipped'
         ? 'Dose pulada'
-        : record.takenAt == null
+        : record.status == 'missed'
+            ? 'Dose esquecida'
+            : record.takenAt == null
             ? 'Horário não registrado na versão anterior'
             : 'Tomado às ${DateFormat('HH:mm').format(record.takenAt!)}';
     return Container(
@@ -1916,6 +1943,8 @@ class _HomeScreenState extends State<HomeScreen> {
         const SizedBox(width: 7),
         Expanded(child: _reportMetric('$totalSkipped', 'Puladas')),
         const SizedBox(width: 7),
+        Expanded(child: _reportMetric('$totalMissed', 'Esquecidas')),
+        const SizedBox(width: 7),
         Expanded(child: _reportMetric('$totalUnrecorded', 'Sem registro')),
       ]),
       const SizedBox(height: 8),
@@ -1935,6 +1964,8 @@ class _HomeScreenState extends State<HomeScreen> {
         const SizedBox(width: 12),
         _reportLegend(Colors.orange.shade400, 'Puladas'),
         const SizedBox(width: 12),
+        _reportLegend(Colors.deepOrange, 'Esquecidas'),
+        const SizedBox(width: 12),
         _reportLegend(Colors.blueGrey, 'Sem registro'),
       ]),
       const SizedBox(height: 12),
@@ -1942,7 +1973,7 @@ class _HomeScreenState extends State<HomeScreen> {
         Text('Ainda não há doses previstas ou registradas neste período.', style: TextStyle(color: muted))
       else
         ...activityBuckets.map((entry) {
-          final total = entry.taken + entry.skipped + entry.unrecorded;
+          final total = entry.taken + entry.skipped + entry.missed + entry.unrecorded;
           return Padding(
             padding: const EdgeInsets.only(bottom: 12),
             child: Row(children: [
@@ -1953,6 +1984,7 @@ class _HomeScreenState extends State<HomeScreen> {
                 child: SizedBox(height: 12, child: Row(children: [
                   if (entry.taken > 0) Expanded(flex: entry.taken, child: Container(color: pink)),
                   if (entry.skipped > 0) Expanded(flex: entry.skipped, child: Container(color: Colors.orange.shade400)),
+                  if (entry.missed > 0) Expanded(flex: entry.missed, child: Container(color: Colors.deepOrange)),
                   if (entry.unrecorded > 0) Expanded(flex: entry.unrecorded, child: Container(color: Colors.blueGrey)),
                   if (total == 0) Expanded(child: Container(color: progressTrack)),
                 ])),
@@ -1970,12 +2002,13 @@ class _HomeScreenState extends State<HomeScreen> {
         ...medicationRanking.map((name) {
           final taken = byMedicationTaken[name] ?? 0;
           final skipped = byMedicationSkipped[name] ?? 0;
+          final missed = byMedicationMissed[name] ?? 0;
           final unrecorded = byMedicationUnrecorded[name] ?? 0;
           return ListTile(
             dense: true,
             contentPadding: EdgeInsets.zero,
             title: Text(name, style: TextStyle(color: ink)),
-            subtitle: Text('$taken tomada(s) · $skipped pulada(s) · $unrecorded sem registro',
+            subtitle: Text('$taken tomada(s) · $skipped pulada(s) · $missed esquecida(s) · $unrecorded sem registro',
               style: TextStyle(color: muted, fontSize: 11)),
             trailing: Text('${taken + skipped + unrecorded}',
               style: TextStyle(color: deepPink, fontWeight: FontWeight.w800)),
