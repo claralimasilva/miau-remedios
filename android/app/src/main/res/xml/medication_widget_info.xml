@@ -3,4 +3,4 @@
     android:minWidth="250dp" android:minHeight="142dp"
     android:initialLayout="@layout/medication_widget"
     android:resizeMode="horizontal|vertical" android:widgetCategory="home_screen"
-    android:updatePeriodMillis="1800000" android:description="@string/app_name" />
+    android:updatePeriodMillis="1800000" />
