@@ -123,6 +123,7 @@ jobs:
         run: |
           set -euo pipefail
           git fetch origin main --tags
+          git stash push -m "release build metadata"
           git checkout -B main origin/main
           git merge-base --is-ancestor "$RELEASE_COMMIT" origin/main
           python3 scripts/generate_changelog.py \
