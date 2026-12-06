@@ -77,7 +77,7 @@ class AppUpdateService {
     // Releases criadas pelo GitHub Actions podem conter apenas o link
     // "Full Changelog". Nesse caso, recupera os commits do comparativo.
     final compare = RegExp(
-      r'https://github\.com/claralimasilva/miau-remedios/compare/([^\\s)]+)',
+      r'https://github\.com/claralimasilva/miau-remedios/compare/([^\s)]+)',
     ).firstMatch(body);
     if (compare != null) {
       final apiUrl = Uri.parse(
@@ -96,9 +96,9 @@ class AppUpdateService {
           final messages = commits.map((entry) {
             final commit = entry as Map<String, dynamic>;
             final details = commit['commit'] as Map<String, dynamic>? ?? {};
-            return (details['message'] as String? ?? '').split('\\n').first.trim();
+            return (details['message'] as String? ?? '').split('\n').first.trim();
           }).where((message) => message.isNotEmpty).toList();
-          if (messages.isNotEmpty) return messages.map((message) => '- $message').join('\\n');
+          if (messages.isNotEmpty) return messages.map((message) => '- $message').join('\n');
         }
       } catch (_) {
         // O popup continua funcionando mesmo se a API de comparação falhar.
@@ -2025,7 +2025,7 @@ class _HomeScreenState extends State<HomeScreen> {
 
   List<Widget> _releaseNoteWidgets(String notes) {
     final lines = notes
-        .split('\\n')
+        .split('\n')
         .map((line) => line.trim())
         .where((line) => line.isNotEmpty)
         .where((line) => !line.toLowerCase().contains('full changelog'))
@@ -2044,9 +2044,9 @@ class _HomeScreenState extends State<HomeScreen> {
       final isBullet = line.startsWith('- ') || line.startsWith('* ');
       final isHeading = line.startsWith('#');
       final clean = line
-          .replaceFirst(RegExp(r'^#{1,4}\\s*'), '')
-          .replaceFirst(RegExp(r'^[-*]\\s*'), '')
-          .replaceAll(RegExp(r'\\s+by\\s+@[^ ]+.*
+          .replaceFirst(RegExp(r'^#{1,4}\s*'), '')
+          .replaceFirst(RegExp(r'^[-*]\s*'), '')
+          .replaceAll(RegExp(r'\s+by\s+@[^ ]+.*
     required String version,
     required String notes,
   }) async {
@@ -3015,8 +3015,6 @@ extension FirstOrNull<E> on Iterable<E> {
       context: context,
       builder: (dialogContext) => AlertDialog(
         backgroundColor: blush,
-        title: Text('Atualização disponível',
-            style: TextStyle(color: ink, fontWeight: FontWeight.w800)),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(26)),
         titlePadding: const EdgeInsets.fromLTRB(24, 22, 24, 8),
         contentPadding: const EdgeInsets.fromLTRB(24, 8, 24, 8),
