@@ -1700,7 +1700,7 @@ class _HomeScreenState extends State<HomeScreen> {
     final updater = FlutterOtaUpdate(
       owner: owner,
       repo: repository,
-      assetPattern: RegExp(r'^miau-remedios-[0-9]+\\.[0-9]+\\.[0-9]+\\.apk$'),
+      assetPattern: RegExp(r'^miau-remedios-[0-9]+\.[0-9]+\.[0-9]+\.apk$'),
     );
 
     var downloadingDialogOpen = false;
