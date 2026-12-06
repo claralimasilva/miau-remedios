@@ -39,6 +39,81 @@ final notifications = FlutterLocalNotificationsPlugin();
 const _notificationSettingsChannel = MethodChannel('miau_remedios/notification_settings');
 
 
+@pragma('vm:entry-point')
+void notificationBackgroundResponse(NotificationResponse response) async {
+  if (response.actionId != NotificationService._actionSnooze) return;
+  final raw = response.payload;
+  if (raw == null || raw.isEmpty) return;
+
+  try {
+    WidgetsFlutterBinding.ensureInitialized();
+    final data = jsonDecode(raw) as Map<String, dynamic>;
+    final medicationId = data['medicationId'] as int?;
+    final scheduledTime = data['scheduledTime'] as String?;
+    final medicationName = data['medicationName'] as String?;
+    final amount = data['amount'] as String?;
+    if (medicationId == null || scheduledTime == null ||
+        medicationName == null || amount == null) return;
+
+    var dateKey = data['dateKey'] as String?;
+    if (dateKey == null) {
+      final now = DateTime.now();
+      final parts = scheduledTime.split(':');
+      final scheduledMinutes = int.parse(parts[0]) * 60 + int.parse(parts[1]);
+      final currentMinutes = now.hour * 60 + now.minute;
+      final doseDate = currentMinutes < scheduledMinutes
+          ? now.subtract(const Duration(days: 1))
+          : now;
+      dateKey = '${doseDate.year.toString().padLeft(4, '0')}-'
+          '${doseDate.month.toString().padLeft(2, '0')}-'
+          '${doseDate.day.toString().padLeft(2, '0')}';
+    }
+
+    tzdata.initializeTimeZones();
+    tz.setLocalLocation(tz.getLocation('America/Fortaleza'));
+    final plugin = FlutterLocalNotificationsPlugin();
+    await plugin.initialize(const InitializationSettings(
+      android: AndroidInitializationSettings('@mipmap/ic_launcher'),
+    ));
+
+    final at = tz.TZDateTime.now(tz.local).add(const Duration(minutes: 15));
+    final details = NotificationDetails(android: AndroidNotificationDetails(
+      NotificationService.channelId,
+      'Alarmes de medicamentos',
+      channelDescription: 'Lembretes diários com som Miau e vibração',
+      importance: Importance.max,
+      priority: Priority.high,
+      playSound: true,
+      sound: const RawResourceAndroidNotificationSound('miau_alerta'),
+      enableVibration: true,
+      vibrationPattern: Int64List.fromList([0, 260, 140, 260]),
+      audioAttributesUsage: AudioAttributesUsage.notification,
+      category: AndroidNotificationCategory.reminder,
+      icon: 'ic_stat_miau',
+      actions: NotificationService._doseActions,
+    ));
+    await plugin.zonedSchedule(
+      NotificationService._snoozeId(medicationId, scheduledTime, dateKey),
+      'Miau Remédios · Lembrete adiado',
+      '$medicationName · $amount · horário previsto $scheduledTime',
+      at,
+      details,
+      payload: jsonEncode({
+        'medicationId': medicationId,
+        'scheduledTime': scheduledTime,
+        'dateKey': dateKey,
+        'medicationName': medicationName,
+        'amount': amount,
+      }),
+      androidScheduleMode: AndroidScheduleMode.exactAllowWhileIdle,
+    );
+  } catch (error, stack) {
+    debugPrint('Falha ao adiar dose pela notificação: $error');
+    debugPrintStack(stackTrace: stack);
+  }
+}
+
+
 class AppUpdateService {
   static const _releaseApi =
       'https://api.github.com/repos/claralimasilva/miau-remedios/releases/latest';
@@ -197,6 +272,7 @@ class NotificationService {
   static const _actionTaken = 'miau_dose_taken';
   static const _actionSkipped = 'miau_dose_skipped';
   static const _actionMissed = 'miau_dose_missed';
+  static const _actionSnooze = 'miau_dose_snooze';
 
   static void handleNotificationResponse(NotificationResponse response) {
     if (response.actionId == null) return;
@@ -221,7 +297,7 @@ class NotificationService {
       _actionSkipped, 'Pulei', showsUserInterface: true, cancelNotification: true,
     ),
     const AndroidNotificationAction(
-      _actionMissed, 'Esqueci', showsUserInterface: true, cancelNotification: true,
+      _actionSnooze, 'Adiar 15 min', showsUserInterface: false, cancelNotification: true,
     ),
   ];
 
@@ -288,6 +364,8 @@ class NotificationService {
         'medicationId': medication.id,
         'scheduledTime': time,
         'dateKey': dateKey,
+        'medicationName': medication.name,
+        'amount': medication.amount,
       }),
       androidScheduleMode: AndroidScheduleMode.exactAllowWhileIdle,
     );
@@ -376,6 +454,8 @@ class NotificationService {
                 'medicationId': medication.id,
                 'scheduledTime': time,
                 'dateKey': dateKey,
+                'medicationName': medication.name,
+                'amount': medication.amount,
               }),
               androidScheduleMode: AndroidScheduleMode.exactAllowWhileIdle,
             );
@@ -394,7 +474,11 @@ class NotificationService {
     tz.setLocalLocation(tz.getLocation('America/Fortaleza'));
     const android = AndroidInitializationSettings('@mipmap/ic_launcher');
     const settings = InitializationSettings(android: android);
-    await notifications.initialize(settings, onDidReceiveNotificationResponse: handleNotificationResponse);
+    await notifications.initialize(
+      settings,
+      onDidReceiveNotificationResponse: handleNotificationResponse,
+      onDidReceiveBackgroundNotificationResponse: notificationBackgroundResponse,
+    );
     final androidPlugin = notifications.resolvePlatformSpecificImplementation<
         AndroidFlutterLocalNotificationsPlugin>();
     // Um ID novo cria um canal novo no Android, permitindo aplicar o som Miau
@@ -462,7 +546,12 @@ class NotificationService {
     // silencioso seria pior que informar claramente que falta permissão.
     await notifications.zonedSchedule(
       id, 'Miau Remédios · Hora do remédio', '$name · $amount', scheduled, details,
-      payload: jsonEncode({'medicationId': medicationId, 'scheduledTime': scheduledTime}),
+      payload: jsonEncode({
+        'medicationId': medicationId,
+        'scheduledTime': scheduledTime,
+        'medicationName': name,
+        'amount': amount,
+      }),
       androidScheduleMode: AndroidScheduleMode.exactAllowWhileIdle,
       matchDateTimeComponents: DateTimeComponents.time,
     );
@@ -928,6 +1017,8 @@ class MedicationStore extends ChangeNotifier {
       await skipDose(medication, scheduledTime, dateKey);
     } else if (response.actionId == 'miau_dose_missed') {
       await setDoseStatus(medication, scheduledTime, dateKey, 'missed');
+    } else if (response.actionId == 'miau_dose_snooze') {
+      await snoozeDose(medication, scheduledTime, dateKey, 15);
     }
   }
 
