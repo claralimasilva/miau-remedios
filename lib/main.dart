@@ -1636,24 +1636,78 @@ class _HomeScreenState extends State<HomeScreen> {
     final startKey = doseDateKey(periodStart);
     final endKey = doseDateKey(todayDate);
     final periodRecords = store.history.where((record) =>
-        record.status == 'taken' &&
         record.dateKey.compareTo(startKey) >= 0 && record.dateKey.compareTo(endKey) <= 0).toList();
-    final activeDays = periodRecords.map((record) => record.dateKey).toSet().length;
-    final average = periodRecords.length / _reportDays;
-    final byMedication = <String, int>{};
-    final byDay = <String, int>{};
-    for (final record in periodRecords) {
-      byMedication.update(record.medicationName, (value) => value + 1, ifAbsent: () => 1);
-      byDay.update(record.dateKey, (value) => value + 1, ifAbsent: () => 1);
+    final takenRecords = periodRecords.where((record) => record.status == 'taken').toList();
+    final skippedRecords = periodRecords.where((record) => record.status == 'skipped').toList();
+    final activeDays = takenRecords.map((record) => record.dateKey).toSet().length;
+    final average = takenRecords.length / _reportDays;
+    final byMedicationTaken = <String, int>{};
+    final byMedicationSkipped = <String, int>{};
+    final byMedicationUnrecorded = <String, int>{};
+    final byDayTaken = <String, int>{};
+    final byDaySkipped = <String, int>{};
+    final byDayUnrecorded = <String, int>{};
+
+    for (final record in takenRecords) {
+      byMedicationTaken.update(record.medicationName, (value) => value + 1, ifAbsent: () => 1);
+      byDayTaken.update(record.dateKey, (value) => value + 1, ifAbsent: () => 1);
     }
-    final medicationRanking = byMedication.entries.toList()
-      ..sort((a, b) => b.value.compareTo(a.value));
-    final activityBuckets = <MapEntry<String, int>>[];
+    for (final record in skippedRecords) {
+      byMedicationSkipped.update(record.medicationName, (value) => value + 1, ifAbsent: () => 1);
+      byDaySkipped.update(record.dateKey, (value) => value + 1, ifAbsent: () => 1);
+    }
+
+    // Estima doses vencidas sem registro apenas a partir do primeiro registro
+    // conhecido de cada medicamento, para evitar presumir horários anteriores.
+    for (final medication in store.items) {
+      final medicationDates = store.history
+          .where((record) => record.medicationId == medication.id)
+          .map((record) => record.dateKey)
+          .toList()
+        ..sort();
+      final trackingStart = medicationDates.isEmpty
+          ? todayDate
+          : DateTime.parse(medicationDates.first);
+      final start = trackingStart.isAfter(periodStart) ? trackingStart : periodStart;
+      for (var day = start; !day.isAfter(todayDate); day = day.add(const Duration(days: 1))) {
+        final key = doseDateKey(day);
+        for (final time in medication.times) {
+          final parts = time.split(':');
+          final due = DateTime(day.year, day.month, day.day, int.parse(parts[0]), int.parse(parts[1]));
+          if (!due.isBefore(today)) continue;
+          final record = store.history.where((item) =>
+              item.medicationId == medication.id &&
+              item.dateKey == key &&
+              item.scheduledTime == time).firstOrNull;
+          if (record != null) continue;
+          byMedicationUnrecorded.update(medication.name, (value) => value + 1, ifAbsent: () => 1);
+          byDayUnrecorded.update(key, (value) => value + 1, ifAbsent: () => 1);
+        }
+      }
+    }
+
+    final medicationNames = <String>{
+      ...byMedicationTaken.keys,
+      ...byMedicationSkipped.keys,
+      ...byMedicationUnrecorded.keys,
+    }.toList();
+    medicationNames.sort((a, b) {
+      final aTotal = (byMedicationTaken[a] ?? 0) + (byMedicationSkipped[a] ?? 0) + (byMedicationUnrecorded[a] ?? 0);
+      final bTotal = (byMedicationTaken[b] ?? 0) + (byMedicationSkipped[b] ?? 0) + (byMedicationUnrecorded[b] ?? 0);
+      return bTotal.compareTo(aTotal);
+    });
+
+    final activityBuckets = <({String label, int taken, int skipped, int unrecorded})>[];
     if (_reportDays == 7) {
       for (var offset = 0; offset < 7; offset++) {
         final date = periodStart.add(Duration(days: offset));
         final key = doseDateKey(date);
-        activityBuckets.add(MapEntry(DateFormat('dd/MM').format(date), byDay[key] ?? 0));
+        activityBuckets.add((
+          label: DateFormat('dd/MM').format(date),
+          taken: byDayTaken[key] ?? 0,
+          skipped: byDaySkipped[key] ?? 0,
+          unrecorded: byDayUnrecorded[key] ?? 0,
+        ));
       }
     } else {
       final bucketCount = (_reportDays / 7).ceil();
@@ -1661,19 +1715,24 @@ class _HomeScreenState extends State<HomeScreen> {
         final start = periodStart.add(Duration(days: bucket * 7));
         final endCandidate = start.add(const Duration(days: 6));
         final end = endCandidate.isAfter(todayDate) ? todayDate : endCandidate;
-        var total = 0;
+        var taken = 0, skipped = 0, unrecorded = 0;
         for (var day = start; !day.isAfter(end); day = day.add(const Duration(days: 1))) {
-          total += byDay[doseDateKey(day)] ?? 0;
+          final key = doseDateKey(day);
+          taken += byDayTaken[key] ?? 0;
+          skipped += byDaySkipped[key] ?? 0;
+          unrecorded += byDayUnrecorded[key] ?? 0;
         }
-        activityBuckets.add(MapEntry(
-          "${DateFormat('dd/MM').format(start)}–${DateFormat('dd/MM').format(end)}",
-          total,
+        activityBuckets.add((
+          label: "${DateFormat('dd/MM').format(start)}–${DateFormat('dd/MM').format(end)}",
+          taken: taken, skipped: skipped, unrecorded: unrecorded,
         ));
       }
     }
-    final peak = activityBuckets.isEmpty
-        ? 1
-        : activityBuckets.map((entry) => entry.value).reduce((a, b) => a > b ? a : b).clamp(1, 1 << 30);
+    final totalSkipped = skippedRecords.length;
+    final totalUnrecorded = byDayUnrecorded.values.fold<int>(0, (sum, value) => sum + value);
+    final totalDue = takenRecords.length + totalSkipped + totalUnrecorded;
+    final adherence = totalDue == 0 ? 0.0 : takenRecords.length / totalDue;
+    final medicationRanking = medicationNames;
 
     return ListView(padding: const EdgeInsets.fromLTRB(22, 22, 22, 96), children: [
       Text('Histórico', style: TextStyle(fontSize: 29, fontWeight: FontWeight.w800, color: ink)),
@@ -1708,9 +1767,10 @@ class _HomeScreenState extends State<HomeScreen> {
         padding: const EdgeInsets.all(18),
         decoration: BoxDecoration(color: surfaceColor, borderRadius: BorderRadius.circular(22)),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text('${dayRecords.length} dose(s) registrada(s)', style: TextStyle(color: ink, fontSize: 18, fontWeight: FontWeight.w800)),
+          Text('${dayRecords.where((record) => record.status == 'taken').length} tomada(s) · ${dayRecords.where((record) => record.status == 'skipped').length} pulada(s)',
+            style: TextStyle(color: ink, fontSize: 18, fontWeight: FontWeight.w800)),
           const SizedBox(height: 4),
-          Text(dayRecords.isEmpty ? 'Nenhuma dose registrada nesta data.' : 'Horários reais de tomada salvos neste dia.', style: TextStyle(color: muted, fontSize: 12)),
+          Text(dayRecords.isEmpty ? 'Nenhuma dose registrada nesta data.' : 'Tomadas e doses puladas registradas neste dia.', style: TextStyle(color: muted, fontSize: 12)),
         ]),
       ),
       const SizedBox(height: 14),
@@ -1730,48 +1790,87 @@ class _HomeScreenState extends State<HomeScreen> {
       ]),
       const SizedBox(height: 10),
       Row(children: [
-        Expanded(child: _reportMetric('${periodRecords.length}', 'Doses registradas')),
-        const SizedBox(width: 8),
-        Expanded(child: _reportMetric('$activeDays', 'Dias com registros')),
-        const SizedBox(width: 8),
-        Expanded(child: _reportMetric(average.toStringAsFixed(1).replaceAll('.', ','), 'Média por dia')),
+        Expanded(child: _reportMetric('${takenRecords.length}', 'Tomadas')),
+        const SizedBox(width: 7),
+        Expanded(child: _reportMetric('$totalSkipped', 'Puladas')),
+        const SizedBox(width: 7),
+        Expanded(child: _reportMetric('$totalUnrecorded', 'Sem registro')),
+      ]),
+      const SizedBox(height: 8),
+      Row(children: [
+        Expanded(child: _reportMetric('${(adherence * 100).round()}%', 'Adesão estimada')),
+        const SizedBox(width: 7),
+        Expanded(child: _reportMetric('$activeDays', 'Dias com tomadas')),
+        const SizedBox(width: 7),
+        Expanded(child: _reportMetric(average.toStringAsFixed(1).replaceAll('.', ','), 'Tomadas/dia')),
       ]),
       const SizedBox(height: 16),
       Text(_reportDays == 7 ? 'Atividade por dia' : 'Atividade por semana',
         style: TextStyle(color: ink, fontSize: 16, fontWeight: FontWeight.w800)),
       const SizedBox(height: 8),
-      if (periodRecords.isEmpty)
-        Text('Ainda não há registros neste período.', style: TextStyle(color: muted))
+      Row(children: [
+        _reportLegend(pink, 'Tomadas'),
+        const SizedBox(width: 12),
+        _reportLegend(Colors.orange.shade400, 'Puladas'),
+        const SizedBox(width: 12),
+        _reportLegend(Colors.blueGrey, 'Sem registro'),
+      ]),
+      const SizedBox(height: 12),
+      if (totalDue == 0)
+        Text('Ainda não há doses previstas ou registradas neste período.', style: TextStyle(color: muted))
       else
-        ...activityBuckets.map((entry) => Padding(
-          padding: const EdgeInsets.only(bottom: 9),
-          child: Row(children: [
-            SizedBox(width: _reportDays == 7 ? 55 : 100,
-              child: Text(entry.key, style: TextStyle(color: muted, fontSize: 11))),
-            Expanded(child: ClipRRect(borderRadius: BorderRadius.circular(12), child: LinearProgressIndicator(
-              value: entry.value / peak, minHeight: 10, backgroundColor: progressTrack, color: pink,
-            ))),
-            const SizedBox(width: 9),
-            SizedBox(width: 24, child: Text('${entry.value}', textAlign: TextAlign.end,
-              style: TextStyle(color: ink, fontWeight: FontWeight.w700))),
-          ]),
-        )),
+        ...activityBuckets.map((entry) {
+          final total = entry.taken + entry.skipped + entry.unrecorded;
+          return Padding(
+            padding: const EdgeInsets.only(bottom: 12),
+            child: Row(children: [
+              SizedBox(width: _reportDays == 7 ? 55 : 100,
+                child: Text(entry.label, style: TextStyle(color: muted, fontSize: 11))),
+              Expanded(child: ClipRRect(
+                borderRadius: BorderRadius.circular(12),
+                child: SizedBox(height: 12, child: Row(children: [
+                  if (entry.taken > 0) Expanded(flex: entry.taken, child: Container(color: pink)),
+                  if (entry.skipped > 0) Expanded(flex: entry.skipped, child: Container(color: Colors.orange.shade400)),
+                  if (entry.unrecorded > 0) Expanded(flex: entry.unrecorded, child: Container(color: Colors.blueGrey)),
+                  if (total == 0) Expanded(child: Container(color: progressTrack)),
+                ])),
+              )),
+              const SizedBox(width: 8),
+              SizedBox(width: 28, child: Text('$total', textAlign: TextAlign.end,
+                style: TextStyle(color: ink, fontWeight: FontWeight.w700))),
+            ]),
+          );
+        }),
       if (medicationRanking.isNotEmpty) ...[
         const SizedBox(height: 12),
         Text('Por medicamento', style: TextStyle(color: ink, fontSize: 16, fontWeight: FontWeight.w800)),
         const SizedBox(height: 6),
-        ...medicationRanking.map((entry) => ListTile(
-          dense: true,
-          contentPadding: EdgeInsets.zero,
-          title: Text(entry.key, style: TextStyle(color: ink)),
-          trailing: Text('${entry.value} dose(s)', style: TextStyle(color: deepPink, fontWeight: FontWeight.w800)),
-        )),
+        ...medicationRanking.map((name) {
+          final taken = byMedicationTaken[name] ?? 0;
+          final skipped = byMedicationSkipped[name] ?? 0;
+          final unrecorded = byMedicationUnrecorded[name] ?? 0;
+          return ListTile(
+            dense: true,
+            contentPadding: EdgeInsets.zero,
+            title: Text(name, style: TextStyle(color: ink)),
+            subtitle: Text('$taken tomada(s) · $skipped pulada(s) · $unrecorded sem registro',
+              style: TextStyle(color: muted, fontSize: 11)),
+            trailing: Text('${taken + skipped + unrecorded}',
+              style: TextStyle(color: deepPink, fontWeight: FontWeight.w800)),
+          );
+        }),
       ],
       const SizedBox(height: 12),
-      Text('Os relatórios contam apenas as tomadas registradas. Eles não presumem que uma dose foi esquecida quando não há registro.',
+      Text('“Sem registro” é uma estimativa: o horário já passou e não existe tomada nem dose pulada salva. O cálculo histórico começa no primeiro registro conhecido de cada medicamento; se ele não tiver histórico, considera apenas hoje. Isso não confirma que a dose foi esquecida.',
         style: TextStyle(color: muted, fontSize: 11)),
     ]);
   }
+
+  Widget _reportLegend(Color color, String label) => Row(mainAxisSize: MainAxisSize.min, children: [
+    Container(width: 9, height: 9, decoration: BoxDecoration(color: color, shape: BoxShape.circle)),
+    const SizedBox(width: 5),
+    Text(label, style: TextStyle(color: muted, fontSize: 10)),
+  ]);
 
   Widget _reportMetric(String value, String label) => Container(
     padding: const EdgeInsets.all(12),
