@@ -36,6 +36,15 @@ Color get disabledSurface => _darkPalette ? const Color(0xFF403640) : const Colo
 
 final notifications = FlutterLocalNotificationsPlugin();
 const _notificationSettingsChannel = MethodChannel('miau_remedios/notification_settings');
+const _widgetChannel = MethodChannel('miau_remedios/widget');
+
+Future<void> _refreshMedicationWidget() async {
+  try {
+    await _widgetChannel.invokeMethod<void>('updateWidget');
+  } catch (error) {
+    debugPrint('Não foi possível atualizar o widget: $error');
+  }
+}
 
 
 @pragma('vm:entry-point')
@@ -782,6 +791,7 @@ class MedicationStore extends ChangeNotifier {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString(_themeKey, value);
     notifyListeners();
+    await _refreshMedicationWidget();
   }
 
   Future<void> setProfileName(String value) async {
@@ -791,6 +801,7 @@ class MedicationStore extends ChangeNotifier {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString(_profileKey, cleaned);
     notifyListeners();
+    await _refreshMedicationWidget();
   }
 
   Future<void> load() async {
@@ -897,6 +908,7 @@ class MedicationStore extends ChangeNotifier {
     await prefs.setStringList(_ownedSkinsKey, ownedSkins.toList());
     await prefs.setString(_equippedSkinKey, equippedSkin);
     notifyListeners();
+    await _refreshMedicationWidget();
   }
 
   Future<void> add(Medication medication) async {
