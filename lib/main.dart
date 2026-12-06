@@ -2547,6 +2547,7 @@ class _HomeScreenState extends State<HomeScreen> {
         .map((line) => line.trim())
         .where((line) => line.isNotEmpty)
         .where((line) => !line.toLowerCase().contains('full changelog'))
+        .where((line) => !line.toLowerCase().contains('comparação completa'))
         .where((line) => !line.startsWith('http'))
         .toList();
     if (lines.isEmpty) {
