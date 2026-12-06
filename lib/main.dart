@@ -898,6 +898,7 @@ class MedicationStore extends ChangeNotifier {
       debugPrintStack(stackTrace: stack);
     }
     isLoaded = true;
+    await _refreshMedicationWidget();
     await NotificationService.processPendingResponse();
   }
 
