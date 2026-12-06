@@ -196,7 +196,7 @@ class NotificationService {
   static const channelId = 'medication_reminders_v6';
   static const _actionTaken = 'miau_dose_taken';
   static const _actionSkipped = 'miau_dose_skipped';
-  static const _actionSnooze = 'miau_dose_snooze';
+  static const _actionMissed = 'miau_dose_missed';
 
   static void handleNotificationResponse(NotificationResponse response) {
     if (response.actionId == null) return;
@@ -221,7 +221,7 @@ class NotificationService {
       _actionSkipped, 'Pulei', showsUserInterface: true, cancelNotification: true,
     ),
     const AndroidNotificationAction(
-      _actionSnooze, 'Adiar 15 min', showsUserInterface: true, cancelNotification: true,
+      _actionMissed, 'Esqueci', showsUserInterface: true, cancelNotification: true,
     ),
   ];
 
@@ -926,8 +926,8 @@ class MedicationStore extends ChangeNotifier {
       );
     } else if (response.actionId == 'miau_dose_skipped') {
       await skipDose(medication, scheduledTime, dateKey);
-    } else if (response.actionId == 'miau_dose_snooze') {
-      await NotificationService.scheduleSnooze(medication, scheduledTime, dateKey, 15);
+    } else if (response.actionId == 'miau_dose_missed') {
+      await setDoseStatus(medication, scheduledTime, dateKey, 'missed');
     }
   }
 
@@ -1618,6 +1618,7 @@ class _HomeScreenState extends State<HomeScreen> {
             child: Text(isTaken ? 'Tomado' : record?.status == 'skipped' ? 'Pulei' : record?.status == 'missed' ? 'Esquecida' : 'Tomei'),
           ),
           PopupMenuButton<String>(
+            enabled: !isTaken,
             tooltip: 'Mais opções para esta dose',
             icon: Icon(Icons.more_horiz, color: muted),
             onSelected: (value) async {
