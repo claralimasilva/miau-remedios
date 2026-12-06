@@ -1,7 +1,7 @@
 name: remedios_da_clara
 description: Aplicativo local para organização de medicamentos e horários.
 publish_to: 'none'
-version: 1.0.14+16
+version: 1.0.26+17
 
 environment:
   sdk: '>=3.4.0 <4.0.0'
