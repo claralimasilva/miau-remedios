@@ -181,11 +181,11 @@ class AppUpdateService {
       if (response.statusCode == HttpStatus.ok) {
         final changelog = await utf8.decoder.bind(response).join()
             .timeout(const Duration(seconds: 7));
-        final headingPattern = '^## \\\\[' + RegExp.escape(version) + '\\\\][^\\\\n]*$';
+        final headingPattern = '^## \\[' + RegExp.escape(version) + '\\][^\\n]*$';
         final heading = RegExp(headingPattern, multiLine: true)
             .firstMatch(changelog);
         if (heading != null) {
-          final nextHeading = RegExp(r'^## \\[', multiLine: true)
+          final nextHeading = RegExp(r'^## \[', multiLine: true)
               .firstMatch(changelog, heading.end);
           final section = changelog.substring(
             heading.end, nextHeading?.start ?? changelog.length,
@@ -203,7 +203,7 @@ class AppUpdateService {
 
   static Future<String> _legacyReleaseNotes(String body) async {
     final compare = RegExp(
-      r'https://github\\.com/claralimasilva/miau-remedios/compare/([^\\s)]+)',
+      r'https://github\.com/claralimasilva/miau-remedios/compare/([^\s)]+)',
     ).firstMatch(body);
     if (compare != null) {
       final apiUrl = Uri.parse(
@@ -222,9 +222,9 @@ class AppUpdateService {
           final messages = commits.map((entry) {
             final commit = entry as Map<String, dynamic>;
             final details = commit['commit'] as Map<String, dynamic>? ?? {};
-            return (details['message'] as String? ?? '').split('\\n').first.trim();
+            return (details['message'] as String? ?? '').split('\n').first.trim();
           }).where((message) => message.isNotEmpty).toList();
-          if (messages.isNotEmpty) return messages.map((message) => '- $message').join('\\n');
+          if (messages.isNotEmpty) return messages.map((message) => '- $message').join('\n');
         }
       } catch (_) {
         // Mantém a interface disponível se a API do GitHub falhar.
@@ -2798,6 +2798,7 @@ class _HomeScreenState extends State<HomeScreen> {
   Future<void> _showLatestVersionDialog() async {
     if (!mounted) return;
     await showDialog<void>(
+      animationStyle: _miauDialogAnimation,
       context: context,
       barrierDismissible: true,
       builder: (dialogContext) => AlertDialog(
