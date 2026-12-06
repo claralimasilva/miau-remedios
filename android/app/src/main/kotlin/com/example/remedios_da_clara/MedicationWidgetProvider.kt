@@ -152,6 +152,7 @@ class MedicationWidgetProvider : AppWidgetProvider() {
         listOf(1, 6, 24).forEach { stage ->
             cancelScheduledNotification(context, followUpId(medicationId, time, dateKey, stage))
         }
+        MainActivity.notifyDoseChanged()
         updateAllWidgets(context)
     }
 
@@ -161,7 +162,6 @@ class MedicationWidgetProvider : AppWidgetProvider() {
         val primary = if (dark) Color.rgb(229, 138, 178) else Color.rgb(192, 68, 123)
         val text = if (dark) Color.rgb(247, 234, 240) else Color.rgb(52, 35, 45)
         val muted = if (dark) Color.rgb(189, 170, 181) else Color.rgb(146, 121, 133)
-        val track = if (dark) Color.rgb(73, 48, 61) else Color.rgb(247, 220, 231)
         val medications = try { JSONArray(prefs.getString(KEY_MEDICATIONS, "[]")) } catch (_: Exception) { JSONArray() }
         val history = try { JSONArray(prefs.getString(KEY_HISTORY, "[]")) } catch (_: Exception) { JSONArray() }
         val today = todayKey()
