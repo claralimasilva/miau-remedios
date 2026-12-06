@@ -810,6 +810,7 @@ class MedicationStore extends ChangeNotifier {
   Future<void> load() async {
     try {
       final prefs = await SharedPreferences.getInstance();
+      await prefs.reload(); // Lê também alterações feitas pelo widget nativo.
       profileName = prefs.getString(_profileKey) ?? '';
       themePreference = prefs.getString(_themeKey) ?? 'system';
       coins = prefs.getInt(_coinsKey) ?? 0;
