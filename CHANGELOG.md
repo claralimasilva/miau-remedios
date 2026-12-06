@@ -1,5 +1,19 @@
 # Changelog
 
+## [1.0.31] - 2026-12-06
+
+### Documentação
+
+- Atualiza changelog v1.0.30 [skip ci]
+
+### Outras melhorias
+
+- Make dialogs use a quick bubbly pop transition
+- Add unit tests for medication models and dose calculations
+- Fix dialog transition compatibility with Flutter SDK
+
+[Comparação completa](https://github.com/claralimasilva/miau-remedios/compare/v1.0.30...d35b48971c281dde2fef7b7bdab328d9e7a73fd6)
+
 ## [1.0.30] - 2026-12-06
 
 ### Novidades
