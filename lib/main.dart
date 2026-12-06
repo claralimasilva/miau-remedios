@@ -9,6 +9,7 @@ import 'package:file_picker/file_picker.dart';
 import 'package:cross_file/cross_file.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:pdf/widgets.dart' as pw;
+import 'package:pdf/pdf.dart' as pdf;
 import 'package:printing/printing.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
@@ -2293,14 +2294,14 @@ class _HomeScreenState extends State<HomeScreen> {
         pw.Text('Relatório de histórico · Gerado em ${DateFormat('dd/MM/yyyy HH:mm').format(DateTime.now())}'),
         pw.SizedBox(height: 16),
         pw.Table(
-          border: pw.TableBorder.all(color: pw.PdfColor.fromInt(0xFFE5C9D5), width: 0.5),
+          border: pw.TableBorder.all(color: pdf.PdfColor.fromInt(0xFFE5C9D5), width: 0.5),
           columnWidths: const {
             0: pw.FlexColumnWidth(1.1), 1: pw.FlexColumnWidth(2.3),
             2: pw.FlexColumnWidth(0.9), 3: pw.FlexColumnWidth(0.8),
             4: pw.FlexColumnWidth(1.0),
           },
           children: rows.asMap().entries.map((entry) => pw.TableRow(
-            decoration: entry.key == 0 ? const pw.BoxDecoration(color: pw.PdfColor.fromInt(0xFFF8E6EE)) : null,
+            decoration: entry.key == 0 ? pw.BoxDecoration(color: pdf.PdfColor.fromInt(0xFFF8E6EE)) : null,
             children: entry.value.map((value) => pw.Padding(
               padding: const pw.EdgeInsets.all(5),
               child: pw.Text(value, style: pw.TextStyle(
