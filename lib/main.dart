@@ -258,7 +258,7 @@ class NotificationService {
       hash ^= codeUnit;
       hash = (hash * 0x01000193) & 0x3fffffff;
     }
-    return 1500000000 + hash;
+    return 200000000 + (hash % 200000000);
   }
 
   static Future<void> scheduleSnooze(
@@ -282,7 +282,7 @@ class NotificationService {
     ));
     await notifications.zonedSchedule(
       id, 'Miau Remédios · Lembrete adiado',
-      '\${medication.name} · \${medication.amount} · horário previsto $time',
+      '${medication.name} · ${medication.amount} · horário previsto $time',
       at, details,
       payload: jsonEncode({
         'medicationId': medication.id,
@@ -295,6 +295,7 @@ class NotificationService {
 
   static Future<void> completeDose(Medication medication, String time, String dateKey) async {
     await cancelFollowUps(medication.id, time, dateKey);
+    await notifications.cancel(_snoozeId(medication.id, time, dateKey));
     if (dateKey != doseDateKey(DateTime.now())) return;
     final parts = time.split(':');
     final alarmId = medicationAlarmId(medication.id, time);
@@ -2128,7 +2129,7 @@ class _HomeScreenState extends State<HomeScreen> {
         }),
       ],
       const SizedBox(height: 12),
-      Text('“Sem registro” é uma estimativa: o horário já passou e não existe tomada nem dose pulada salva. O cálculo histórico começa no primeiro registro conhecido de cada medicamento; se ele não tiver histórico, considera apenas hoje, e usa os horários atualmente cadastrados. Alterações antigas de horários podem afetar a estimativa. Isso não confirma que a dose foi esquecida.',
+      Text('“Sem registro” é uma estimativa: o horário já passou e não existe tomada, dose pulada ou esquecida salva. O cálculo histórico começa no primeiro registro conhecido de cada medicamento; se ele não tiver histórico, considera apenas hoje, e usa os horários atualmente cadastrados. Alterações antigas de horários podem afetar a estimativa. Isso não confirma que a dose foi esquecida.',
         style: TextStyle(color: muted, fontSize: 11)),
     ]);
   }
