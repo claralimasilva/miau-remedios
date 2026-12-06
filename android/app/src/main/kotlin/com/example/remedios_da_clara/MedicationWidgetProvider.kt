@@ -75,17 +75,11 @@ class MedicationWidgetProvider : AppWidgetProvider() {
     override fun onReceive(context: Context, intent: Intent) {
         super.onReceive(context, intent)
         when (intent.action) {
-            ACTION_TAKE_DOSE -> {
-                val id = intent.getIntExtra("medicationId", -1)
-                val time = intent.getStringExtra("scheduledTime") ?: return
-                val date = intent.getStringExtra("dateKey") ?: todayKey()
-                if (id >= 0) markDose(context, id, time, date)
-            }
             Intent.ACTION_CONFIGURATION_CHANGED -> updateAllWidgets(context)
         }
     }
 
-    private fun markDose(context: Context, medicationId: Int, time: String, dateKey: String) {
+    internal fun markDose(context: Context, medicationId: Int, time: String, dateKey: String) {
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val medications = try { JSONArray(prefs.getString(KEY_MEDICATIONS, "[]")) } catch (_: Exception) { JSONArray() }
         val history = try { JSONArray(prefs.getString(KEY_HISTORY, "[]")) } catch (_: Exception) { JSONArray() }
@@ -228,7 +222,7 @@ class MedicationWidgetProvider : AppWidgetProvider() {
             views.setViewVisibility(R.id.widget_take_button, View.VISIBLE)
             views.setBoolean(R.id.widget_take_button, "setEnabled", due)
             if (due) {
-                val click = Intent(context, MedicationWidgetProvider::class.java).apply {
+                val click = Intent(context, MedicationWidgetActionReceiver::class.java).apply {
                     action = ACTION_TAKE_DOSE
                     putExtra("medicationId", next.id)
                     putExtra("scheduledTime", next.time)
@@ -250,5 +244,15 @@ class MedicationWidgetProvider : AppWidgetProvider() {
                 (if (Build.VERSION.SDK_INT >= 23) PendingIntent.FLAG_IMMUTABLE else 0))
         views.setOnClickPendingIntent(R.id.widget_root, openPending)
         manager.updateAppWidget(widgetId, views)
+    }
+}
+
+
+class MedicationWidgetActionReceiver : android.content.BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+        val id = intent.getIntExtra("medicationId", -1)
+        val time = intent.getStringExtra("scheduledTime") ?: return
+        val date = intent.getStringExtra("dateKey") ?: return
+        if (id >= 0) MedicationWidgetProvider().markDose(context, id, time, date)
     }
 }
