@@ -221,6 +221,9 @@ class AppUpdateService {
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  _widgetChannel.setMethodCallHandler((call) async {
+    if (call.method == 'doseChanged') await store.load();
+  });
 
   // Evita que uma exceção de construção produza apenas uma tela cinza.
   ErrorWidget.builder = (details) {
