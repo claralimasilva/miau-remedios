@@ -105,6 +105,7 @@ jobs:
 
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
           echo "build_number=$BUILD_NUMBER" >> "$GITHUB_OUTPUT"
+          echo "latest_tag=$LATEST_TAG" >> "$GITHUB_OUTPUT"
 
       - name: Build signed APK
         run: |
@@ -114,13 +115,36 @@ jobs:
           test -s "$APK"
           sha256sum "$APK" > "$APK.sha256"
 
+      - name: Generate versioned changelog
+        env:
+          BASE_TAG: ${{ steps.meta.outputs.latest_tag }}
+          VERSION: ${{ steps.meta.outputs.version }}
+          RELEASE_COMMIT: ${{ github.event.workflow_run.head_sha }}
+        run: |
+          set -euo pipefail
+          git fetch origin main --tags
+          git checkout -B main origin/main
+          git merge-base --is-ancestor "$RELEASE_COMMIT" origin/main
+          python3 scripts/generate_changelog.py \
+            --base-tag "$BASE_TAG" \
+            --head-sha "$RELEASE_COMMIT" \
+            --version "$VERSION"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add CHANGELOG.md
+          if ! git diff --cached --quiet; then
+            git commit -m "docs: atualiza changelog v$VERSION [skip ci]"
+            git push origin HEAD:main
+          fi
+
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
         with:
           tag_name: v${{ steps.meta.outputs.version }}
           target_commitish: ${{ github.event.workflow_run.head_sha }}
           name: Miau Remédios v${{ steps.meta.outputs.version }}
-          generate_release_notes: true
+          body_path: release-notes.md
+          generate_release_notes: false
           fail_on_unmatched_files: true
           files: |
             build/app/outputs/flutter-apk/miau-remedios-${{ steps.meta.outputs.version }}.apk
