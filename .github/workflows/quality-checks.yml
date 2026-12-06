@@ -9,6 +9,12 @@ on:
 permissions:
   contents: read
 
+# Mantém apenas a validação mais recente da branch; commits rápidos não
+# devem deixar dezenas de builds antigos consumindo runners em paralelo.
+concurrency:
+  group: flutter-quality-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   quality:
     runs-on: ubuntu-latest
