@@ -735,6 +735,19 @@ int medicationAlarmId(int medicationId, String time) {
     hash ^= codeUnit;
     hash = (hash * 0x01000193) & 0x7fffffff;
   }
+  // Mantém IDs diários abaixo da faixa reservada aos adiamentos (200M+).
+  return (hash % 199999999) + 1;
+}
+
+// IDs usados por versões anteriores, que ocupavam toda a faixa positiva
+// de int e podiam colidir com notificações de acompanhamento/adiamento.
+int legacyMedicationAlarmId(int medicationId, String time) {
+  final value = '$medicationId:$time';
+  var hash = 0x811C9DC5;
+  for (final codeUnit in value.codeUnits) {
+    hash ^= codeUnit;
+    hash = (hash * 0x01000193) & 0x7fffffff;
+  }
   return hash == 0 ? 1 : hash;
 }
 
@@ -851,6 +864,8 @@ class MedicationStore extends ChangeNotifier {
         for (final time in medication.times) {
           try {
             final parts = time.split(':');
+            // Cancela o ID antigo antes de migrar para a faixa sem colisões.
+            await NotificationService.cancel(legacyMedicationAlarmId(medication.id, time));
             await NotificationService.scheduleDaily(
               id: medicationAlarmId(medication.id, time),
               medicationId: medication.id, scheduledTime: time,
