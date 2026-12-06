@@ -98,8 +98,17 @@ class MedicationWidgetProvider : AppWidgetProvider() {
                 (if (Build.VERSION.SDK_INT >= 23) PendingIntent.FLAG_IMMUTABLE else 0)
             val pending = PendingIntent.getBroadcast(context, widgetId + 10000, intent, flags)
             val alarms = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
-            if (Build.VERSION.SDK_INT >= 23) alarms.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, trigger, pending)
-            else alarms.set(AlarmManager.RTC_WAKEUP, trigger, pending)
+            if (Build.VERSION.SDK_INT >= 23) {
+                try {
+                    // O app já solicita acesso a alarmes exatos para os lembretes.
+                    // Usa precisão exata quando permitido e mantém fallback seguro.
+                    alarms.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, trigger, pending)
+                } catch (_: SecurityException) {
+                    alarms.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, trigger, pending)
+                }
+            } else {
+                alarms.setExact(AlarmManager.RTC_WAKEUP, trigger, pending)
+            }
         }
 
         private fun cancelWidgetRefresh(context: Context, widgetId: Int) {
