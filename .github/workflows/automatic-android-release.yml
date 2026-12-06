@@ -75,7 +75,8 @@ jobs:
           PY
           )"
 
-          BUILD_NUMBER="$((1000 + GITHUB_RUN_NUMBER))"
+          SOURCE_RUN_NUMBER="${{ github.event.workflow_run.run_number }}"
+          BUILD_NUMBER="$((1000 + SOURCE_RUN_NUMBER))"
           python3 - "$VERSION" "$BUILD_NUMBER" <<'PY'
           from pathlib import Path
           import sys
