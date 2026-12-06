@@ -297,7 +297,7 @@ class NotificationService {
       _actionSkipped, 'Pulei', showsUserInterface: true, cancelNotification: true,
     ),
     const AndroidNotificationAction(
-      _actionSnooze, 'Adiar 15 min', showsUserInterface: false, cancelNotification: true,
+      _actionSnooze, 'Adiar', showsUserInterface: false, cancelNotification: true,
     ),
   ];
 
