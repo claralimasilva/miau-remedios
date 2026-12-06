@@ -5,6 +5,11 @@ import 'dart:typed_data';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:flutter/material.dart';
+import 'package:file_picker/file_picker.dart';
+import 'package:cross_file/cross_file.dart';
+import 'package:share_plus/share_plus.dart';
+import 'package:pdf/widgets.dart' as pw;
+import 'package:printing/printing.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
@@ -191,6 +196,7 @@ class NotificationService {
   static const channelId = 'medication_reminders_v6';
   static const _actionTaken = 'miau_dose_taken';
   static const _actionSkipped = 'miau_dose_skipped';
+  static const _actionSnooze = 'miau_dose_snooze';
 
   static void handleNotificationResponse(NotificationResponse response) {
     if (response.actionId == null) return;
@@ -213,6 +219,9 @@ class NotificationService {
     ),
     const AndroidNotificationAction(
       _actionSkipped, 'Pulei', showsUserInterface: true, cancelNotification: true,
+    ),
+    const AndroidNotificationAction(
+      _actionSnooze, 'Adiar 15 min', showsUserInterface: true, cancelNotification: true,
     ),
   ];
 
@@ -240,6 +249,48 @@ class NotificationService {
         await cancelFollowUps(medicationId, time, doseDateKey(date));
       }
     }
+  }
+
+  static int _snoozeId(int medicationId, String time, String dateKey) {
+    final value = 'snooze:$medicationId:$time:$dateKey';
+    var hash = 0x811C9DC5;
+    for (final codeUnit in value.codeUnits) {
+      hash ^= codeUnit;
+      hash = (hash * 0x01000193) & 0x3fffffff;
+    }
+    return 1500000000 + hash;
+  }
+
+  static Future<void> scheduleSnooze(
+    Medication medication, String time, String dateKey, int minutes,
+  ) async {
+    await initialize();
+    final id = _snoozeId(medication.id, time, dateKey);
+    final at = tz.TZDateTime.now(tz.local).add(Duration(minutes: minutes));
+    final details = NotificationDetails(android: AndroidNotificationDetails(
+      channelId, 'Alarmes de medicamentos',
+      channelDescription: 'Lembretes diários com som Miau e vibração',
+      importance: Importance.max, priority: Priority.high,
+      playSound: true,
+      sound: const RawResourceAndroidNotificationSound('miau_alerta'),
+      enableVibration: true,
+      vibrationPattern: Int64List.fromList([0, 260, 140, 260]),
+      audioAttributesUsage: AudioAttributesUsage.notification,
+      category: AndroidNotificationCategory.reminder,
+      icon: 'ic_stat_miau',
+      actions: _doseActions,
+    ));
+    await notifications.zonedSchedule(
+      id, 'Miau Remédios · Lembrete adiado',
+      '\${medication.name} · \${medication.amount} · horário previsto $time',
+      at, details,
+      payload: jsonEncode({
+        'medicationId': medication.id,
+        'scheduledTime': time,
+        'dateKey': dateKey,
+      }),
+      androidScheduleMode: AndroidScheduleMode.exactAllowWhileIdle,
+    );
   }
 
   static Future<void> completeDose(Medication medication, String time, String dateKey) async {
@@ -800,25 +851,37 @@ class MedicationStore extends ChangeNotifier {
     return true;
   }
 
-  Future<bool> skipDose(Medication medication, String scheduledTime, String dateKey) async {
-    final existing = history.any((record) =>
+  Future<bool> setDoseStatus(Medication medication, String scheduledTime, String dateKey, String status) async {
+    if (!['skipped', 'missed'].contains(status)) return false;
+    final existingIndex = history.indexWhere((record) =>
         record.medicationId == medication.id &&
         record.dateKey == dateKey &&
         record.scheduledTime == scheduledTime);
-    if (existing) return false;
+    if (existingIndex >= 0) {
+      if (history[existingIndex].status == 'taken') return false;
+      history.removeAt(existingIndex);
+    }
     history.add(DoseRecord(
       medicationId: medication.id,
       medicationName: medication.name,
       amount: medication.amount,
       scheduledTime: scheduledTime,
       dateKey: dateKey,
-      status: 'skipped',
+      status: status,
     ));
     history.sort((a, b) => b.dateKey.compareTo(a.dateKey));
     await _save();
     await NotificationService.completeDose(medication, scheduledTime, dateKey);
     await NotificationService.refreshFollowUps(items, history);
     return true;
+  }
+
+  Future<bool> skipDose(Medication medication, String scheduledTime, String dateKey) =>
+      setDoseStatus(medication, scheduledTime, dateKey, 'skipped');
+
+  Future<void> snoozeDose(Medication medication, String scheduledTime, String dateKey, int minutes) async {
+    if (![10, 15, 30].contains(minutes)) return;
+    await NotificationService.scheduleSnooze(medication, scheduledTime, dateKey, minutes);
   }
 
   Future<void> handleNotificationAction(NotificationResponse response) async {
@@ -848,6 +911,8 @@ class MedicationStore extends ChangeNotifier {
       );
     } else if (response.actionId == 'miau_dose_skipped') {
       await skipDose(medication, scheduledTime, dateKey);
+    } else if (response.actionId == 'miau_dose_snooze') {
+      await NotificationService.scheduleSnooze(medication, scheduledTime, dateKey, 15);
     }
   }
 
