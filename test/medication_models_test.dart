@@ -1,0 +1,225 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:remedios_da_clara/main.dart';
+
+void main() {
+  group('Medication schedule', () {
+    test('normalizes, sorts and removes duplicate or invalid times', () {
+      final medication = Medication(
+        id: 1,
+        name: 'Vitamina',
+        amount: '1 cápsula',
+        time: '20:00',
+        times: ['20:00', '07:00', '20:00', ' 12:30 ', '99:99', '8:00'],
+        note: '',
+      );
+
+      expect(medication.times, ['07:00', '12:30', '20:00']);
+      expect(medication.time, '07:00');
+    });
+
+    test('uses 07:00 when no valid time is supplied', () {
+      final medication = Medication(
+        id: 1,
+        name: 'Vitamina',
+        amount: '1 cápsula',
+        time: 'invalid',
+        times: ['25:00', '8:30'],
+        note: '',
+      );
+
+      expect(medication.times, ['07:00']);
+    });
+  });
+
+  group('Medication stock', () {
+    Medication makeMedication({
+      double? remaining = 24,
+      double alertAt = 5,
+      double unitsPerDose = 2,
+      List<String> times = const ['08:00', '20:00'],
+    }) => Medication(
+      id: 2,
+      name: 'Medicamento',
+      amount: '1 comprimido',
+      time: times.first,
+      times: times,
+      note: '',
+      stockRemaining: remaining,
+      stockAlertAt: alertAt,
+      unitsPerDose: unitsPerDose,
+      stockUnit: 'comprimidos',
+    );
+
+    test('estimates days using daily doses and units per dose', () {
+      final medication = makeMedication(times: ['08:00', '14:00', '20:00']);
+
+      expect(medication.estimatedStockDays, 4);
+      expect(medication.stockForecastLabel, 'aprox. 4 dia(s)');
+    });
+
+    test('flags stock at or below the alert threshold', () {
+      expect(makeMedication(remaining: 6).needsRestock, isFalse);
+      expect(makeMedication(remaining: 5).needsRestock, isTrue);
+      expect(makeMedication(remaining: 0).needsRestock, isTrue);
+    });
+
+    test('handles unregistered stock and less than one day', () {
+      expect(makeMedication(remaining: null).estimatedStockDays, isNull);
+      expect(makeMedication(remaining: null).stockLabel, 'Estoque não cadastrado');
+      expect(
+        makeMedication(remaining: 1, unitsPerDose: 2).stockForecastLabel,
+        'menos de 1 dia',
+      );
+    });
+
+    test('does not estimate when daily consumption is zero', () {
+      expect(
+        makeMedication(remaining: 10, unitsPerDose: 0).estimatedStockDays,
+        isNull,
+      );
+    });
+  });
+
+  group('Medication serialization', () {
+    test('round-trips schedule, stock and optional fields', () {
+      final medication = Medication(
+        id: 7,
+        name: 'Antialérgico',
+        amount: '10 mg',
+        time: '07:00',
+        times: ['07:00', '19:00'],
+        note: 'Após alimentação',
+        stockRemaining: 13.5,
+        stockUnit: 'ml',
+        stockAlertAt: 3,
+        unitsPerDose: 1.5,
+        taken: true,
+        takenDate: '2026-12-06',
+      );
+
+      final restored = Medication.fromJson(medication.toJson());
+
+      expect(restored.id, medication.id);
+      expect(restored.name, medication.name);
+      expect(restored.times, medication.times);
+      expect(restored.note, medication.note);
+      expect(restored.stockRemaining, medication.stockRemaining);
+      expect(restored.stockUnit, medication.stockUnit);
+      expect(restored.stockAlertAt, medication.stockAlertAt);
+      expect(restored.unitsPerDose, medication.unitsPerDose);
+      expect(restored.taken, isTrue);
+      expect(restored.takenDate, medication.takenDate);
+    });
+
+    test('reads older medication data that only has a single time', () {
+      final restored = Medication.fromJson({
+        'id': 8,
+        'name': 'Remédio antigo',
+        'amount': '1 dose',
+        'time': '09:30',
+        'note': '',
+      });
+
+      expect(restored.times, ['09:30']);
+      expect(restored.stockRemaining, isNull);
+      expect(restored.stockAlertAt, 5);
+      expect(restored.unitsPerDose, 1);
+    });
+  });
+
+  group('DoseRecord serialization', () {
+    test('round-trips dose status, timestamp and stock consumption', () {
+      final record = DoseRecord(
+        medicationId: 9,
+        medicationName: 'Vitamina',
+        amount: '2 cápsulas',
+        scheduledTime: '08:00',
+        dateKey: '2026-12-06',
+        takenAt: DateTime(2026, 12, 6, 8, 5),
+        coinsAwarded: true,
+        stockConsumed: 2,
+        status: 'taken',
+      );
+
+      final restored = DoseRecord.fromJson(record.toJson());
+
+      expect(restored.medicationId, record.medicationId);
+      expect(restored.medicationName, record.medicationName);
+      expect(restored.scheduledTime, record.scheduledTime);
+      expect(restored.dateKey, record.dateKey);
+      expect(restored.takenAt, record.takenAt);
+      expect(restored.coinsAwarded, isTrue);
+      expect(restored.stockConsumed, 2);
+      expect(restored.status, 'taken');
+    });
+
+    test('applies safe defaults to optional legacy fields', () {
+      final restored = DoseRecord.fromJson({
+        'medicationId': 10,
+        'dateKey': '2026-12-06',
+      });
+
+      expect(restored.medicationName, 'Medicamento');
+      expect(restored.amount, '');
+      expect(restored.scheduledTime, '--:--');
+      expect(restored.coinsAwarded, isFalse);
+      expect(restored.stockConsumed, 0);
+      expect(restored.status, 'taken');
+    });
+  });
+
+  group('MedicationStore dose totals', () {
+    test('counts only taken records matching today and scheduled slots', () {
+      final store = MedicationStore();
+      final today = doseDateKey(DateTime.now());
+      store.items.add(Medication(
+        id: 11,
+        name: 'Medicamento',
+        amount: '1 comprimido',
+        time: '08:00',
+        times: ['08:00', '20:00'],
+        note: '',
+      ));
+      store.history.addAll([
+        DoseRecord(
+          medicationId: 11,
+          medicationName: 'Medicamento',
+          amount: '1 comprimido',
+          scheduledTime: '08:00',
+          dateKey: today,
+          status: 'taken',
+        ),
+        DoseRecord(
+          medicationId: 11,
+          medicationName: 'Medicamento',
+          amount: '1 comprimido',
+          scheduledTime: '20:00',
+          dateKey: today,
+          status: 'skipped',
+        ),
+        DoseRecord(
+          medicationId: 11,
+          medicationName: 'Medicamento',
+          amount: '1 comprimido',
+          scheduledTime: '08:00',
+          dateKey: '2000-01-01',
+          status: 'taken',
+        ),
+      ]);
+
+      expect(store.totalDoseCount, 2);
+      expect(store.takenCount, 1);
+    });
+  });
+
+  group('Date and quantity formatting', () {
+    test('formats date keys consistently', () {
+      expect(doseDateKey(DateTime(2026, 2, 3)), '2026-02-03');
+    });
+
+    test('formats whole and fractional quantities in Portuguese', () {
+      expect(formatQuantity(4), '4');
+      expect(formatQuantity(2.5), '2,5');
+    });
+  });
+}
