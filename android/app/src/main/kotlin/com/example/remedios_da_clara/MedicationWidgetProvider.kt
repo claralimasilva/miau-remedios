@@ -200,8 +200,7 @@ class MedicationWidgetProvider : AppWidgetProvider() {
         views.setTextColor(R.id.widget_time, primary)
         views.setTextColor(R.id.widget_caption, muted)
         views.setTextColor(R.id.widget_mascot, primary)
-        views.setInt(R.id.widget_take_button, "setBackgroundResource",
-            if (due) R.drawable.widget_button else R.drawable.widget_button_disabled)
+        views.setInt(R.id.widget_take_button, "setBackgroundResource", R.drawable.widget_button)
         views.setTextColor(R.id.widget_take_button, Color.WHITE)
         views.setTextViewText(R.id.widget_progress, "$takenCount de $total doses tomadas")
         views.setProgressBar(R.id.widget_progress_bar, 100, if (total == 0) 0 else takenCount * 100 / total, false)
@@ -217,11 +216,11 @@ class MedicationWidgetProvider : AppWidgetProvider() {
             views.setTextViewText(R.id.widget_title, if (due) "Hora do medicamento" else "Próxima dose")
             views.setTextViewText(R.id.widget_medication, next.name + " · " + next.amount)
             views.setTextViewText(R.id.widget_time, next.time)
-            views.setTextViewText(R.id.widget_caption, if (due) "Já tomou? Registre aqui." else "O lembrete aparece no horário.")
-            views.setTextViewText(R.id.widget_take_button, if (due) "Tomei ✓" else "No horário")
+            views.setTextViewText(R.id.widget_caption, if (due) "Já tomou? Registre aqui." else "Toque para registrar quando tomar.")
+            views.setTextViewText(R.id.widget_take_button, "Tomei ✓")
             views.setViewVisibility(R.id.widget_take_button, View.VISIBLE)
-            views.setBoolean(R.id.widget_take_button, "setEnabled", due)
-            if (due) {
+            views.setBoolean(R.id.widget_take_button, "setEnabled", true)
+            run {
                 val click = Intent(context, MedicationWidgetActionReceiver::class.java).apply {
                     action = ACTION_TAKE_DOSE
                     putExtra("medicationId", next.id)
@@ -233,8 +232,6 @@ class MedicationWidgetProvider : AppWidgetProvider() {
                     PendingIntent.FLAG_UPDATE_CURRENT or
                         (if (Build.VERSION.SDK_INT >= 23) PendingIntent.FLAG_IMMUTABLE else 0))
                 views.setOnClickPendingIntent(R.id.widget_take_button, pending)
-            } else {
-                views.setOnClickPendingIntent(R.id.widget_take_button, null)
             }
         }
 
