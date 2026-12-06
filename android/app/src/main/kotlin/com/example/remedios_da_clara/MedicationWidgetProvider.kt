@@ -84,6 +84,7 @@ class MedicationWidgetProvider : AppWidgetProvider() {
                 set(java.util.Calendar.MINUTE, parts[1].toInt())
                 set(java.util.Calendar.SECOND, 0)
                 set(java.util.Calendar.MILLISECOND, 0)
+                add(java.util.Calendar.MINUTE, 1)
             }.timeInMillis
             if (trigger <= System.currentTimeMillis()) return
             val intent = Intent(context, MedicationWidgetActionReceiver::class.java).apply {
@@ -243,7 +244,7 @@ class MedicationWidgetProvider : AppWidgetProvider() {
         }
         slots.sortBy { it.minutes }
         val next = slots.firstOrNull()
-        val due = next != null && next.minutes <= nowMinutes
+        val due = next != null && next.minutes < nowMinutes
         val views = RemoteViews(context.packageName, R.layout.medication_widget)
         views.setInt(R.id.widget_root, "setBackgroundResource",
             if (dark) R.drawable.widget_background_dark else R.drawable.widget_background_light)
