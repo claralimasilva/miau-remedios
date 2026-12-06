@@ -200,7 +200,6 @@ class MedicationWidgetProvider : AppWidgetProvider() {
         views.setTextColor(R.id.widget_medication, text)
         views.setTextColor(R.id.widget_time, primary)
         views.setTextColor(R.id.widget_caption, muted)
-        views.setTextColor(R.id.widget_mascot, primary)
         views.setInt(R.id.widget_take_button, "setBackgroundResource", R.drawable.widget_button)
         views.setTextColor(R.id.widget_take_button, Color.WHITE)
         views.setTextViewText(R.id.widget_progress, "$takenCount de $total doses tomadas")
