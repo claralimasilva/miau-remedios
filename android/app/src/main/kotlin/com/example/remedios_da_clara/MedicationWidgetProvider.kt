@@ -35,7 +35,7 @@ class MedicationWidgetProvider : AppWidgetProvider() {
             if (ids.isNotEmpty()) MedicationWidgetProvider().onUpdate(context, manager, ids)
         }
 
-        private fun todayKey(): String = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
+        fun todayKey(): String = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
 
         private fun hashId(value: String, mask: Int): Int {
             var hash = 0x811C9DC5.toInt()
@@ -160,6 +160,19 @@ class MedicationWidgetProvider : AppWidgetProvider() {
             if (candidate.optInt("id", -1) == medicationId) { med = candidate; break }
         }
         val medication = med ?: return
+        val configuredTimes = medication.optJSONArray("times")
+            ?: JSONArray().put(medication.optString("time", "07:00"))
+        var slotIsConfigured = false
+        for (index in 0 until configuredTimes.length()) {
+            if (configuredTimes.optString(index) == time) {
+                slotIsConfigured = true
+                break
+            }
+        }
+        if (!slotIsConfigured) {
+            updateAllWidgets(context)
+            return
+        }
 
         val updated = JSONArray()
         var alreadyTaken = false
@@ -344,6 +357,11 @@ class MedicationWidgetActionReceiver : android.content.BroadcastReceiver() {
         val id = intent.getIntExtra("medicationId", -1)
         val time = intent.getStringExtra("scheduledTime") ?: return
         val date = intent.getStringExtra("dateKey") ?: return
+        // Evita registrar a dose de ontem se o widget ficou sem atualizar à meia-noite.
+        if (date != MedicationWidgetProvider.todayKey()) {
+            MedicationWidgetProvider.updateAllWidgets(context)
+            return
+        }
         if (id >= 0) MedicationWidgetProvider().markDose(context, id, time, date)
     }
 }
