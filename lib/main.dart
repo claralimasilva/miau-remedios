@@ -6,7 +6,6 @@ import 'package:intl/date_symbol_data_local.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:flutter/material.dart';
 import 'package:file_picker/file_picker.dart';
-import 'package:cross_file/cross_file.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:pdf/widgets.dart' as pw;
 import 'package:pdf/pdf.dart' as pdf;
@@ -19,7 +18,6 @@ import 'package:intl/intl.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:timezone/data/latest.dart' as tzdata;
 import 'package:timezone/timezone.dart' as tz;
-import 'package:url_launcher/url_launcher.dart';
 
 bool get _darkPalette => store.themePreference == 'dark' ||
     (store.themePreference == 'system' &&
@@ -54,7 +52,9 @@ void notificationBackgroundResponse(NotificationResponse response) async {
     final medicationName = data['medicationName'] as String?;
     final amount = data['amount'] as String?;
     if (medicationId == null || scheduledTime == null ||
-        medicationName == null || amount == null) return;
+        medicationName == null || amount == null) {
+      return;
+    }
 
     var dateKey = data['dateKey'] as String?;
     if (dateKey == null) {
@@ -272,7 +272,6 @@ class NotificationService {
   static const channelId = 'medication_reminders_v6';
   static const _actionTaken = 'miau_dose_taken';
   static const _actionSkipped = 'miau_dose_skipped';
-  static const _actionMissed = 'miau_dose_missed';
   static const _actionSnooze = 'miau_dose_snooze';
 
   static void handleNotificationResponse(NotificationResponse response) {
@@ -780,7 +779,6 @@ class MedicationStore extends ChangeNotifier {
     await prefs.setString(_profileKey, cleaned);
     notifyListeners();
   }
-  int _nextId = 1;
 
   Future<void> load() async {
     try {
@@ -837,9 +835,6 @@ class MedicationStore extends ChangeNotifier {
               record.dateKey == today && record.scheduledTime == time && record.status == 'taken'));
           medication.taken = hasAllToday;
           medication.takenDate = hasAllToday ? today : null;
-        }
-        if (items.isNotEmpty) {
-          _nextId = items.map((e) => e.id).reduce((a, b) => a > b ? a : b) + 1;
         }
       }
     } catch (error, stack) {
@@ -1221,7 +1216,6 @@ class MedicationStore extends ChangeNotifier {
     ownedSkins = (data['ownedSkins'] as List?)?.map((e) => e.toString()).toSet() ?? {'default'};
     equippedSkin = data['equippedSkin'] as String? ?? 'default';
     if (!ownedSkins.contains(equippedSkin)) equippedSkin = 'default';
-    _nextId = items.isEmpty ? 1 : items.map((item) => item.id).reduce((a, b) => a > b ? a : b) + 1;
     await _save();
 
     for (final medication in items) {
@@ -1395,27 +1389,6 @@ class _HomeScreenState extends State<HomeScreen> {
         ),
       );
     });
-  }
-
-  Future<void> _enableNotificationAccess() async {
-    final plugin = notifications.resolvePlatformSpecificImplementation<
-        AndroidFlutterLocalNotificationsPlugin>();
-    try {
-      var granted = await plugin?.requestNotificationsPermission() ?? false;
-      if (!granted) {
-        await NotificationAccess.openSettings();
-      } else {
-        var exact = await plugin?.canScheduleExactNotifications() ?? false;
-        if (!exact) {
-          await plugin?.requestExactAlarmsPermission();
-          exact = await plugin?.canScheduleExactNotifications() ?? false;
-        }
-      }
-    } catch (error) {
-      debugPrint('Falha ao solicitar permissões: $error');
-      try { await NotificationAccess.openSettings(); } catch (_) {}
-    }
-    await _refreshNotificationAccess();
   }
 
   Future<void> _showFirstLaunchNameDialog() async {
@@ -1685,9 +1658,9 @@ class _HomeScreenState extends State<HomeScreen> {
     padding: const EdgeInsets.all(22),
     decoration: BoxDecoration(color: pink, borderRadius: BorderRadius.circular(30)),
     child: const Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      Text('Tudo em dia! 🌷', style: const TextStyle(color: Colors.white, fontSize: 25, fontWeight: FontWeight.w800)),
+      Text('Tudo em dia! 🌷', style: TextStyle(color: Colors.white, fontSize: 25, fontWeight: FontWeight.w800)),
       SizedBox(height: 6),
-      Text('Cadastre um medicamento ou aproveite seu descanso.', style: const TextStyle(color: Colors.white)),
+      Text('Cadastre um medicamento ou aproveite seu descanso.', style: TextStyle(color: Colors.white)),
     ]),
   );
 
@@ -1731,13 +1704,17 @@ class _HomeScreenState extends State<HomeScreen> {
               } else {
                 try {
                   await store.snoozeDose(m, scheduledTime, dateKey, int.parse(value));
-                  if (mounted) ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(content: Text('Lembrete adiado por $value minutos.')),
-                  );
+                  if (mounted) {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(content: Text('Lembrete adiado por $value minutos.')),
+                    );
+                  }
                 } catch (error) {
-                  if (mounted) ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(content: Text('Não foi possível adiar o lembrete: $error')),
-                  );
+                  if (mounted) {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(content: Text('Não foi possível adiar o lembrete: $error')),
+                    );
+                  }
                 }
               }
             },
@@ -2840,7 +2817,7 @@ class _HomeScreenState extends State<HomeScreen> {
           Align(alignment: Alignment.centerLeft, child: Text('Aparência', style: TextStyle(fontWeight: FontWeight.w700, color: ink))),
           const SizedBox(height: 6),
           DropdownButtonFormField<String>(
-            value: store.themePreference,
+            initialValue: store.themePreference,
             decoration: const InputDecoration(labelText: 'Tema do aplicativo'),
             items: const [
               DropdownMenuItem(value: 'system', child: Text('Automático (seguir celular)')),
@@ -2870,13 +2847,13 @@ class _HomeScreenState extends State<HomeScreen> {
               try {
                 await NotificationService.showTestNotification();
                 if (dialogContext.mounted) {
-                  ScaffoldMessenger.of(context).showSnackBar(
+                  ScaffoldMessenger.of(dialogContext).showSnackBar(
                     const SnackBar(content: Text('Notificação de teste enviada. Confira a barra de notificações.')),
                   );
                 }
               } catch (error) {
                 if (dialogContext.mounted) {
-                  ScaffoldMessenger.of(context).showSnackBar(
+                  ScaffoldMessenger.of(dialogContext).showSnackBar(
                     SnackBar(content: Text('Falha ao enviar notificação: $error')),
                   );
                 }
@@ -3203,7 +3180,7 @@ class _MedicationDialogState extends State<MedicationDialog> {
 }
 
 class CatFace extends StatelessWidget {
-  CatFace({super.key, this.size = 64, this.skinId, this.accessoryId});
+  const CatFace({super.key, this.size = 64, this.skinId, this.accessoryId});
   final double size;
   final String? skinId;
   final String? accessoryId;
