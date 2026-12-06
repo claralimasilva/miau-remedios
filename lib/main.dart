@@ -2056,8 +2056,6 @@ class _HomeScreenState extends State<HomeScreen> {
       context: context,
       builder: (dialogContext) => AlertDialog(
         backgroundColor: blush,
-        title: Text('Atualização disponível',
-            style: TextStyle(color: ink, fontWeight: FontWeight.w800)),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(26)),
         titlePadding: const EdgeInsets.fromLTRB(24, 22, 24, 8),
         contentPadding: const EdgeInsets.fromLTRB(24, 8, 24, 8),
