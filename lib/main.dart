@@ -2161,7 +2161,7 @@ class _HomeScreenState extends State<HomeScreen> {
         record.status == 'taken' ? 'Tomada' : record.status == 'skipped' ? 'Pulada' : 'Esquecida',
       ]),
     ];
-    String quote(String value) => '"\${value.replaceAll('"', '""')}"';
+    String quote(String value) => '"${value.replaceAll('"', '""')}"';
     final csv = rows.map((row) => row.map(quote).join(';')).join('\r\n');
     final bytes = Uint8List.fromList(utf8.encode('\uFEFF$csv'));
     await SharePlus.instance.share(ShareParams(
@@ -2188,7 +2188,7 @@ class _HomeScreenState extends State<HomeScreen> {
       build: (_) => [
         pw.Text('Miau Remédios', style: pw.TextStyle(fontSize: 22, fontWeight: pw.FontWeight.bold)),
         pw.SizedBox(height: 4),
-        pw.Text('Relatório de histórico · Gerado em \${DateFormat('dd/MM/yyyy HH:mm').format(DateTime.now())}'),
+        pw.Text('Relatório de histórico · Gerado em ${DateFormat('dd/MM/yyyy HH:mm').format(DateTime.now())}'),
         pw.SizedBox(height: 16),
         pw.Table(
           border: pw.TableBorder.all(color: PdfColor.fromInt(0xFFE5C9D5), width: 0.5),
