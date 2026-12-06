@@ -302,8 +302,6 @@ class MedicationWidgetProvider : AppWidgetProvider() {
                     PendingIntent.FLAG_UPDATE_CURRENT or
                         (if (Build.VERSION.SDK_INT >= 23) PendingIntent.FLAG_IMMUTABLE else 0))
                 views.setOnClickPendingIntent(R.id.widget_take_button, pending)
-            } else {
-                views.setOnClickPendingIntent(R.id.widget_take_button, null)
             }
         }
 
