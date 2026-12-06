@@ -183,7 +183,7 @@ class AppUpdateService {
             .timeout(const Duration(seconds: 7));
         final escapedVersion = RegExp.escape(version);
         final section = RegExp(
-          '^## \\\\[$escapedVersion\\\\][^\\\\n]*\\\\n([\\\\s\\\\S]*?)(?=^## \\\\[|\\\\z)',
+          '^## \\[$escapedVersion\\][^\\n]*\\n([\\s\\S]*?)(?=^## \\[|\\z)',
           multiLine: true,
         ).firstMatch(changelog)?.group(1)?.trim();
         if (section != null && section.isNotEmpty) return section;
@@ -202,7 +202,7 @@ class AppUpdateService {
     ).firstMatch(body);
     if (compare != null) {
       final apiUrl = Uri.parse(
-        'https://api.github.com/repos/claralimasilva/miau-remedios/compare/\${compare.group(1)}',
+        'https://api.github.com/repos/claralimasilva/miau-remedios/compare/${compare.group(1)}',
       );
       final client = HttpClient()..connectionTimeout = const Duration(seconds: 6);
       try {
@@ -2792,6 +2792,7 @@ class _HomeScreenState extends State<HomeScreen> {
   Future<void> _showLatestVersionDialog() async {
     if (!mounted) return;
     await showDialog<void>(
+      animationStyle: _miauDialogAnimation,
       context: context,
       barrierDismissible: true,
       builder: (dialogContext) => AlertDialog(
