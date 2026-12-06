@@ -466,8 +466,15 @@ class NotificationService {
     }
   }
 
-  static Future<void> initialize() {
-    return _initializing ??= _initialize();
+  static Future<void> initialize() async {
+    try {
+      await (_initializing ??= _initialize());
+    } catch (_) {
+      // Não mantém uma Future com falha em cache: permite tentar novamente
+      // quando o usuário reabrir a tela ou solicitar a permissão outra vez.
+      _initializing = null;
+      rethrow;
+    }
   }
 
   static Future<void> _initialize() async {
