@@ -129,6 +129,11 @@ class MedicationWidgetProvider : AppWidgetProvider() {
         appWidgetIds.forEach { render(context, manager, it, prefs) }
     }
 
+    override fun onDeleted(context: Context, appWidgetIds: IntArray) {
+        appWidgetIds.forEach { cancelWidgetRefresh(context, it) }
+        super.onDeleted(context, appWidgetIds)
+    }
+
     override fun onReceive(context: Context, intent: Intent) {
         super.onReceive(context, intent)
         when (intent.action) {
