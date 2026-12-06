@@ -50,6 +50,9 @@ class MedicationWidgetProvider : AppWidgetProvider() {
         private fun followUpId(medicationId: Int, time: String, dateKey: String, stage: Int): Int =
             1000000000 + hashId("$medicationId:$time:$dateKey:$stage", 0x3fffffff)
 
+        private fun snoozeId(medicationId: Int, time: String, dateKey: String): Int =
+            200000000 + (hashId("snooze:$medicationId:$time:$dateKey", 0x3fffffff) % 200000000)
+
         private fun cancelScheduledNotification(context: Context, id: Int) {
             val intent = Intent(context, com.dexterous.flutterlocalnotifications.ScheduledNotificationReceiver::class.java)
             val flags = PendingIntent.FLAG_UPDATE_CURRENT or
@@ -200,6 +203,7 @@ class MedicationWidgetProvider : AppWidgetProvider() {
         listOf(1, 6, 24).forEach { stage ->
             cancelScheduledNotification(context, followUpId(medicationId, time, dateKey, stage))
         }
+        cancelScheduledNotification(context, snoozeId(medicationId, time, dateKey))
         MainActivity.notifyDoseChanged()
         updateAllWidgets(context)
     }
