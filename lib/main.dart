@@ -34,12 +34,60 @@ Color get alertSurface => _darkPalette ? const Color(0xFF422936) : const Color(0
 Color get alertBorder => _darkPalette ? const Color(0xFF704459) : const Color(0xFFF5C9D8);
 Color get disabledSurface => _darkPalette ? const Color(0xFF403640) : const Color(0xFFE9E2E6);
 
-const _miauDialogAnimation = AnimationStyle(
-  curve: Curves.easeOutBack,
-  reverseCurve: Curves.easeInCubic,
-  duration: Duration(milliseconds: 420),
-  reverseDuration: Duration(milliseconds: 220),
-);
+Future<T?> showMiauDialog<T>({
+  required BuildContext context,
+  required WidgetBuilder builder,
+  bool barrierDismissible = true,
+  Color barrierColor = Colors.black54,
+  String? barrierLabel,
+  bool useRootNavigator = true,
+  RouteSettings? routeSettings,
+  Offset? anchorPoint,
+  TraversalEdgeBehavior? traversalEdgeBehavior,
+  bool? requestFocus,
+}) {
+  return showGeneralDialog<T>(
+    context: context,
+    pageBuilder: (dialogContext, animation, secondaryAnimation) =>
+        builder(dialogContext),
+    barrierDismissible: barrierDismissible,
+    barrierLabel: barrierLabel ??
+        (barrierDismissible
+            ? MaterialLocalizations.of(context).modalBarrierDismissLabel
+            : null),
+    barrierColor: barrierColor,
+    transitionDuration: const Duration(milliseconds: 230),
+    transitionBuilder: (context, animation, secondaryAnimation, child) {
+      final pop = CurvedAnimation(
+        parent: animation,
+        curve: Curves.easeOutBack,
+        reverseCurve: Curves.easeInBack,
+      );
+      final tilt = Tween<double>(begin: -0.004, end: 0).animate(
+        CurvedAnimation(
+          parent: animation,
+          curve: Curves.easeOutCubic,
+          reverseCurve: Curves.easeInCubic,
+        ),
+      );
+      return FadeTransition(
+        opacity: animation,
+        child: RotationTransition(
+          turns: tilt,
+          child: ScaleTransition(
+            scale: Tween<double>(begin: 0.78, end: 1).animate(pop),
+            child: child,
+          ),
+        ),
+      );
+    },
+    useRootNavigator: useRootNavigator,
+    routeSettings: routeSettings,
+    anchorPoint: anchorPoint,
+    traversalEdgeBehavior: traversalEdgeBehavior,
+    requestFocus: requestFocus,
+  );
+}
 
 final notifications = FlutterLocalNotificationsPlugin();
 const _notificationSettingsChannel = MethodChannel('miau_remedios/notification_settings');
@@ -1429,8 +1477,7 @@ class _HomeScreenState extends State<HomeScreen> {
     _notificationPromptShown = true;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted || (_notificationsEnabled && _exactAlarmsEnabled)) return;
-      showDialog<void>(
-      animationStyle: _miauDialogAnimation,
+      showMiauDialog<void>(
       context: context,
         builder: (dialogContext) => AlertDialog(
           backgroundColor: blush,
@@ -1463,8 +1510,7 @@ class _HomeScreenState extends State<HomeScreen> {
   Future<void> _showFirstLaunchNameDialog() async {
     final controller = TextEditingController();
     final formKey = GlobalKey<FormState>();
-    await showDialog<void>(
-      animationStyle: _miauDialogAnimation,
+    await showMiauDialog<void>(
       context: context,
       barrierDismissible: false,
       builder: (dialogContext) => AlertDialog(
@@ -1808,8 +1854,7 @@ class _HomeScreenState extends State<HomeScreen> {
     var selectedTime = TimeOfDay.fromDateTime(initial ?? now);
     String? validationMessage;
 
-    return showDialog<DateTime>(
-      animationStyle: _miauDialogAnimation,
+    return showMiauDialog<DateTime>(
       context: context,
       builder: (dialogContext) => StatefulBuilder(
         builder: (dialogContext, setDialogState) => AlertDialog(
@@ -1890,8 +1935,7 @@ class _HomeScreenState extends State<HomeScreen> {
       );
       return;
     }
-    final medication = await showDialog<Medication>(
-      animationStyle: _miauDialogAnimation,
+    final medication = await showMiauDialog<Medication>(
       context: context,
       builder: (dialogContext) => AlertDialog(
         backgroundColor: blush,
@@ -1912,8 +1956,7 @@ class _HomeScreenState extends State<HomeScreen> {
       ),
     );
     if (medication == null || !mounted) return;
-    final scheduledTime = await showDialog<String>(
-      animationStyle: _miauDialogAnimation,
+    final scheduledTime = await showMiauDialog<String>(
       context: context,
       builder: (dialogContext) => SimpleDialog(
         title: Text('Qual horário da dose?'),
@@ -2405,8 +2448,7 @@ class _HomeScreenState extends State<HomeScreen> {
       );
       return;
     }
-    final confirmed = await showDialog<bool>(
-      animationStyle: _miauDialogAnimation,
+    final confirmed = await showMiauDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
         backgroundColor: blush,
@@ -2443,8 +2485,7 @@ class _HomeScreenState extends State<HomeScreen> {
   Future<void> _showAbout() async {
     final packageInfo = await PackageInfo.fromPlatform();
     if (!mounted) return;
-    showDialog<void>(
-      animationStyle: _miauDialogAnimation,
+    showMiauDialog<void>(
       context: context,
       builder: (ctx) => AlertDialog(
         backgroundColor: blush,
@@ -2478,8 +2519,7 @@ class _HomeScreenState extends State<HomeScreen> {
       (id: 'scottish_fold', title: 'Scottish Fold', detail: 'Pelagem cinza-lilás e orelhinhas dobradas', price: 160),
       (id: 'bombay', title: 'Bombay', detail: 'Pelagem preta brilhante e olhos cor de mel', price: 180),
     ];
-    await showDialog<void>(
-      animationStyle: _miauDialogAnimation,
+    await showMiauDialog<void>(
       context: context,
       builder: (ctx) => AnimatedBuilder(
         animation: store,
@@ -2610,8 +2650,7 @@ class _HomeScreenState extends State<HomeScreen> {
   }) async {
     if (!mounted) return;
 
-    final accepted = await showDialog<bool>(
-      animationStyle: _miauDialogAnimation,
+    final accepted = await showMiauDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
         backgroundColor: blush,
@@ -2722,8 +2761,7 @@ class _HomeScreenState extends State<HomeScreen> {
 
     try {
       downloadingDialogOpen = true;
-      showDialog<void>(
-      animationStyle: _miauDialogAnimation,
+      showMiauDialog<void>(
       context: context,
         barrierDismissible: false,
         builder: (dialogContext) => StatefulBuilder(
@@ -2797,8 +2835,7 @@ class _HomeScreenState extends State<HomeScreen> {
 
   Future<void> _showLatestVersionDialog() async {
     if (!mounted) return;
-    await showDialog<void>(
-      animationStyle: _miauDialogAnimation,
+    await showMiauDialog<void>(
       context: context,
       barrierDismissible: true,
       builder: (dialogContext) => AlertDialog(
@@ -2899,8 +2936,7 @@ class _HomeScreenState extends State<HomeScreen> {
       }
       if (!mounted) return;
       final allPermissions = notificationsGranted == true && exactGranted == true;
-      showDialog<void>(
-      animationStyle: _miauDialogAnimation,
+      showMiauDialog<void>(
       context: context,
         builder: (ctx) => AlertDialog(
           backgroundColor: blush,
@@ -2925,8 +2961,7 @@ class _HomeScreenState extends State<HomeScreen> {
 
   Future<void> _openSettings() async {
     final controller = TextEditingController(text: store.profileName);
-    await showDialog<void>(
-      animationStyle: _miauDialogAnimation,
+    await showMiauDialog<void>(
       context: context,
       builder: (dialogContext) => StatefulBuilder(builder: (dialogContext, setDialogState) => AlertDialog(
         backgroundColor: blush,
@@ -3006,8 +3041,7 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   Future<void> _addMedication() async {
-    final result = await showDialog<Medication>(
-      animationStyle: _miauDialogAnimation,
+    final result = await showMiauDialog<Medication>(
       context: context, builder: (_) => const MedicationDialog(),
     );
     if (result != null) {
@@ -3056,8 +3090,7 @@ class MedicationList extends StatelessWidget {
               tooltip: 'Editar medicamento',
               icon: Icon(Icons.edit_outlined, color: pink),
               onPressed: () async {
-                final updated = await showDialog<Medication>(
-      animationStyle: _miauDialogAnimation,
+                final updated = await showMiauDialog<Medication>(
       context: context,
                   builder: (_) => MedicationDialog(medication: m),
                 );
@@ -3068,8 +3101,7 @@ class MedicationList extends StatelessWidget {
               tooltip: 'Excluir',
               icon: Icon(Icons.delete_outline, color: muted),
               onPressed: () async {
-              final ok = await showDialog<bool>(
-      animationStyle: _miauDialogAnimation,
+              final ok = await showMiauDialog<bool>(
       context: context, builder: (ctx) => AlertDialog(
                 title: Text('Excluir medicamento?'),
                 content: Text('Deseja excluir ${m.name} e seu lembrete?'),
