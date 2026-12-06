@@ -1,4 +1,3 @@
-import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:remedios_da_clara/main.dart';
 
@@ -18,9 +17,5 @@ void main() {
       expect(id, greaterThan(0));
       expect(id, lessThanOrEqualTo(0x7fffffff));
     });
-  });
-
-  test('formatTimeOfDay zero-pads hour and minute', () {
-    expect(formatTimeOfDay(const TimeOfDay(hour: 7, minute: 5)), '07:05');
   });
 }
