@@ -34,6 +34,13 @@ Color get alertSurface => _darkPalette ? const Color(0xFF422936) : const Color(0
 Color get alertBorder => _darkPalette ? const Color(0xFF704459) : const Color(0xFFF5C9D8);
 Color get disabledSurface => _darkPalette ? const Color(0xFF403640) : const Color(0xFFE9E2E6);
 
+const _miauDialogAnimation = AnimationStyle(
+  curve: Curves.easeOutBack,
+  reverseCurve: Curves.easeInCubic,
+  duration: Duration(milliseconds: 420),
+  reverseDuration: Duration(milliseconds: 220),
+);
+
 final notifications = FlutterLocalNotificationsPlugin();
 const _notificationSettingsChannel = MethodChannel('miau_remedios/notification_settings');
 const _widgetChannel = MethodChannel('miau_remedios/widget');
@@ -151,7 +158,7 @@ class AppUpdateService {
       if (downloadUrl == null || downloadUrl.isEmpty) return null;
 
       final releaseBody = (release['body'] as String? ?? '').trim();
-      final notes = await _releaseNotes(releaseBody);
+      final notes = await _releaseNotes(tag, releaseBody);
       return {
         'version': tag,
         'currentVersion': packageInfo.version,
@@ -163,15 +170,39 @@ class AppUpdateService {
     }
   }
 
-  static Future<String> _releaseNotes(String body) async {
-    // Releases criadas pelo GitHub Actions podem conter apenas o link
-    // "Full Changelog". Nesse caso, recupera os commits do comparativo.
+  static Future<String> _releaseNotes(String version, String fallbackBody) async {
+    final client = HttpClient()..connectionTimeout = const Duration(seconds: 6);
+    try {
+      final request = await client.getUrl(Uri.parse(
+        'https://raw.githubusercontent.com/claralimasilva/miau-remedios/main/CHANGELOG.md',
+      )).timeout(const Duration(seconds: 7));
+      request.headers.set(HttpHeaders.userAgentHeader, 'Miau-Remedios-Android');
+      final response = await request.close().timeout(const Duration(seconds: 7));
+      if (response.statusCode == HttpStatus.ok) {
+        final changelog = await utf8.decoder.bind(response).join()
+            .timeout(const Duration(seconds: 7));
+        final escapedVersion = RegExp.escape(version);
+        final section = RegExp(
+          '^## \\\\[$escapedVersion\\\\][^\\\\n]*\\\\n([\\\\s\\\\S]*?)(?=^## \\\\[|\\\\z)',
+          multiLine: true,
+        ).firstMatch(changelog)?.group(1)?.trim();
+        if (section != null && section.isNotEmpty) return section;
+      }
+    } catch (error) {
+      debugPrint('Não foi possível ler o CHANGELOG.md: $error');
+    } finally {
+      client.close(force: true);
+    }
+    return _legacyReleaseNotes(fallbackBody);
+  }
+
+  static Future<String> _legacyReleaseNotes(String body) async {
     final compare = RegExp(
       r'https://github\.com/claralimasilva/miau-remedios/compare/([^\s)]+)',
     ).firstMatch(body);
     if (compare != null) {
       final apiUrl = Uri.parse(
-        'https://api.github.com/repos/claralimasilva/miau-remedios/compare/${compare.group(1)}',
+        'https://api.github.com/repos/claralimasilva/miau-remedios/compare/\${compare.group(1)}',
       );
       final client = HttpClient()..connectionTimeout = const Duration(seconds: 6);
       try {
@@ -191,7 +222,7 @@ class AppUpdateService {
           if (messages.isNotEmpty) return messages.map((message) => '- $message').join('\n');
         }
       } catch (_) {
-        // O popup continua funcionando mesmo se a API de comparação falhar.
+        // Mantém a interface disponível se a API do GitHub falhar.
       } finally {
         client.close(force: true);
       }
@@ -1394,7 +1425,8 @@ class _HomeScreenState extends State<HomeScreen> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted || (_notificationsEnabled && _exactAlarmsEnabled)) return;
       showDialog<void>(
-        context: context,
+      animationStyle: _miauDialogAnimation,
+      context: context,
         builder: (dialogContext) => AlertDialog(
           backgroundColor: blush,
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(26)),
@@ -1427,6 +1459,7 @@ class _HomeScreenState extends State<HomeScreen> {
     final controller = TextEditingController();
     final formKey = GlobalKey<FormState>();
     await showDialog<void>(
+      animationStyle: _miauDialogAnimation,
       context: context,
       barrierDismissible: false,
       builder: (dialogContext) => AlertDialog(
@@ -1771,6 +1804,7 @@ class _HomeScreenState extends State<HomeScreen> {
     String? validationMessage;
 
     return showDialog<DateTime>(
+      animationStyle: _miauDialogAnimation,
       context: context,
       builder: (dialogContext) => StatefulBuilder(
         builder: (dialogContext, setDialogState) => AlertDialog(
@@ -1852,6 +1886,7 @@ class _HomeScreenState extends State<HomeScreen> {
       return;
     }
     final medication = await showDialog<Medication>(
+      animationStyle: _miauDialogAnimation,
       context: context,
       builder: (dialogContext) => AlertDialog(
         backgroundColor: blush,
@@ -1873,6 +1908,7 @@ class _HomeScreenState extends State<HomeScreen> {
     );
     if (medication == null || !mounted) return;
     final scheduledTime = await showDialog<String>(
+      animationStyle: _miauDialogAnimation,
       context: context,
       builder: (dialogContext) => SimpleDialog(
         title: Text('Qual horário da dose?'),
@@ -2365,6 +2401,7 @@ class _HomeScreenState extends State<HomeScreen> {
       return;
     }
     final confirmed = await showDialog<bool>(
+      animationStyle: _miauDialogAnimation,
       context: context,
       builder: (ctx) => AlertDialog(
         backgroundColor: blush,
@@ -2402,6 +2439,7 @@ class _HomeScreenState extends State<HomeScreen> {
     final packageInfo = await PackageInfo.fromPlatform();
     if (!mounted) return;
     showDialog<void>(
+      animationStyle: _miauDialogAnimation,
       context: context,
       builder: (ctx) => AlertDialog(
         backgroundColor: blush,
@@ -2436,6 +2474,7 @@ class _HomeScreenState extends State<HomeScreen> {
       (id: 'bombay', title: 'Bombay', detail: 'Pelagem preta brilhante e olhos cor de mel', price: 180),
     ];
     await showDialog<void>(
+      animationStyle: _miauDialogAnimation,
       context: context,
       builder: (ctx) => AnimatedBuilder(
         animation: store,
@@ -2566,6 +2605,7 @@ class _HomeScreenState extends State<HomeScreen> {
     if (!mounted) return;
 
     final accepted = await showDialog<bool>(
+      animationStyle: _miauDialogAnimation,
       context: context,
       builder: (dialogContext) => AlertDialog(
         backgroundColor: blush,
@@ -2677,7 +2717,8 @@ class _HomeScreenState extends State<HomeScreen> {
     try {
       downloadingDialogOpen = true;
       showDialog<void>(
-        context: context,
+      animationStyle: _miauDialogAnimation,
+      context: context,
         barrierDismissible: false,
         builder: (dialogContext) => StatefulBuilder(
           builder: (dialogContext, setDialogState) {
@@ -2748,15 +2789,57 @@ class _HomeScreenState extends State<HomeScreen> {
     }
   }
 
+  Future<void> _showLatestVersionDialog() async {
+    if (!mounted) return;
+    await showDialog<void>(
+      context: context,
+      barrierDismissible: true,
+      builder: (dialogContext) => AlertDialog(
+        backgroundColor: blush,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(28)),
+        title: Row(
+          children: [
+            Container(
+              width: 44,
+              height: 44,
+              decoration: BoxDecoration(color: softPink, borderRadius: BorderRadius.circular(15)),
+              child: Icon(Icons.check_circle_rounded, color: deepPink, size: 25),
+            ),
+            const SizedBox(width: 12),
+            Expanded(child: Text('Tudo atualizado!',
+              style: TextStyle(color: ink, fontWeight: FontWeight.w800, fontSize: 18))),
+          ],
+        ),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            CatFace(size: 82),
+            const SizedBox(height: 12),
+            Text(
+              'Você já está usando a versão mais recente do Miau Remédios.',
+              textAlign: TextAlign.center,
+              style: TextStyle(color: ink, height: 1.4),
+            ),
+          ],
+        ),
+        actions: [
+          FilledButton(
+            style: FilledButton.styleFrom(backgroundColor: pink),
+            onPressed: () => Navigator.pop(dialogContext),
+            child: const Text('Entendi'),
+          ),
+        ],
+      ),
+    );
+  }
+
   Future<void> _checkForAppUpdates() async {
     // Fluxo manual: mantém o aviso de verificação e informa quando já está atualizada.
     try {
       final release = await AppUpdateService.check();
       if (!mounted) return;
       if (release == null) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Você já está usando a versão mais recente.')),
-        );
+        await _showLatestVersionDialog();
         return;
       }
       await _showAvailableUpdateDialog(
@@ -2810,7 +2893,8 @@ class _HomeScreenState extends State<HomeScreen> {
       if (!mounted) return;
       final allPermissions = notificationsGranted == true && exactGranted == true;
       showDialog<void>(
-        context: context,
+      animationStyle: _miauDialogAnimation,
+      context: context,
         builder: (ctx) => AlertDialog(
           backgroundColor: blush,
           title: Text(allPermissions ? 'Alarmes autorizados' : 'Falta uma autorização'),
@@ -2835,6 +2919,7 @@ class _HomeScreenState extends State<HomeScreen> {
   Future<void> _openSettings() async {
     final controller = TextEditingController(text: store.profileName);
     await showDialog<void>(
+      animationStyle: _miauDialogAnimation,
       context: context,
       builder: (dialogContext) => StatefulBuilder(builder: (dialogContext, setDialogState) => AlertDialog(
         backgroundColor: blush,
@@ -2915,6 +3000,7 @@ class _HomeScreenState extends State<HomeScreen> {
 
   Future<void> _addMedication() async {
     final result = await showDialog<Medication>(
+      animationStyle: _miauDialogAnimation,
       context: context, builder: (_) => const MedicationDialog(),
     );
     if (result != null) {
@@ -2964,7 +3050,8 @@ class MedicationList extends StatelessWidget {
               icon: Icon(Icons.edit_outlined, color: pink),
               onPressed: () async {
                 final updated = await showDialog<Medication>(
-                  context: context,
+      animationStyle: _miauDialogAnimation,
+      context: context,
                   builder: (_) => MedicationDialog(medication: m),
                 );
                 if (updated != null) await store.update(updated);
@@ -2974,7 +3061,9 @@ class MedicationList extends StatelessWidget {
               tooltip: 'Excluir',
               icon: Icon(Icons.delete_outline, color: muted),
               onPressed: () async {
-              final ok = await showDialog<bool>(context: context, builder: (ctx) => AlertDialog(
+              final ok = await showDialog<bool>(
+      animationStyle: _miauDialogAnimation,
+      context: context, builder: (ctx) => AlertDialog(
                 title: Text('Excluir medicamento?'),
                 content: Text('Deseja excluir ${m.name} e seu lembrete?'),
                 actions: [
