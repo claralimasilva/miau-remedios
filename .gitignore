@@ -22,3 +22,9 @@ android/app/build/
 # OS
 .DS_Store
 Thumbs.db
+
+# Signing credentials (any location/name)
+*.jks
+*.keystore
+key.properties
+local.properties
