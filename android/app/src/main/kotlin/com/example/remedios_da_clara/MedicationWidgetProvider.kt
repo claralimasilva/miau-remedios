@@ -275,9 +275,10 @@ class MedicationWidgetProvider : AppWidgetProvider() {
 
         if (next == null) {
             cancelWidgetRefresh(context, widgetId)
-            views.setTextViewText(R.id.widget_title, if (total == 0) "Vamos começar?" else "Tudo certo por hoje")
+            views.setTextViewText(R.id.widget_title,
+                if (total == 0) "Vamos começar?" else if (takenCount == total) "Tudo certo por hoje" else "Doses registradas")
             views.setTextViewText(R.id.widget_medication,
-                if (total == 0) "Cadastre um medicamento no app" else "Todas as doses foram registradas")
+                if (total == 0) "Cadastre um medicamento no app" else "Não há doses pendentes")
             views.setTextViewText(R.id.widget_time, if (total == 0) "🐾" else "✓")
             views.setTextViewText(R.id.widget_caption, "Miau Remédios")
             views.setViewVisibility(R.id.widget_take_button, View.GONE)
