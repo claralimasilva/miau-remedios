@@ -725,7 +725,7 @@ class MedicationStore extends ChangeNotifier {
     final today = doseDateKey(DateTime.now());
     // Registros retroativos documentam uma tomada passada, mas não podem
     // descontar do estoque atual do aparelho.
-    final consumed = date == today && medication.stockRemaining != null
+    final consumed = doseDateKey(takenAt) == today && medication.stockRemaining != null
         ? medication.unitsPerDose : 0.0;
     if (consumed > 0 && medication.stockRemaining != null) {
       medication.stockRemaining = (medication.stockRemaining! - consumed)
@@ -791,7 +791,17 @@ class MedicationStore extends ChangeNotifier {
     if (medicationId == null || scheduledTime == null) return;
     final medication = items.where((item) => item.id == medicationId).firstOrNull;
     if (medication == null) return;
-    final dateKey = data['dateKey'] as String? ?? doseDateKey(DateTime.now());
+    var dateKey = data['dateKey'] as String?;
+    if (dateKey == null) {
+      final now = DateTime.now();
+      final scheduledParts = scheduledTime.split(':');
+      final scheduledMinutes = int.parse(scheduledParts[0]) * 60 + int.parse(scheduledParts[1]);
+      final currentMinutes = now.hour * 60 + now.minute;
+      final doseDate = currentMinutes < scheduledMinutes
+          ? now.subtract(const Duration(days: 1))
+          : now;
+      dateKey = doseDateKey(doseDate);
+    }
     if (response.actionId == 'miau_dose_taken') {
       await recordDose(
         medication, DateTime.now(), scheduledTime: scheduledTime,
@@ -825,6 +835,19 @@ class MedicationStore extends ChangeNotifier {
       medication.takenDate = allToday ? today : null;
     }
     await _save();
+    if (medication != null && removed.dateKey == today) {
+      final parts = removed.scheduledTime.split(':');
+      await NotificationService.cancel(medicationAlarmId(medication.id, removed.scheduledTime));
+      await NotificationService.scheduleDaily(
+        id: medicationAlarmId(medication.id, removed.scheduledTime),
+        medicationId: medication.id,
+        scheduledTime: removed.scheduledTime,
+        name: medication.name,
+        amount: medication.amount,
+        time: TimeOfDay(hour: int.parse(parts[0]), minute: int.parse(parts[1])),
+      );
+      await NotificationService.refreshFollowUps(items, history);
+    }
   }
 
   Future<void> updateDoseTime(DoseRecord record, DateTime takenAt) async {
@@ -2040,6 +2063,8 @@ class _HomeScreenState extends State<HomeScreen> {
               final parts = time.split(':');
               await NotificationService.scheduleDaily(
                 id: medicationAlarmId(medication.id, time),
+                medicationId: medication.id,
+                scheduledTime: time,
                 name: medication.name,
                 amount: medication.amount,
                 time: TimeOfDay(hour: int.parse(parts[0]), minute: int.parse(parts[1])),
@@ -2051,6 +2076,9 @@ class _HomeScreenState extends State<HomeScreen> {
             }
           }
         }
+      }
+      if (notificationsGranted == true && exactGranted == true) {
+        await NotificationService.refreshFollowUps(store.items, store.history);
       }
       if (!mounted) return;
       final allPermissions = notificationsGranted == true && exactGranted == true;
