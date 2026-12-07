@@ -212,6 +212,121 @@ void main() {
     });
   });
 
+  group('Dose time suggestions', () {
+    Medication medication({List<String> times = const ['08:00']}) => Medication(
+      id: 21,
+      name: 'Medicamento',
+      amount: '1 comprimido',
+      time: times.first,
+      times: times,
+      note: '',
+    );
+
+    DoseRecord takenAt(String time, int hour, int minute, {
+      String status = 'taken',
+      DateTime? actual,
+    }) => DoseRecord(
+      medicationId: 21,
+      medicationName: 'Medicamento',
+      amount: '1 comprimido',
+      scheduledTime: time,
+      dateKey: '2026-12-0${hour % 8 + 1}',
+      takenAt: actual ?? DateTime(2026, 12, 1, hour, minute),
+      status: status,
+    );
+
+    test('suggests the average only when it differs by more than one hour', () {
+      final med = medication();
+      final suggestions = buildDoseTimeSuggestions(
+        medications: [med],
+        records: [
+          takenAt('08:00', 9, 30),
+          takenAt('08:00', 9, 0),
+          takenAt('08:00', 10, 0),
+        ],
+      );
+
+      expect(suggestions, hasLength(1));
+      expect(suggestions.single.averageTakenTime, '09:30');
+      expect(suggestions.single.sampleCount, 3);
+      expect(suggestions.single.differenceMinutes, 90);
+    });
+
+    test('does not suggest a change for a difference of exactly one hour', () {
+      final suggestions = buildDoseTimeSuggestions(
+        medications: [medication()],
+        records: [
+          takenAt('08:00', 9, 0),
+          takenAt('08:00', 9, 0),
+          takenAt('08:00', 9, 0),
+        ],
+      );
+
+      expect(suggestions, isEmpty);
+    });
+
+    test('requires at least three valid taken records', () {
+      final suggestions = buildDoseTimeSuggestions(
+        medications: [medication()],
+        records: [
+          takenAt('08:00', 10, 0),
+          takenAt('08:00', 10, 0, status: 'skipped'),
+          DoseRecord(\n            medicationId: 21,\n            medicationName: 'Medicamento',\n            amount: '1 comprimido',\n            scheduledTime: '08:00',\n            dateKey: '2026-12-01',\n          ),
+        ],
+      );
+
+      expect(suggestions, isEmpty);
+    });
+
+    test('uses circular mean for times around midnight', () {
+      final suggestions = buildDoseTimeSuggestions(
+        medications: [medication(times: ['22:00'])],
+        records: [
+          takenAt('22:00', 23, 50),
+          takenAt('22:00', 0, 10, actual: DateTime(2026, 12, 2, 0, 10)),
+          takenAt('22:00', 0, 0, actual: DateTime(2026, 12, 3, 0, 0)),
+        ],
+      );
+
+      expect(suggestions, hasLength(1));
+      expect(suggestions.single.averageTakenTime, '00:00');
+      expect(suggestions.single.differenceMinutes, 120);
+    });
+
+    test('marks a suggestion that collides with another medication time', () {
+      final suggestions = buildDoseTimeSuggestions(
+        medications: [medication(times: ['08:00', '20:00'])],
+        records: [
+          takenAt('08:00', 20, 0),
+          takenAt('08:00', 20, 0),
+          takenAt('08:00', 20, 0),
+        ],
+      );
+
+      expect(suggestions, hasLength(1));
+      expect(suggestions.single.conflictsWithExistingTime, isTrue);
+    });
+
+    test('ignores records for another medication or scheduled slot', () {
+      final suggestions = buildDoseTimeSuggestions(
+        medications: [medication()],
+        records: [
+          takenAt('20:00', 10, 0),
+          DoseRecord(
+            medicationId: 999,
+            medicationName: 'Outro',
+            amount: '1',
+            scheduledTime: '08:00',
+            dateKey: '2026-12-01',
+            takenAt: DateTime(2026, 12, 1, 10),
+          ),
+        ],
+      );
+
+      expect(suggestions, isEmpty);
+    });
+  });
+
   group('Date and quantity formatting', () {
     test('formats date keys consistently', () {
       expect(doseDateKey(DateTime(2026, 2, 3)), '2026-02-03');
