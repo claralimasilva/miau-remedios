@@ -1,5 +1,21 @@
 # Changelog
 
+## [1.0.32] - 2026-12-07
+
+### Documentação
+
+- Atualiza changelog v1.0.31 [skip ci]
+
+### Outras melhorias
+
+- Add average dose-time suggestions to reports
+- Test average dose-time suggestions and edge cases
+- Fix syntax in dose-time suggestion test
+- Use integer minute difference in dose-time suggestions
+- Fix malformed DoseRecord test syntax
+
+[Comparação completa](https://github.com/claralimasilva/miau-remedios/compare/v1.0.31...f51d60970c37c468ff91550c2fd1db842dc69f56)
+
 ## [1.0.31] - 2026-12-06
 
 ### Documentação
