@@ -878,7 +878,7 @@ List<DoseTimeSuggestion> buildDoseTimeSuggestions({
       if (meanAngle < 0) meanAngle += 2 * math.pi;
       final averageMinute = ((meanAngle / (2 * math.pi)) * 1440).round() % 1440;
       final difference = (averageMinute - (scheduledHour * 60 + scheduledMinute)).abs();
-      final circularDifference = math.min(difference, 1440 - difference);
+      final circularDifference = math.min(difference, 1440 - difference).toInt();
       if (circularDifference <= 60) continue;
 
       final averageTime =
