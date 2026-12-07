@@ -819,6 +819,85 @@ class DoseRecord {
   );
 }
 
+class DoseTimeSuggestion {
+  const DoseTimeSuggestion({
+    required this.medication,
+    required this.scheduledTime,
+    required this.averageTakenTime,
+    required this.sampleCount,
+    required this.differenceMinutes,
+    required this.conflictsWithExistingTime,
+  });
+
+  final Medication medication;
+  final String scheduledTime;
+  final String averageTakenTime;
+  final int sampleCount;
+  final int differenceMinutes;
+  final bool conflictsWithExistingTime;
+}
+
+/// Calcula a média circular dos horários reais (relógio de 24h), evitando
+/// médias incorretas quando as tomadas acontecem perto da meia-noite.
+List<DoseTimeSuggestion> buildDoseTimeSuggestions({
+  required List<Medication> medications,
+  required Iterable<DoseRecord> records,
+  int minimumObservations = 3,
+}) {
+  final suggestions = <DoseTimeSuggestion>[];
+  for (final medication in medications) {
+    for (final scheduledTime in medication.times) {
+      final parts = scheduledTime.split(':');
+      if (parts.length != 2) continue;
+      final scheduledHour = int.tryParse(parts[0]);
+      final scheduledMinute = int.tryParse(parts[1]);
+      if (scheduledHour == null || scheduledMinute == null ||
+          scheduledHour < 0 || scheduledHour > 23 ||
+          scheduledMinute < 0 || scheduledMinute > 59) {
+        continue;
+      }
+      final observations = records.where((record) =>
+          record.medicationId == medication.id &&
+          record.scheduledTime == scheduledTime &&
+          record.status == 'taken' &&
+          record.takenAt != null).toList();
+      if (observations.length < minimumObservations) continue;
+
+      var sinTotal = 0.0;
+      var cosTotal = 0.0;
+      for (final record in observations) {
+        final minuteOfDay = record.takenAt!.hour * 60 + record.takenAt!.minute;
+        final angle = minuteOfDay / 1440 * 2 * math.pi;
+        sinTotal += math.sin(angle);
+        cosTotal += math.cos(angle);
+      }
+      if (math.sqrt(sinTotal * sinTotal + cosTotal * cosTotal) < 1e-6) {
+        continue; // Não existe um horário médio representativo.
+      }
+      var meanAngle = math.atan2(sinTotal, cosTotal);
+      if (meanAngle < 0) meanAngle += 2 * math.pi;
+      final averageMinute = ((meanAngle / (2 * math.pi)) * 1440).round() % 1440;
+      final difference = (averageMinute - (scheduledHour * 60 + scheduledMinute)).abs();
+      final circularDifference = math.min(difference, 1440 - difference);
+      if (circularDifference <= 60) continue;
+
+      final averageTime =
+          '${(averageMinute ~/ 60).toString().padLeft(2, '0')}:'
+          '${(averageMinute % 60).toString().padLeft(2, '0')}';
+      suggestions.add(DoseTimeSuggestion(
+        medication: medication,
+        scheduledTime: scheduledTime,
+        averageTakenTime: averageTime,
+        sampleCount: observations.length,
+        differenceMinutes: circularDifference,
+        conflictsWithExistingTime: medication.times.any((time) =>
+            time != scheduledTime && time == averageTime),
+      ));
+    }
+  }
+  return suggestions;
+}
+
 String doseDateKey(DateTime date) => DateFormat('yyyy-MM-dd').format(date);
 
 /// Stable ID for each medication + daily time slot, so every alarm can coexist.
@@ -2159,6 +2238,10 @@ class _HomeScreenState extends State<HomeScreen> {
     final totalUnrecorded = byDayUnrecorded.values.fold<int>(0, (sum, value) => sum + value);
     final totalDue = takenRecords.length + totalSkipped + totalMissed + totalUnrecorded;
     final adherence = totalDue == 0 ? 0.0 : takenRecords.length / totalDue;
+    final timeSuggestions = buildDoseTimeSuggestions(
+      medications: store.items,
+      records: takenRecords,
+    );
     final punctualityRecords = takenRecords.where((record) => record.takenAt != null).toList();
     var earlyCount = 0, onTimeCount = 0, lateUnderHourCount = 0, lateOverHourCount = 0;
     for (final record in punctualityRecords) {
@@ -2269,6 +2352,93 @@ class _HomeScreenState extends State<HomeScreen> {
         _reportMetric('$lateUnderHourCount', 'Atraso até 1h'),
         _reportMetric('$lateOverHourCount', 'Atraso acima de 1h'),
       ]),
+      if (timeSuggestions.isNotEmpty) ...[
+        const SizedBox(height: 18),
+        Text('Sugestões de horário', style: TextStyle(
+          color: ink, fontSize: 16, fontWeight: FontWeight.w800,
+        )),
+        const SizedBox(height: 4),
+        Text(
+          'Média dos horários reais das últimas $_reportDays dias. A sugestão aparece após pelo menos 3 tomadas registradas e quando a diferença passa de 1 hora.',
+          style: TextStyle(color: muted, fontSize: 11),
+        ),
+        const SizedBox(height: 8),
+        ...timeSuggestions.map((suggestion) {
+          final medication = suggestion.medication;
+          final differenceHours = suggestion.differenceMinutes ~/ 60;
+          final differenceRemainder = suggestion.differenceMinutes % 60;
+          final differenceLabel = differenceHours > 0
+              ? '${differenceHours}h${differenceRemainder == 0 ? '' : ' ${differenceRemainder}min'}'
+              : '${differenceRemainder}min';
+          return Container(
+            margin: const EdgeInsets.only(bottom: 9),
+            padding: const EdgeInsets.all(14),
+            decoration: BoxDecoration(
+              color: surfaceColor,
+              borderRadius: BorderRadius.circular(18),
+              border: Border.all(color: alertBorder),
+            ),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Row(children: [
+                Icon(Icons.schedule_rounded, color: deepPink),
+                const SizedBox(width: 8),
+                Expanded(child: Text(medication.name, style: TextStyle(
+                  color: ink, fontWeight: FontWeight.w800,
+                ))),
+              ]),
+              const SizedBox(height: 6),
+              Text(
+                'Previsto às ${suggestion.scheduledTime}, mas você costuma tomar às ${suggestion.averageTakenTime}.',
+                style: TextStyle(color: ink, fontSize: 13),
+              ),
+              const SizedBox(height: 3),
+              Text(
+                'Média de ${suggestion.sampleCount} tomadas · diferença de $differenceLabel.',
+                style: TextStyle(color: muted, fontSize: 11),
+              ),
+              const SizedBox(height: 8),
+              Align(alignment: Alignment.centerRight, child: FilledButton.tonalIcon(
+                onPressed: suggestion.conflictsWithExistingTime ? null : () async {
+                  final newTimes = medication.times.map((time) =>
+                      time == suggestion.scheduledTime
+                          ? suggestion.averageTakenTime : time).toList();
+                  final updated = Medication(
+                    id: medication.id,
+                    name: medication.name,
+                    amount: medication.amount,
+                    time: newTimes.first,
+                    times: newTimes,
+                    note: medication.note,
+                    taken: medication.taken,
+                    takenDate: medication.takenDate,
+                    stockRemaining: medication.stockRemaining,
+                    stockUnit: medication.stockUnit,
+                    stockAlertAt: medication.stockAlertAt,
+                    unitsPerDose: medication.unitsPerDose,
+                  );
+                  await store.update(updated);
+                  if (mounted) {
+                    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+                      content: Text('Horário de ${medication.name} alterado para ${suggestion.averageTakenTime}.'),
+                    ));
+                  }
+                },
+                icon: const Icon(Icons.edit_calendar_outlined, size: 18),
+                label: Text(suggestion.conflictsWithExistingTime
+                    ? 'Horário já cadastrado'
+                    : 'Ajustar para ${suggestion.averageTakenTime}'),
+              )),
+            ]),
+          );
+        }),
+        Padding(
+          padding: const EdgeInsets.only(bottom: 4),
+          child: Text(
+            'Ajustar o alarme não altera a dose. Confirme se o novo horário respeita a orientação da prescrição ou de um profissional de saúde.',
+            style: TextStyle(color: muted, fontSize: 11),
+          ),
+        ),
+      ],
       const SizedBox(height: 16),
       Text(_reportDays == 7 ? 'Atividade por dia' : 'Atividade por semana',
         style: TextStyle(color: ink, fontSize: 16, fontWeight: FontWeight.w800)),
@@ -2385,11 +2555,41 @@ class _HomeScreenState extends State<HomeScreen> {
         record.status == 'taken' ? 'Tomada' : record.status == 'skipped' ? 'Pulada' : 'Esquecida',
       ]),
     ];
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    final reportStart = today.subtract(Duration(days: _reportDays - 1));
+    final reportStartKey = doseDateKey(reportStart);
+    final reportEndKey = doseDateKey(today);
+    final reportTaken = records.where((record) =>
+        record.status == 'taken' &&
+        record.dateKey.compareTo(reportStartKey) >= 0 &&
+        record.dateKey.compareTo(reportEndKey) <= 0);
+    final timeSuggestions = buildDoseTimeSuggestions(
+      medications: store.items,
+      records: reportTaken,
+    );
     document.addPage(pw.MultiPage(
       build: (_) => [
         pw.Text('Miau Remédios', style: pw.TextStyle(fontSize: 22, fontWeight: pw.FontWeight.bold)),
         pw.SizedBox(height: 4),
         pw.Text('Relatório de histórico · Gerado em ${DateFormat('dd/MM/yyyy HH:mm').format(DateTime.now())}'),
+        if (timeSuggestions.isNotEmpty) ...[
+          pw.Text('Sugestões de horário · últimos $_reportDays dias',
+            style: pw.TextStyle(fontSize: 14, fontWeight: pw.FontWeight.bold)),
+          pw.SizedBox(height: 6),
+          ...timeSuggestions.map((suggestion) => pw.Padding(
+            padding: const pw.EdgeInsets.only(bottom: 4),
+            child: pw.Text(
+              '${suggestion.medication.name}: previsto ${suggestion.scheduledTime}, média real ${suggestion.averageTakenTime} (${suggestion.sampleCount} tomadas).'
+              '${suggestion.conflictsWithExistingTime ? ' O horário médio já está cadastrado.' : ''}',
+              style: const pw.TextStyle(fontSize: 9),
+            ),
+          )),
+          pw.SizedBox(height: 8),
+          pw.Text('Sugestões estatísticas; confirme a compatibilidade com a prescrição antes de alterar o horário.',
+            style: const pw.TextStyle(fontSize: 8)),
+          pw.SizedBox(height: 12),
+        ],
         pw.SizedBox(height: 16),
         pw.Table(
           border: pw.TableBorder.all(color: pdf.PdfColor.fromInt(0xFFE5C9D5), width: 0.5),
