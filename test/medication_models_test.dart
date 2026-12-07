@@ -271,7 +271,13 @@ void main() {
         records: [
           takenAt('08:00', 10, 0),
           takenAt('08:00', 10, 0, status: 'skipped'),
-          DoseRecord(\n            medicationId: 21,\n            medicationName: 'Medicamento',\n            amount: '1 comprimido',\n            scheduledTime: '08:00',\n            dateKey: '2026-12-01',\n          ),
+          DoseRecord(
+            medicationId: 21,
+            medicationName: 'Medicamento',
+            amount: '1 comprimido',
+            scheduledTime: '08:00',
+            dateKey: '2026-12-01',
+          ),
         ],
       );
 
