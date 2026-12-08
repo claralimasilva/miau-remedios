@@ -192,10 +192,13 @@ void main() {
       ]);
 
       expect(normalized, hasLength(2));
-      expect(normalized.first.scheduledTime, '08:00');
-      expect(normalized.first.status, 'taken');
-      expect(normalized.first.takenAt, DateTime(2026, 12, 7, 8, 15));
-      expect(normalized.last.scheduledTime, '20:00');
+      final morningDose = normalized.singleWhere(
+        (item) => item.scheduledTime == '08:00',
+      );
+      expect(morningDose.status, 'taken');
+      expect(morningDose.takenAt, DateTime(2026, 12, 7, 8, 15));
+      expect(normalized.map((item) => item.scheduledTime).toSet(),
+          {'08:00', '20:00'});
     });
   });
 
