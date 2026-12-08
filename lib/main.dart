@@ -435,27 +435,41 @@ class NotificationService {
         .map((record) => '${record.medicationId}:${record.dateKey}:${record.scheduledTime}')
         .toSet();
 
-    final pending = await notifications.pendingNotificationRequests();
-    for (final request in pending) {
+    Future<void> cancelIfObsolete(int? id, String? payload) async {
       // A faixa 1.000.000.000–2.073.741.823 é reservada aos follow-ups.
-      if (request.id < 1000000000 || request.id > 2073741823) continue;
-      final payload = request.payload;
-      if (payload == null || payload.isEmpty) continue;
+      if (id == null || id < 1000000000 || id > 2073741823) return;
+      if (payload == null || payload.isEmpty) return;
       try {
         final data = jsonDecode(payload) as Map<String, dynamic>;
         final medicationId = (data['medicationId'] as num?)?.toInt();
         final time = data['scheduledTime'] as String?;
         final dateKey = data['dateKey'] as String?;
-        if (medicationId == null || time == null || dateKey == null) continue;
+        if (medicationId == null || time == null || dateKey == null) return;
 
         final slotKey = '$medicationId:$time';
         final handledKey = '$medicationId:$dateKey:$time';
         if (!activeSlots.contains(slotKey) || handledSlots.contains(handledKey)) {
-          await notifications.cancel(request.id);
+          await notifications.cancel(id);
         }
       } catch (error) {
-        debugPrint('Não foi possível verificar o lembrete pendente ${request.id}: $error');
+        debugPrint('Não foi possível verificar o lembrete $id: $error');
       }
+    }
+
+    final pending = await notifications.pendingNotificationRequests();
+    for (final request in pending) {
+      await cancelIfObsolete(request.id, request.payload);
+    }
+
+    // Notificações que já apareceram na bandeja deixam de ser "pendentes".
+    // Limpa também um alerta antigo de horário excluído quando o app reabrir.
+    try {
+      final active = await notifications.getActiveNotifications();
+      for (final notification in active) {
+        await cancelIfObsolete(notification.id, notification.payload);
+      }
+    } catch (error) {
+      debugPrint('Não foi possível verificar notificações já exibidas: $error');
     }
   }
 
