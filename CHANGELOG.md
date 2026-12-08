@@ -1,5 +1,18 @@
 # Changelog
 
+## [1.0.34] - 2026-12-08
+
+### Documentação
+
+- Atualiza changelog v1.0.33 [skip ci]
+
+### Outras melhorias
+
+- Redesign PDF report with Miau pink cards and health summary
+- Fix PDF report Dart string interpolation
+
+[Comparação completa](https://github.com/claralimasilva/miau-remedios/compare/v1.0.33...40f16bdb5748252d191ab6102d64ee4a852cba98)
+
 ## [1.0.33] - 2026-12-08
 
 ### Documentação
