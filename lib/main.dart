@@ -421,6 +421,44 @@ class NotificationService {
     }
   }
 
+  /// Remove lembretes pendentes de horários excluídos ou doses já registradas.
+  /// Isso também limpa alarmes órfãos deixados por versões anteriores após
+  /// uma alteração de horário.
+  static Future<void> cancelObsoleteFollowUps(
+    List<Medication> medications,
+    List<DoseRecord> history,
+  ) async {
+    final activeSlots = medications
+        .expand((medication) => medication.times.map((time) => '${medication.id}:$time'))
+        .toSet();
+    final handledSlots = history
+        .map((record) => '${record.medicationId}:${record.dateKey}:${record.scheduledTime}')
+        .toSet();
+
+    final pending = await notifications.pendingNotificationRequests();
+    for (final request in pending) {
+      // A faixa 1.000.000.000–2.073.741.823 é reservada aos follow-ups.
+      if (request.id < 1000000000 || request.id > 2073741823) continue;
+      final payload = request.payload;
+      if (payload == null || payload.isEmpty) continue;
+      try {
+        final data = jsonDecode(payload) as Map<String, dynamic>;
+        final medicationId = (data['medicationId'] as num?)?.toInt();
+        final time = data['scheduledTime'] as String?;
+        final dateKey = data['dateKey'] as String?;
+        if (medicationId == null || time == null || dateKey == null) continue;
+
+        final slotKey = '$medicationId:$time';
+        final handledKey = '$medicationId:$dateKey:$time';
+        if (!activeSlots.contains(slotKey) || handledSlots.contains(handledKey)) {
+          await notifications.cancel(request.id);
+        }
+      } catch (error) {
+        debugPrint('Não foi possível verificar o lembrete pendente ${request.id}: $error');
+      }
+    }
+  }
+
   static int _snoozeId(int medicationId, String time, String dateKey) {
     final value = 'snooze:$medicationId:$time:$dateKey';
     var hash = 0x811C9DC5;
@@ -488,6 +526,7 @@ class NotificationService {
     List<DoseRecord> history,
   ) async {
     await initialize();
+    await cancelObsoleteFollowUps(medications, history);
     final now = tz.TZDateTime.now(tz.local);
     final slotCount = medications.fold<int>(0, (sum, item) => sum + item.times.length);
     if (slotCount == 0) return;
@@ -819,6 +858,43 @@ class DoseRecord {
   );
 }
 
+/// Mantém um único registro por dose programada. Em caso de conflito, uma
+/// tomada confirmada prevalece sobre estados pendentes; entre tomadas, mantém
+/// o horário real mais recente, evitando duplicar métricas nos relatórios.
+List<DoseRecord> deduplicateDoseRecords(Iterable<DoseRecord> records) {
+  final byDose = <String, DoseRecord>{};
+  for (final record in records) {
+    final key = '${record.medicationId}:${record.dateKey}:${record.scheduledTime}';
+    final existing = byDose[key];
+    if (existing == null) {
+      byDose[key] = record;
+      continue;
+    }
+
+    final candidateTaken = record.status == 'taken';
+    final existingTaken = existing.status == 'taken';
+    if (candidateTaken && !existingTaken) {
+      byDose[key] = record;
+    } else if (candidateTaken == existingTaken) {
+      if (!candidateTaken) {
+        byDose[key] = record;
+      } else if (record.takenAt != null &&
+          (existing.takenAt == null || record.takenAt!.isAfter(existing.takenAt!))) {
+        byDose[key] = record;
+      }
+    }
+  }
+
+  final result = byDose.values.toList()
+    ..sort((a, b) {
+      final dateOrder = b.dateKey.compareTo(a.dateKey);
+      if (dateOrder != 0) return dateOrder;
+      return (b.takenAt ?? DateTime(1970))
+          .compareTo(a.takenAt ?? DateTime(1970));
+    });
+  return result;
+}
+
 class DoseTimeSuggestion {
   const DoseTimeSuggestion({
     required this.medication,
@@ -980,14 +1056,19 @@ class MedicationStore extends ChangeNotifier {
       ownedSkins = (prefs.getStringList(_ownedSkinsKey) ?? ['default']).toSet();
       equippedSkin = prefs.getString(_equippedSkinKey) ?? 'default';
       if (!ownedSkins.contains(equippedSkin)) equippedSkin = 'default';
+      var historyNeedsPersistence = false;
       final rawHistory = prefs.getString(_historyKey);
       if (rawHistory != null) {
         final decodedHistory = (jsonDecode(rawHistory) as List)
             .map((entry) => DoseRecord.fromJson(entry as Map<String, dynamic>))
             .toList();
+        final normalizedHistory = deduplicateDoseRecords(decodedHistory);
         history
           ..clear()
-          ..addAll(decodedHistory);
+          ..addAll(normalizedHistory);
+        historyNeedsPersistence = normalizedHistory.length != decodedHistory.length;
+      } else {
+        history.clear();
       }
 
       final raw = prefs.getString(_key);
@@ -1014,6 +1095,7 @@ class MedicationStore extends ChangeNotifier {
               coinsAwarded: true,
               stockConsumed: medication.stockRemaining == null ? 0 : medication.unitsPerDose,
             ));
+            historyNeedsPersistence = true;
           }
         }
 
@@ -1025,6 +1107,12 @@ class MedicationStore extends ChangeNotifier {
           medication.taken = hasAllToday;
           medication.takenDate = hasAllToday ? today : null;
         }
+      }
+      if (historyNeedsPersistence) {
+        await prefs.setString(
+          _historyKey,
+          jsonEncode(history.map((record) => record.toJson()).toList()),
+        );
       }
     } catch (error, stack) {
       debugPrint('Não foi possível carregar os medicamentos salvos: $error');
@@ -1065,6 +1153,9 @@ class MedicationStore extends ChangeNotifier {
   }
 
   Future<void> _save() async {
+    history
+      ..clear()
+      ..addAll(deduplicateDoseRecords(history));
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString(_key, jsonEncode(items.map((e) => e.toJson()).toList()));
     await prefs.setString(_historyKey, jsonEncode(history.map((e) => e.toJson()).toList()));
@@ -1101,13 +1192,16 @@ class MedicationStore extends ChangeNotifier {
   }) async {
     final date = scheduledDateKey ?? doseDateKey(takenAt);
     final doseSlot = scheduledTime ?? formatTimeOfDay(TimeOfDay.fromDateTime(takenAt));
-    final existingIndex = history.indexWhere((record) =>
+    final hasTakenRecord = history.any((record) =>
         record.medicationId == medication.id &&
-        record.dateKey == date && record.scheduledTime == doseSlot);
-    if (existingIndex >= 0) {
-      if (history[existingIndex].status == 'taken') return false;
-      history.removeAt(existingIndex);
-    }
+        record.dateKey == date &&
+        record.scheduledTime == doseSlot &&
+        record.status == 'taken');
+    if (hasTakenRecord) return false;
+    history.removeWhere((record) =>
+        record.medicationId == medication.id &&
+        record.dateKey == date &&
+        record.scheduledTime == doseSlot);
 
     // Toda tomada confirmada pelo usuário, inclusive quando registrada
     // depois da meia-noite, recebe moedas. O histórico impede duplicidade.
@@ -1153,14 +1247,16 @@ class MedicationStore extends ChangeNotifier {
 
   Future<bool> setDoseStatus(Medication medication, String scheduledTime, String dateKey, String status) async {
     if (!['skipped', 'missed'].contains(status)) return false;
-    final existingIndex = history.indexWhere((record) =>
+    final hasTakenRecord = history.any((record) =>
+        record.medicationId == medication.id &&
+        record.dateKey == dateKey &&
+        record.scheduledTime == scheduledTime &&
+        record.status == 'taken');
+    if (hasTakenRecord) return false;
+    history.removeWhere((record) =>
         record.medicationId == medication.id &&
         record.dateKey == dateKey &&
         record.scheduledTime == scheduledTime);
-    if (existingIndex >= 0) {
-      if (history[existingIndex].status == 'taken') return false;
-      history.removeAt(existingIndex);
-    }
     history.add(DoseRecord(
       medicationId: medication.id,
       medicationName: medication.name,
@@ -1399,7 +1495,7 @@ class MedicationStore extends ChangeNotifier {
       ..addAll(restoredItems);
     history
       ..clear()
-      ..addAll(restoredHistory);
+      ..addAll(deduplicateDoseRecords(restoredHistory));
     profileName = data['profileName'] as String? ?? '';
     themePreference = ['system', 'light', 'dark'].contains(data['themePreference'])
         ? data['themePreference'] as String : 'system';
