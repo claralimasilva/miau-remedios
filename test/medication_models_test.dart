@@ -202,6 +202,52 @@ void main() {
     });
   });
 
+  group('Historical schedule changes', () {
+    final medication = Medication(
+      id: 41,
+      name: 'Medicamento',
+      amount: '1 comprimido',
+      time: '09:10',
+      times: ['09:10'],
+      note: '',
+    );
+
+    DoseRecord record(String dateKey, String scheduledTime) => DoseRecord(
+      medicationId: 41,
+      medicationName: 'Medicamento',
+      amount: '1 comprimido',
+      scheduledTime: scheduledTime,
+      dateKey: dateKey,
+      takenAt: DateTime.parse('${dateKey}T08:00:00'),
+    );
+
+    test('does not infer missed doses with the new time on an old schedule day', () {
+      expect(
+        hasHistoricalScheduleMismatchForDay(
+          medication: medication,
+          records: [record('2026-12-07', '07:55')],
+          dateKey: '2026-12-07',
+        ),
+        isTrue,
+      );
+    });
+
+    test('does not suppress estimates for a matching time or another day', () {
+      final records = [
+        record('2026-12-07', '09:10'),
+        record('2026-12-06', '07:55'),
+      ];
+      expect(
+        hasHistoricalScheduleMismatchForDay(
+          medication: medication,
+          records: records,
+          dateKey: '2026-12-07',
+        ),
+        isFalse,
+      );
+    });
+  });
+
   group('MedicationStore dose totals', () {
     test('counts only taken records matching today and scheduled slots', () {
       final store = MedicationStore();
