@@ -1153,9 +1153,10 @@ class MedicationStore extends ChangeNotifier {
   }
 
   Future<void> _save() async {
+    final normalizedHistory = deduplicateDoseRecords(history);
     history
       ..clear()
-      ..addAll(deduplicateDoseRecords(history));
+      ..addAll(normalizedHistory);
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString(_key, jsonEncode(items.map((e) => e.toJson()).toList()));
     await prefs.setString(_historyKey, jsonEncode(history.map((e) => e.toJson()).toList()));
