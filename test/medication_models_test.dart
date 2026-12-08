@@ -168,6 +168,37 @@ void main() {
     });
   });
 
+  group('Dose history integrity', () {
+    DoseRecord record({
+      String time = '08:00',
+      String status = 'taken',
+      DateTime? takenAt,
+    }) => DoseRecord(
+      medicationId: 31,
+      medicationName: 'Medicamento',
+      amount: '1 comprimido',
+      scheduledTime: time,
+      dateKey: '2026-12-07',
+      takenAt: takenAt,
+      status: status,
+    );
+
+    test('keeps one record per medication, date and scheduled time', () {
+      final normalized = deduplicateDoseRecords([
+        record(status: 'skipped'),
+        record(takenAt: DateTime(2026, 12, 7, 8, 5)),
+        record(takenAt: DateTime(2026, 12, 7, 8, 15)),
+        record(time: '20:00', takenAt: DateTime(2026, 12, 7, 20, 2)),
+      ]);
+
+      expect(normalized, hasLength(2));
+      expect(normalized.first.scheduledTime, '08:00');
+      expect(normalized.first.status, 'taken');
+      expect(normalized.first.takenAt, DateTime(2026, 12, 7, 8, 15));
+      expect(normalized.last.scheduledTime, '20:00');
+    });
+  });
+
   group('MedicationStore dose totals', () {
     test('counts only taken records matching today and scheduled slots', () {
       final store = MedicationStore();
