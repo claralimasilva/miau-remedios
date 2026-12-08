@@ -872,6 +872,20 @@ class DoseRecord {
   );
 }
 
+/// Indica quando o histórico de um dia usa um horário que não pertence
+/// mais à agenda atual. Nesse caso, não é seguro inferir doses "sem registro"
+/// aplicando retroativamente os horários novos.
+bool hasHistoricalScheduleMismatchForDay({
+  required Medication medication,
+  required Iterable<DoseRecord> records,
+  required String dateKey,
+}) {
+  return records.any((record) =>
+      record.medicationId == medication.id &&
+      record.dateKey == dateKey &&
+      !medication.times.contains(record.scheduledTime));
+}
+
 /// Mantém um único registro por dose programada. Em caso de conflito, uma
 /// tomada confirmada prevalece sobre estados pendentes; entre tomadas, mantém
 /// o horário real mais recente, evitando duplicar métricas nos relatórios.
@@ -2284,6 +2298,15 @@ class _HomeScreenState extends State<HomeScreen> {
       final start = trackingStart.isAfter(periodStart) ? trackingStart : periodStart;
       for (var day = start; !day.isAfter(todayDate); day = day.add(const Duration(days: 1))) {
         final key = doseDateKey(day);
+        if (hasHistoricalScheduleMismatchForDay(
+          medication: medication,
+          records: store.history,
+          dateKey: key,
+        )) {
+          // Há registros feitos na agenda antiga; não inventamos pendências
+          // usando os horários atuais para esse dia.
+          continue;
+        }
         for (final time in medication.times) {
           final parts = time.split(':');
           final due = DateTime(day.year, day.month, day.day, int.parse(parts[0]), int.parse(parts[1]));
