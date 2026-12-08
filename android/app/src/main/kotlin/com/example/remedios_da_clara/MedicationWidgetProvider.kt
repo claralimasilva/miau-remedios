@@ -179,14 +179,27 @@ class MedicationWidgetProvider : AppWidgetProvider() {
 
         val updated = JSONArray()
         var alreadyTaken = false
+        var existingTakenRecord: JSONObject? = null
         for (i in 0 until history.length()) {
             val record = history.optJSONObject(i) ?: continue
             val same = record.optInt("medicationId", -1) == medicationId &&
                 record.optString("dateKey") == dateKey && record.optString("scheduledTime") == time
-            if (same && record.optString("status", "taken") == "taken") alreadyTaken = true
+            if (same && record.optString("status", "taken") == "taken") {
+                alreadyTaken = true
+                if (existingTakenRecord == null) existingTakenRecord = record
+            }
             if (!same) updated.put(record)
         }
-        if (alreadyTaken) { updateAllWidgets(context); return }
+        if (alreadyTaken) {
+            // Um segundo toque no widget não deve somar moedas nem criar outra
+            // dose, mas também aproveita para consolidar cópias já existentes.
+            existingTakenRecord?.let { updated.put(it) }
+            val normalized = JSONArray()
+            updatedToSortedHistory(updated).forEach { normalized.put(it) }
+            prefs.edit().putString(KEY_HISTORY, normalized.toString()).apply()
+            updateAllWidgets(context)
+            return
+        }
 
         val today = todayKey()
         val hasStock = dateKey == today && !medication.isNull("stockRemaining")
