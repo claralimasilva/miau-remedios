@@ -2807,7 +2807,7 @@ class _HomeScreenState extends State<HomeScreen> {
           border: pw.Border(top: pw.BorderSide(color: borderRose, width: 0.6)),
         ),
         child: pw.Text(
-          'Página \${context.pageNumber} de \${context.pagesCount}',
+          'Página ${context.pageNumber} de ${context.pagesCount}',
           style: const pw.TextStyle(color: muted, fontSize: 7),
         ),
       ),
@@ -2839,12 +2839,12 @@ class _HomeScreenState extends State<HomeScreen> {
                 style: pw.TextStyle(color: ink, fontSize: 19, fontWeight: pw.FontWeight.bold)),
               pw.SizedBox(height: 5),
               pw.Text(
-                '\${DateFormat('dd/MM/yyyy').format(reportStart)} a \${DateFormat('dd/MM/yyyy').format(today)}  •  \$_reportDays dias',
+                '${DateFormat('dd/MM/yyyy').format(reportStart)} a ${DateFormat('dd/MM/yyyy').format(today)}  •  $_reportDays dias',
                 style: const pw.TextStyle(color: muted, fontSize: 8),
               ),
               pw.SizedBox(height: 4),
               pw.Text(
-                'Gerado em \${DateFormat('dd/MM/yyyy às HH:mm').format(now)}',
+                'Gerado em ${DateFormat('dd/MM/yyyy às HH:mm').format(now)}',
                 style: const pw.TextStyle(color: muted, fontSize: 7.5),
               ),
             ],
@@ -2855,7 +2855,7 @@ class _HomeScreenState extends State<HomeScreen> {
         pw.Row(
           crossAxisAlignment: pw.CrossAxisAlignment.stretch,
           children: [
-            metricCard('ADESÃO REGISTRADA', '\${adherence.toStringAsFixed(0)}%',
+            metricCard('ADESÃO REGISTRADA', '${adherence.toStringAsFixed(0)}%',
               '$taken de $total doses', blush, deepPink),
             pw.SizedBox(width: 7),
             metricCard('TOMADAS', '$taken', 'Doses confirmadas', paleGreen, green),
@@ -2906,13 +2906,13 @@ class _HomeScreenState extends State<HomeScreen> {
                   pw.Container(
                     padding: const pw.EdgeInsets.symmetric(horizontal: 7, vertical: 4),
                     decoration: pw.BoxDecoration(color: blush, borderRadius: pw.BorderRadius.circular(8)),
-                    child: pw.Text('Dose: \${medication.amount}',
+                    child: pw.Text('Dose: ${medication.amount}',
                       style: const pw.TextStyle(color: ink, fontSize: 7.5)),
                   ),
                   pw.Container(
                     padding: const pw.EdgeInsets.symmetric(horizontal: 7, vertical: 4),
                     decoration: pw.BoxDecoration(color: blush, borderRadius: pw.BorderRadius.circular(8)),
-                    child: pw.Text('Horários: \${medication.times.join(' • ')}',
+                    child: pw.Text('Horários: ${medication.times.join(' • ')}',
                       style: const pw.TextStyle(color: ink, fontSize: 7.5)),
                   ),
                   if (medication.stockRemaining != null)
@@ -2920,13 +2920,13 @@ class _HomeScreenState extends State<HomeScreen> {
                       padding: const pw.EdgeInsets.symmetric(horizontal: 7, vertical: 4),
                       decoration: pw.BoxDecoration(color: blush, borderRadius: pw.BorderRadius.circular(8)),
                       child: pw.Text(
-                        'Estoque: \${formatQuantity(medication.stockRemaining!)} \${medication.stockUnit}',
+                        'Estoque: ${formatQuantity(medication.stockRemaining!)} ${medication.stockUnit}',
                         style: const pw.TextStyle(color: ink, fontSize: 7.5)),
                     ),
                 ]),
                 if (medication.note.trim().isNotEmpty) ...[
                   pw.SizedBox(height: 6),
-                  pw.Text('Observações: \${medication.note}',
+                  pw.Text('Observações: ${medication.note}',
                     style: const pw.TextStyle(color: muted, fontSize: 7.5)),
                 ],
               ],
@@ -2952,10 +2952,10 @@ class _HomeScreenState extends State<HomeScreen> {
                 )),
                 pw.SizedBox(height: 4),
                 pw.Text(
-                  'Programado: \${suggestion.scheduledTime}  •  Média registrada: \${suggestion.averageTakenTime}',
+                  'Programado: ${suggestion.scheduledTime}  •  Média registrada: ${suggestion.averageTakenTime}',
                   style: const pw.TextStyle(color: ink, fontSize: 7.5),
                 ),
-                pw.Text('\${suggestion.sampleCount} registros considerados',
+                pw.Text('${suggestion.sampleCount} registros considerados',
                   style: const pw.TextStyle(color: muted, fontSize: 7)),
                 if (suggestion.conflictsWithExistingTime)
                   pw.Text('A média coincide com outro horário já cadastrado.',
