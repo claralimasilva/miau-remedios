@@ -1,5 +1,24 @@
 # Changelog
 
+## [1.0.33] - 2026-12-08
+
+### Documentação
+
+- Atualiza changelog v1.0.32 [skip ci]
+
+### Outras melhorias
+
+- Clean stale reminders and deduplicate dose history
+- Preserve dose history while normalizing saves
+- Consolidate duplicate widget dose records
+- Test duplicate dose history normalization
+- Fix dose normalization test ordering expectation
+- Clear obsolete follow-up notifications already displayed
+- Avoid false historical misses after schedule changes
+- Test historical schedule mismatch reporting
+
+[Comparação completa](https://github.com/claralimasilva/miau-remedios/compare/v1.0.32...288ce5acbffd20be8758297a41bcd4af57903d87)
+
 ## [1.0.32] - 2026-12-07
 
 ### Documentação
