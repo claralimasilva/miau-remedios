@@ -19,6 +19,8 @@ Entre os recursos do aplicativo estão:
 
 As imagens mostram o app com dados fictícios.
 
+### Modo claro
+
 <table>
   <tr>
     <th>Doses de hoje</th>
@@ -29,6 +31,21 @@ As imagens mostram o app com dados fictícios.
     <td><img src="docs/capturas/doses.png" width="240" alt="Tela Início com horários e status das doses de hoje"></td>
     <td><img src="docs/capturas/cadastro.png" width="240" alt="Formulário de cadastro com campos de dose, estoque e horários diários"></td>
     <td><img src="docs/capturas/relatorios.png" width="240" alt="Relatórios com filtros de período, exportação e resumo das doses registradas"></td>
+  </tr>
+</table>
+
+### Modo escuro
+
+<table>
+  <tr>
+    <th>Doses de hoje</th>
+    <th>Cadastro de medicamento</th>
+    <th>Relatórios</th>
+  </tr>
+  <tr>
+    <td><img src="docs/capturas/doses-escuro.png" width="240" alt="Tela Início com horários e status das doses de hoje, em modo escuro"></td>
+    <td><img src="docs/capturas/cadastro-escuro.png" width="240" alt="Formulário de cadastro com campos de dose, estoque e horários diários, em modo escuro"></td>
+    <td><img src="docs/capturas/relatorios-escuro.png" width="240" alt="Relatórios com filtros de período, exportação e resumo das doses registradas, em modo escuro"></td>
   </tr>
 </table>
 
