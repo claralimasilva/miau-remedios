@@ -1,5 +1,15 @@
 # Changelog
 
+## [1.0.35] - 2026-12-10
+
+### Documentação
+
+- Atualiza changelog v1.0.34 [skip ci]
+- Adiciona capturas do Miau Remédios ao README
+- Inclui capturas em modo escuro no README
+
+[Comparação completa](https://github.com/claralimasilva/miau-remedios/compare/v1.0.34...3c3a0e57281a23612bbae4f477efe73e8b1dc559)
+
 ## [1.0.34] - 2026-12-08
 
 ### Documentação
