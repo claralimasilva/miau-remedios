@@ -448,7 +448,7 @@ class NotificationService {
         if (!activeSlots.contains(slotKey) || handledSlots.contains(handledKey)) {
           await notifications.cancel(id);
         }
-      } catch (_) { debugPrint('Não foi possível verificar o lembrete $id.'); }
+      } catch (_) { debugPrint('Não foi possível verificar o lembrete.'); }
     }
 
     final pending = await notifications.pendingNotificationRequests();
@@ -1543,7 +1543,7 @@ class MedicationStore extends ChangeNotifier {
             amount: medication.amount,
             time: TimeOfDay(hour: int.parse(parts[0]), minute: int.parse(parts[1])),
           );
-        } catch (_) { debugPrint('Não foi possível restaurar o alarme de $time.'); }
+        } catch (_) { debugPrint('Não foi possível restaurar o alarme.'); }
       }
     }
     try {
@@ -1645,7 +1645,7 @@ class _HomeScreenState extends State<HomeScreen> {
           notes: release['notes'] ?? '',
         );
       });
-    } catch (error) {
+    } catch (_) {
       // A verificação automática é propositalmente silenciosa.
       debugPrint('Verificação automática de atualização ignorada.');
     }
@@ -3051,7 +3051,7 @@ class _HomeScreenState extends State<HomeScreen> {
         throw const FormatException('O arquivo selecionado não contém um objeto JSON válido.');
       }
       data = decoded;
-    } catch (error) {
+    } catch (_) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Arquivo de backup inválido.')),
       );
@@ -3083,7 +3083,7 @@ class _HomeScreenState extends State<HomeScreen> {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Backup restaurado. Os dados e lembretes foram atualizados.')),
       );
-    } catch (error) {
+    } catch (_) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Não foi possível restaurar o backup.')),
@@ -3621,7 +3621,7 @@ class _HomeScreenState extends State<HomeScreen> {
                     const SnackBar(content: Text('Notificação de teste enviada. Confira a barra de notificações.')),
                   );
                 }
-              } catch (error) {
+              } catch (_) {
                 if (dialogContext.mounted) {
                   ScaffoldMessenger.of(dialogContext).showSnackBar(
                     const SnackBar(content: Text('Falha ao enviar notificação.')),
