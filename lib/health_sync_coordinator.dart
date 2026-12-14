@@ -53,7 +53,8 @@ class HealthSyncCoordinator {
     }
     // Local absence only becomes a tombstone relative to a known base.
     for (final group in ['medications', 'history']) {
-      final records = local[group] as Map;
+      final records = Map<String, dynamic>.from(local[group] as Map);
+      local[group] = records;
       final previous = base.payload[group] as Map;
       for (final id in previous.keys) {
         if (!records.containsKey(id)) records[id] = null;
@@ -87,7 +88,8 @@ class HealthSyncCoordinator {
     if (!prepared.canCommit) throw const HealthCloudConflict();
     final current = HealthSnapshot.stageLegacy(currentLocalBackup);
     for (final group in ['medications', 'history']) {
-      final records = current[group] as Map;
+      final records = Map<String, dynamic>.from(current[group] as Map);
+      current[group] = records;
       final previous = prepared.localSnapshot[group] as Map;
       for (final id in previous.keys) {
         if (previous[id] == null && !records.containsKey(id)) {
