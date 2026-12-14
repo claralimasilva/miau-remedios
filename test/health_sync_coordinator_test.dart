@@ -55,7 +55,8 @@ void main() {
     )..['2'] = null;
     expect(HealthSnapshot.restoreCandidate(snapshot), legacy());
     (snapshot['medications'] as Map)['3'] = {'id': 4};
-    expect(() => HealthSnapshot.restoreCandidate(snapshot), throwsFormatException);
+    expect(
+        () => HealthSnapshot.restoreCandidate(snapshot), throwsFormatException);
   });
 
   test('weekly sync requires opt-in and a successful initial sync', () {
@@ -64,7 +65,8 @@ void main() {
     expect(HealthSyncCoordinator.isDue(start, due, enabled: false), isFalse);
     expect(HealthSyncCoordinator.isDue(null, due, enabled: true), isFalse);
     expect(
-      HealthSyncCoordinator.isDue(start, due.subtract(const Duration(seconds: 1)),
+      HealthSyncCoordinator.isDue(
+          start, due.subtract(const Duration(seconds: 1)),
           enabled: true),
       isFalse,
     );

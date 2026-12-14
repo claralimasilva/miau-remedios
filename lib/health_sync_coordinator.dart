@@ -107,12 +107,13 @@ class HealthSyncCoordinator {
     );
   }
 
-  static bool isDue(DateTime? lastSuccess, DateTime now, {required bool enabled}) {
+  static bool isDue(DateTime? lastSuccess, DateTime now,
+      {required bool enabled}) {
     if (!enabled) return false;
     if (lastSuccess == null) return false;
     return !now.toUtc().isBefore(
-      lastSuccess.toUtc().add(const Duration(days: 7)),
-    );
+          lastSuccess.toUtc().add(const Duration(days: 7)),
+        );
   }
 
   static Object? _canonical(Object? value) {

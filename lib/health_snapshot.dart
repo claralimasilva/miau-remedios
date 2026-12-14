@@ -114,5 +114,4 @@ class HealthSnapshot {
       'history': history,
     })) as Map<String, dynamic>;
   }
-
 }

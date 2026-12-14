@@ -3,7 +3,8 @@ import 'package:remedios_da_clara/health_cloud_repository.dart';
 import 'package:remedios_da_clara/health_envelope.dart';
 
 void main() {
-  test('writes encrypted data, reads it and scopes deletion by revision', () async {
+  test('writes encrypted data, reads it and scopes deletion by revision',
+      () async {
     Map<String, dynamic>? row;
     final repository = HealthCloudRepository(
       accountId: 'account-a',
@@ -32,7 +33,9 @@ void main() {
     );
     final snapshot = <String, dynamic>{
       'schemaVersion': 2,
-      'medications': {'1': {'name': 'private-name'}},
+      'medications': {
+        '1': {'name': 'private-name'}
+      },
       'history': {},
       'preferences': {},
     };
@@ -47,10 +50,14 @@ void main() {
     expect(await repository.read(), isNull);
   });
 
-  test('rejects a manipulated revision before returning any snapshot', () async {
+  test('rejects a manipulated revision before returning any snapshot',
+      () async {
     final key = await HealthEnvelope.newKey();
     final envelope = await HealthEnvelope.seal(
-      {'revision': 1, 'snapshot': {'schemaVersion': 2}},
+      {
+        'revision': 1,
+        'snapshot': {'schemaVersion': 2}
+      },
       key,
       'account-a',
     );
