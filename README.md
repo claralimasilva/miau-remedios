@@ -60,6 +60,10 @@ As imagens mostram o app com dados fictícios.
 
 Os dados do aplicativo, como medicamentos, perfil e histórico, são armazenados localmente no dispositivo. O projeto não utiliza o GitHub para sincronizar dados pessoais.
 
+## Conta Miau (prévia de segurança)
+
+A conta é opcional e separada do armazenamento de medicamentos. O aplicativo mantém o funcionamento local. O envio de dados de saúde está bloqueado nesta etapa; consulte [o plano de segurança](docs/cloud-security.md). A exclusão integral da conta afeta todos os aplicativos Miau.
+
 ## Executar o projeto
 
 Com o Flutter instalado e configurado, na raiz do repositório execute:
