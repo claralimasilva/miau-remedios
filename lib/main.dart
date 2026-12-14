@@ -1712,30 +1712,61 @@ class MedicationStore extends ChangeNotifier {
             DoseRecord.fromJson(Map<String, dynamic>.from(entry as Map)))
         .toList();
 
-    await notifications.cancelAll();
+    // Validate every preference before touching the current store.
+    final restoredProfile = data['profileName'] as String? ?? '';
+    final restoredTheme = ['system', 'light', 'dark'].contains(data['themePreference'])
+        ? data['themePreference'] as String : 'system';
+    final restoredCoins = (data['coins'] as num?)?.toInt() ?? 0;
+    final restoredOwnedItems = (data['ownedItems'] as List?)?.cast<String>().toSet() ?? {'default'};
+    final restoredEquippedItem = data['equippedItem'] as String? ?? 'default';
+    final restoredOwnedSkins = (data['ownedSkins'] as List?)?.cast<String>().toSet() ?? {'default'};
+    final restoredEquippedSkin = data['equippedSkin'] as String? ?? 'default';
+    if (restoredItems.map((item) => item.id).toSet().length != restoredItems.length) {
+      throw const FormatException('Medicamentos duplicados.');
+    }
+    final previousItems = List<Medication>.of(items);
+    final previousHistory = List<DoseRecord>.of(history);
+    final previous = createBackupData();
+    final activeIds = restoredItems.expand((item) =>
+        item.times.map((time) => medicationAlarmId(item.id, time))).toSet();
     items
       ..clear()
       ..addAll(restoredItems);
     history
       ..clear()
       ..addAll(deduplicateDoseRecords(restoredHistory));
-    profileName = data['profileName'] as String? ?? '';
-    themePreference =
-        ['system', 'light', 'dark'].contains(data['themePreference'])
-            ? data['themePreference'] as String
-            : 'system';
-    coins = (data['coins'] as num?)?.toInt() ?? 0;
-    ownedItems =
-        (data['ownedItems'] as List?)?.map((e) => e.toString()).toSet() ??
-            {'default'};
-    equippedItem = data['equippedItem'] as String? ?? 'default';
-    ownedSkins =
-        (data['ownedSkins'] as List?)?.map((e) => e.toString()).toSet() ??
-            {'default'};
-    equippedSkin = data['equippedSkin'] as String? ?? 'default';
-    if (!ownedSkins.contains(equippedSkin)) equippedSkin = 'default';
-    await _save();
+    profileName = restoredProfile;
+    themePreference = restoredTheme;
+    coins = restoredCoins;
+    ownedItems = restoredOwnedItems;
+    equippedItem = restoredEquippedItem;
+    ownedSkins = restoredOwnedSkins;
+    equippedSkin = ownedSkins.contains(restoredEquippedSkin) ? restoredEquippedSkin : 'default';
+    try {
+      await _save();
+    } catch (_) {
+      items..clear()..addAll(previousItems);
+      history..clear()..addAll(previousHistory);
+      profileName = previous['profileName'] as String;
+      themePreference = previous['themePreference'] as String;
+      coins = previous['coins'] as int;
+      ownedItems = (previous['ownedItems'] as List).cast<String>().toSet();
+      equippedItem = previous['equippedItem'] as String;
+      ownedSkins = (previous['ownedSkins'] as List).cast<String>().toSet();
+      equippedSkin = previous['equippedSkin'] as String;
+      await _save();
+      rethrow;
+    }
 
+    // Cancel only obsolete daily slots, not valid snoozes or unrelated alarms.
+    for (final medication in previousItems) {
+      for (final time in medication.times) {
+        final id = medicationAlarmId(medication.id, time);
+        if (!activeIds.contains(id)) {
+          await NotificationService.cancel(id);
+        }
+      }
+    }
     for (final medication in items) {
       for (final time in medication.times) {
         final parts = time.split(':');
@@ -1748,6 +1779,7 @@ class MedicationStore extends ChangeNotifier {
             amount: medication.amount,
             time: TimeOfDay(
                 hour: int.parse(parts[0]), minute: int.parse(parts[1])),
+            startTomorrow: history.any((record) => record.medicationId == medication.id && record.scheduledTime == time && record.dateKey == doseDateKey(DateTime.now())),
           );
         } catch (_) {
           debugPrint('Não foi possível restaurar o alarme.');
