@@ -61,4 +61,58 @@ class HealthSnapshot {
       'preferences': preferences,
     };
   }
+
+  /// Converts an already merged snapshot into a legacy restore candidate.
+  /// Tombstones are deliberately retained in the cloud snapshot, not in the
+  /// local medication lists. Validate identities before handing it to the store.
+  static Map<String, dynamic> restoreCandidate(Map<String, dynamic> snapshot) {
+    if (snapshot['schemaVersion'] != 2) {
+      throw const FormatException('Versão de backup incompatível.');
+    }
+    final medications = <Map<String, dynamic>>[];
+    final history = <Map<String, dynamic>>[];
+    for (final group in ['medications', 'history']) {
+      final entries = snapshot[group];
+      if (entries is! Map) throw const FormatException('Backup inválido.');
+      for (final entry in entries.entries) {
+        if (entry.key is! String) {
+          throw const FormatException('Identidade inválida.');
+        }
+        if (entry.value == null) continue;
+        final row = Map<String, dynamic>.from(entry.value as Map);
+        if (group == 'medications') {
+          if (row['id'] is! int || '${row['id']}' != entry.key) {
+            throw const FormatException('Medicamento inválido.');
+          }
+          medications.add(row);
+        } else {
+          if (occurrenceId(row) != entry.key) {
+            throw const FormatException('Ocorrência inválida.');
+          }
+          history.add(row);
+        }
+      }
+    }
+    final preferences = snapshot['preferences'];
+    if (preferences is! Map) {
+      throw const FormatException('Preferências inválidas.');
+    }
+    return jsonDecode(jsonEncode({
+      for (final key in [
+        'profileName',
+        'themePreference',
+        'coins',
+        'ownedItems',
+        'equippedItem',
+        'ownedSkins',
+        'equippedSkin'
+      ])
+        if (preferences.containsKey(key)) key: preferences[key],
+      'format': 'miau-remedios-backup',
+      'schemaVersion': 1,
+      'medications': medications,
+      'history': history,
+    })) as Map<String, dynamic>;
+  }
+
 }
