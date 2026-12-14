@@ -10,6 +10,7 @@ class MiauAccount {
   static const _sessionKey = 'miau_remedios_account_v1';
   final FlutterSecureStorage storage = const FlutterSecureStorage();
   Map<String, dynamic>? _session;
+  String? get userId => (_session?['user'] as Map?)?['id'] as String?;
   String? get email => (_session?['user'] as Map?)?['email'] as String?;
 
   Future<void> load() async {
