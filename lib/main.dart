@@ -317,8 +317,9 @@ class AppUpdateService {
               })
               .where((message) => message.isNotEmpty)
               .toList();
-          if (messages.isNotEmpty)
+          if (messages.isNotEmpty) {
             return messages.map((message) => '- $message').join('\n');
+          }
         }
       } catch (_) {
         // Mantém a interface disponível se a API do GitHub falhar.
@@ -1714,21 +1715,28 @@ class MedicationStore extends ChangeNotifier {
 
     // Validate every preference before touching the current store.
     final restoredProfile = data['profileName'] as String? ?? '';
-    final restoredTheme = ['system', 'light', 'dark'].contains(data['themePreference'])
-        ? data['themePreference'] as String : 'system';
+    final restoredTheme =
+        ['system', 'light', 'dark'].contains(data['themePreference'])
+            ? data['themePreference'] as String
+            : 'system';
     final restoredCoins = (data['coins'] as num?)?.toInt() ?? 0;
-    final restoredOwnedItems = (data['ownedItems'] as List?)?.cast<String>().toSet() ?? {'default'};
+    final restoredOwnedItems =
+        (data['ownedItems'] as List?)?.cast<String>().toSet() ?? {'default'};
     final restoredEquippedItem = data['equippedItem'] as String? ?? 'default';
-    final restoredOwnedSkins = (data['ownedSkins'] as List?)?.cast<String>().toSet() ?? {'default'};
+    final restoredOwnedSkins =
+        (data['ownedSkins'] as List?)?.cast<String>().toSet() ?? {'default'};
     final restoredEquippedSkin = data['equippedSkin'] as String? ?? 'default';
-    if (restoredItems.map((item) => item.id).toSet().length != restoredItems.length) {
+    if (restoredItems.map((item) => item.id).toSet().length !=
+        restoredItems.length) {
       throw const FormatException('Medicamentos duplicados.');
     }
     final previousItems = List<Medication>.of(items);
     final previousHistory = List<DoseRecord>.of(history);
     final previous = createBackupData();
-    final activeIds = restoredItems.expand((item) =>
-        item.times.map((time) => medicationAlarmId(item.id, time))).toSet();
+    final activeIds = restoredItems
+        .expand((item) =>
+            item.times.map((time) => medicationAlarmId(item.id, time)))
+        .toSet();
     items
       ..clear()
       ..addAll(restoredItems);
@@ -1741,12 +1749,18 @@ class MedicationStore extends ChangeNotifier {
     ownedItems = restoredOwnedItems;
     equippedItem = restoredEquippedItem;
     ownedSkins = restoredOwnedSkins;
-    equippedSkin = ownedSkins.contains(restoredEquippedSkin) ? restoredEquippedSkin : 'default';
+    equippedSkin = ownedSkins.contains(restoredEquippedSkin)
+        ? restoredEquippedSkin
+        : 'default';
     try {
       await _save();
     } catch (_) {
-      items..clear()..addAll(previousItems);
-      history..clear()..addAll(previousHistory);
+      items
+        ..clear()
+        ..addAll(previousItems);
+      history
+        ..clear()
+        ..addAll(previousHistory);
       profileName = previous['profileName'] as String;
       themePreference = previous['themePreference'] as String;
       coins = previous['coins'] as int;
@@ -1779,7 +1793,10 @@ class MedicationStore extends ChangeNotifier {
             amount: medication.amount,
             time: TimeOfDay(
                 hour: int.parse(parts[0]), minute: int.parse(parts[1])),
-            startTomorrow: history.any((record) => record.medicationId == medication.id && record.scheduledTime == time && record.dateKey == doseDateKey(DateTime.now())),
+            startTomorrow: history.any((record) =>
+                record.medicationId == medication.id &&
+                record.scheduledTime == time &&
+                record.dateKey == doseDateKey(DateTime.now())),
           );
         } catch (_) {
           debugPrint('Não foi possível restaurar o alarme.');
@@ -2438,11 +2455,12 @@ class _HomeScreenState extends State<HomeScreen> {
                   lastDate: DateTime(now.year, now.month, now.day),
                   locale: const Locale('pt', 'BR'),
                 );
-                if (picked != null)
+                if (picked != null) {
                   setDialogState(() {
                     selectedDate = picked;
                     validationMessage = null;
                   });
+                }
               },
             ),
             ListTile(
@@ -2454,11 +2472,12 @@ class _HomeScreenState extends State<HomeScreen> {
               onTap: () async {
                 final picked = await showTimePicker(
                     context: dialogContext, initialTime: selectedTime);
-                if (picked != null)
+                if (picked != null) {
                   setDialogState(() {
                     selectedTime = picked;
                     validationMessage = null;
                   });
+                }
               },
             ),
             if (validationMessage != null)

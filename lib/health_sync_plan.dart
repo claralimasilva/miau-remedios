@@ -10,9 +10,9 @@ class HealthSyncPlan {
   static Map<String, Map<String, dynamic>?> _records(
       Map<String, dynamic> snapshot, String group) {
     return (snapshot[group] as Map).map((key, value) => MapEntry(
-      key as String,
-      value == null ? null : Map<String, dynamic>.from(value as Map),
-    ));
+          key as String,
+          value == null ? null : Map<String, dynamic>.from(value as Map),
+        ));
   }
 
   static HealthSyncPlan compare({

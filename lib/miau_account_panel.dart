@@ -39,9 +39,10 @@ class _MiauAccountPanelState extends State<MiauAccountPanel> {
       final result = await action();
       if (mounted) setState(() => message = result);
     } catch (_) {
-      if (mounted)
+      if (mounted) {
         setState(() => message =
             'Não foi possível concluir. Confira a conexão e os dados da conta.');
+      }
     } finally {
       if (mounted) setState(() => busy = false);
     }
@@ -94,8 +95,9 @@ class _MiauAccountPanelState extends State<MiauAccountPanel> {
       );
       if (!mounted || accepted != true) return;
       if (delete && confirmation.text != 'EXCLUIR CONTA MIAU') return;
-      if (password.text.isEmpty || (!delete && email.text.trim().isEmpty))
+      if (password.text.isEmpty || (!delete && email.text.trim().isEmpty)) {
         return;
+      }
       await _run(() async {
         if (delete) {
           await account.deleteAccount(password.text);
@@ -127,12 +129,17 @@ class _MiauAccountPanelState extends State<MiauAccountPanel> {
         builder: (ctx) => AlertDialog(
           title: const Text('Privacidade do backup'),
           content: Text(accepted
-            ? 'Você registrou sua autorização neste aparelho. Pode revogá-la. A nuvem permanece bloqueada.'
-            : 'O backup futuro poderá incluir medicamentos, doses, histórico e preferências, cifrados no dispositivo. A finalidade é recuperar e sincronizar seus dados. O uso local não exige autorização. Você pode revogar esta escolha. Nenhum dado será enviado nesta versão.'),
+              ? 'Você registrou sua autorização neste aparelho. Pode revogá-la. A nuvem permanece bloqueada.'
+              : 'O backup futuro poderá incluir medicamentos, doses, histórico e preferências, cifrados no dispositivo. A finalidade é recuperar e sincronizar seus dados. O uso local não exige autorização. Você pode revogar esta escolha. Nenhum dado será enviado nesta versão.'),
           actions: [
-            TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancelar')),
-            FilledButton(onPressed: () => Navigator.pop(ctx, true),
-              child: Text(accepted ? 'Revogar autorização' : 'Autorizo expressamente')),
+            TextButton(
+                onPressed: () => Navigator.pop(ctx),
+                child: const Text('Cancelar')),
+            FilledButton(
+                onPressed: () => Navigator.pop(ctx, true),
+                child: Text(accepted
+                    ? 'Revogar autorização'
+                    : 'Autorizo expressamente')),
           ],
         ),
       );
@@ -158,13 +165,20 @@ class _MiauAccountPanelState extends State<MiauAccountPanel> {
           builder: (ctx) => AlertDialog(
             title: const Text('Recuperar chave'),
             content: TextField(
-              obscureText: true, autocorrect: false, enableSuggestions: false,
+              obscureText: true,
+              autocorrect: false,
+              enableSuggestions: false,
               onChanged: (value) => code = value,
-              decoration: const InputDecoration(labelText: 'Código de recuperação'),
+              decoration:
+                  const InputDecoration(labelText: 'Código de recuperação'),
             ),
             actions: [
-              TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancelar')),
-              FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Recuperar')),
+              TextButton(
+                  onPressed: () => Navigator.pop(ctx, false),
+                  child: const Text('Cancelar')),
+              FilledButton(
+                  onPressed: () => Navigator.pop(ctx, true),
+                  child: const Text('Recuperar')),
             ],
           ),
         );
@@ -179,11 +193,16 @@ class _MiauAccountPanelState extends State<MiauAccountPanel> {
         builder: (ctx) => AlertDialog(
           title: const Text('Chave de recuperação'),
           content: Column(mainAxisSize: MainAxisSize.min, children: [
-            const Text('Guarde em lugar seguro, fora do aplicativo. Quem possuir esta chave poderá decifrar o backup. Não compartilhe.'),
+            const Text(
+                'Guarde em lugar seguro, fora do aplicativo. Quem possuir esta chave poderá decifrar o backup. Não compartilhe.'),
             const SizedBox(height: 12),
             SelectableText(code),
           ]),
-          actions: [TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Fechar'))],
+          actions: [
+            TextButton(
+                onPressed: () => Navigator.pop(ctx),
+                child: const Text('Fechar'))
+          ],
         ),
       );
       return 'Chave preparada localmente. Nenhum envio realizado.';
@@ -213,9 +232,15 @@ class _MiauAccountPanelState extends State<MiauAccountPanel> {
             ),
           if (!busy && account.email != null) ...[
             Text(account.email!),
-            TextButton(onPressed: _privacy, child: const Text('Privacidade e consentimento')),
-            TextButton(onPressed: () => _recovery(importKey: false), child: const Text('Preparar chave de recuperação')),
-            TextButton(onPressed: () => _recovery(importKey: true), child: const Text('Recuperar chave')),
+            TextButton(
+                onPressed: _privacy,
+                child: const Text('Privacidade e consentimento')),
+            TextButton(
+                onPressed: () => _recovery(importKey: false),
+                child: const Text('Preparar chave de recuperação')),
+            TextButton(
+                onPressed: () => _recovery(importKey: true),
+                child: const Text('Recuperar chave')),
             TextButton(
                 onPressed: () => _run(() async {
                       await account.signOut();

@@ -7,7 +7,9 @@ class HealthSnapshot {
     final id = row['medicationId'];
     final day = row['dateKey'];
     final time = row['scheduledTime'];
-    if (id is! int || day is! String || time is! String ||
+    if (id is! int ||
+        day is! String ||
+        time is! String ||
         !RegExp(r'^\d{4}-\d{2}-\d{2}$').hasMatch(day) ||
         !RegExp(r'^(?:[01]\d|2[0-3]):[0-5]\d$').hasMatch(time)) {
       throw const FormatException('Ocorrência inválida.');
@@ -34,14 +36,22 @@ class HealthSnapshot {
     for (final value in copy['history'] as List) {
       final row = Map<String, dynamic>.from(value as Map);
       final id = occurrenceId(row);
-      if (history.containsKey(id) && jsonEncode(history[id]) != jsonEncode(row)) {
+      if (history.containsKey(id) &&
+          jsonEncode(history[id]) != jsonEncode(row)) {
         throw const FormatException('Histórico exige revisão local.');
       }
       history[id] = row;
     }
     final preferences = <String, dynamic>{
-      for (final key in ['profileName', 'themePreference', 'coins',
-        'ownedItems', 'equippedItem', 'ownedSkins', 'equippedSkin'])
+      for (final key in [
+        'profileName',
+        'themePreference',
+        'coins',
+        'ownedItems',
+        'equippedItem',
+        'ownedSkins',
+        'equippedSkin'
+      ])
         if (copy.containsKey(key)) key: copy[key],
     };
     return {

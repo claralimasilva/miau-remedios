@@ -47,13 +47,15 @@ class HealthVault {
       accountId: data['accountId'] as String,
       policyVersion: data['policyVersion'] as int,
       acceptedAt: DateTime.parse(data['acceptedAt'] as String),
-      revokedAt: data['revokedAt'] == null ? null :
-          DateTime.parse(data['revokedAt'] as String),
+      revokedAt: data['revokedAt'] == null
+          ? null
+          : DateTime.parse(data['revokedAt'] as String),
     );
   }
 
-  Future<void> _writeConsent(HealthConsent consent) =>
-      storage.write(key: _consent, value: jsonEncode({
+  Future<void> _writeConsent(HealthConsent consent) => storage.write(
+      key: _consent,
+      value: jsonEncode({
         'accountId': consent.accountId,
         'policyVersion': consent.policyVersion,
         'acceptedAt': consent.acceptedAt.toUtc().toIso8601String(),
@@ -61,13 +63,15 @@ class HealthVault {
       }));
 
   Future<void> accept() => _writeConsent(HealthConsent(
-    accountId: accountId, policyVersion: HealthConsent.currentPolicyVersion,
-    acceptedAt: DateTime.now().toUtc(),
-  ));
+        accountId: accountId,
+        policyVersion: HealthConsent.currentPolicyVersion,
+        acceptedAt: DateTime.now().toUtc(),
+      ));
 
   Future<void> revoke() async {
     final consent = await readConsent();
-    if (consent != null) await _writeConsent(consent.revoke(DateTime.now().toUtc()));
+    if (consent != null)
+      await _writeConsent(consent.revoke(DateTime.now().toUtc()));
   }
 
   Future<void> forgetLocalSecrets() async {
