@@ -1,11 +1,21 @@
 import 'package:flutter/material.dart';
 import 'miau_account.dart';
 import 'health_vault.dart';
+import 'health_sync_service.dart';
+import 'health_cloud_repository.dart';
+import 'health_snapshot.dart';
 
 class MiauAccountPanel extends StatefulWidget {
-  const MiauAccountPanel({super.key, this.account});
+  const MiauAccountPanel({
+    super.key,
+    this.account,
+    this.readLocal,
+    this.restoreLocal,
+  });
 
   final MiauAccount? account;
+  final Map<String, dynamic> Function()? readLocal;
+  final Future<void> Function(Map<String, dynamic>)? restoreLocal;
 
   @override
   State<MiauAccountPanel> createState() => _MiauAccountPanelState();
@@ -14,6 +24,8 @@ class MiauAccountPanel extends StatefulWidget {
 class _MiauAccountPanelState extends State<MiauAccountPanel> {
   late final account = widget.account ?? MiauAccount();
   bool busy = true;
+  bool weekly = false;
+  bool recoveryPending = false;
   String message = '';
 
   @override
@@ -25,6 +37,7 @@ class _MiauAccountPanelState extends State<MiauAccountPanel> {
   Future<void> _load() async {
     try {
       await account.load();
+      await _refreshCloudStatus();
     } catch (_) {
       message = 'Não foi possível recuperar a sessão.';
     }
@@ -39,7 +52,13 @@ class _MiauAccountPanelState extends State<MiauAccountPanel> {
     });
     try {
       final result = await action();
+      await _refreshCloudStatus();
       if (mounted) setState(() => message = result);
+    } on HealthCloudConflict {
+      if (mounted) {
+        setState(() => message =
+            'Há alterações incompatíveis. Nenhuma restauração automática foi feita. Confira os dados e a prévia do backup.');
+      }
     } catch (_) {
       if (mounted) {
         setState(() => message =
@@ -211,6 +230,127 @@ class _MiauAccountPanelState extends State<MiauAccountPanel> {
     });
   }
 
+  bool get cloudAvailable =>
+      MiauAccount.healthCloudEnabled &&
+      widget.readLocal != null &&
+      widget.restoreLocal != null;
+
+  Future<void> _refreshCloudStatus() async {
+    final id = account.userId;
+    if (id == null || !cloudAvailable) {
+      weekly = false;
+      recoveryPending = false;
+      return;
+    }
+    final vault = HealthVault(id);
+    weekly = await vault.weeklyEnabled();
+    recoveryPending = await vault.readRestoreJournal() != null;
+  }
+
+  Future<HealthSyncService> _service() async {
+    final id = account.userId;
+    if (!cloudAvailable || id == null) {
+      throw StateError('Backup indisponível.');
+    }
+    return HealthSyncService(
+      repository: await account.healthRepository(),
+      vault: HealthVault(id),
+      readLocal: widget.readLocal!,
+      restoreLocal: widget.restoreLocal!,
+    );
+  }
+
+  Future<bool> _confirm(String title, String body) async {
+    if (!mounted) return false;
+    return await showDialog<bool>(
+          context: context,
+          builder: (ctx) => AlertDialog(
+            title: Text(title),
+            content: Text(body),
+            actions: [
+              TextButton(
+                  onPressed: () => Navigator.pop(ctx, false),
+                  child: const Text('Cancelar')),
+              FilledButton(
+                  onPressed: () => Navigator.pop(ctx, true),
+                  child: const Text('Confirmar')),
+            ],
+          ),
+        ) ??
+        false;
+  }
+
+  Future<void> _sync() => _run(() async {
+        final service = await _service();
+        final checkpoint = await service.vault.readCheckpoint();
+        if (!await _confirm('Sincronizar agora?',
+            'Enviar os dados deste aparelho de forma cifrada? Alterações incompatíveis não serão sobrescritas.')) {
+          return '';
+        }
+        await service.synchronize(allowFirstUpload: checkpoint == null);
+        return 'Backup sincronizado.';
+      });
+
+  Future<void> _restore() => _run(() async {
+        final service = await _service();
+        final remote = await service.previewRestore();
+        if (remote == null) return 'Nenhum backup disponível.';
+        final candidate = HealthSnapshot.restoreCandidate(remote.payload);
+        final medications = (candidate['medications'] as List).length;
+        final history = (candidate['history'] as List).length;
+        if (!await _confirm('Restaurar backup?',
+            'O backup possui $medications medicamentos e $history registros de doses. A restauração substitui os dados locais. Uma cópia cifrada anterior ficará disponível para recuperação.')) {
+          return '';
+        }
+        await service.restore(remote);
+        return 'Restauração aplicada. Confira os dados e os lembretes antes de finalizar.';
+      });
+
+  Future<void> _deleteBackup() => _run(() async {
+        final service = await _service();
+        final remote = await service.previewRestore();
+        if (remote == null) return 'Nenhum backup disponível.';
+        if (!await _confirm('Excluir backup do Miau Remédios?',
+            'O backup remoto deste aplicativo será excluído. Os dados locais e os backups dos outros aplicativos Miau permanecerão.')) {
+          return '';
+        }
+        await service.deleteBackup(remote);
+        return 'Backup excluído e sincronização desativada neste aparelho.';
+      });
+
+  Future<void> _setWeekly(bool value) => _run(() async {
+        final service = await _service();
+        if (value && await service.vault.readCheckpoint() == null) {
+          return 'Faça uma sincronização manual antes de ativar a semanal.';
+        }
+        await service.vault.setWeeklyEnabled(value);
+        return value
+            ? 'Preferência semanal registrada.'
+            : 'Sincronização semanal desativada.';
+      });
+
+  Future<void> _resolveJournal({required bool recover}) => _run(() async {
+        final id = account.userId;
+        if (id == null || widget.restoreLocal == null) return '';
+        final vault = HealthVault(id);
+        final previous = await vault.readRestoreJournal();
+        if (previous == null) return 'Nenhuma restauração pendente.';
+        if (!await _confirm(
+            recover ? 'Recuperar cópia anterior?' : 'Finalizar restauração?',
+            recover
+                ? 'Os dados atuais serão substituídos pela cópia anterior. Registros feitos depois da restauração podem ser perdidos.'
+                : 'Confirme somente se já conferiu os dados e os lembretes. A cópia anterior será removida.')) {
+          return '';
+        }
+        if (recover) {
+          await widget.restoreLocal!(previous);
+          // Preserve the journal and checkpoint for review after rollback.
+          return 'Cópia anterior aplicada. Confira os dados antes de finalizar.';
+        }
+        await vault.clearRestoreJournal();
+        return 'Cópia de recuperação removida.';
+      });
+
   @override
   Widget build(BuildContext context) => ExpansionTile(
         tilePadding: EdgeInsets.zero,
@@ -243,6 +383,31 @@ class _MiauAccountPanelState extends State<MiauAccountPanel> {
             TextButton(
                 onPressed: () => _recovery(importKey: true),
                 child: const Text('Recuperar chave')),
+            if (cloudAvailable) ...[
+              if (recoveryPending) ...[
+                const Text('Restauração pendente de conferência.'),
+                TextButton(
+                    onPressed: () => _resolveJournal(recover: true),
+                    child: const Text('Recuperar cópia anterior')),
+                TextButton(
+                    onPressed: () => _resolveJournal(recover: false),
+                    child: const Text('Finalizar restauração')),
+              ] else ...[
+                TextButton(
+                    onPressed: _sync,
+                    child: const Text('Sincronizar agora')),
+                TextButton(
+                    onPressed: _restore,
+                    child: const Text('Restaurar backup')),
+                SwitchListTile(
+                    value: weekly,
+                    onChanged: _setWeekly,
+                    title: const Text('Sincronização semanal')),
+                TextButton(
+                    onPressed: _deleteBackup,
+                    child: const Text('Excluir backup do Miau Remédios')),
+              ],
+            ],
             TextButton(
                 onPressed: () => _run(() async {
                       await account.signOut();
