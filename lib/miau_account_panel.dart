@@ -52,7 +52,6 @@ class _MiauAccountPanelState extends State<MiauAccountPanel> {
     });
     try {
       final result = await action();
-      await _refreshCloudStatus();
       if (mounted) setState(() => message = result);
     } on HealthCloudConflict {
       if (mounted) {
@@ -65,6 +64,12 @@ class _MiauAccountPanelState extends State<MiauAccountPanel> {
             'Não foi possível concluir. Confira a conexão e os dados da conta.');
       }
     } finally {
+      try {
+        await _refreshCloudStatus();
+      } catch (_) {
+        // A failed status read must not enable another restore.
+        recoveryPending = true;
+      }
       if (mounted) setState(() => busy = false);
     }
   }
