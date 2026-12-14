@@ -1356,23 +1356,29 @@ class MedicationStore extends ChangeNotifier {
     await NotificationService.processPendingResponse();
   }
 
-  Future<void> _save() async {
+  Future<void> _save({bool strict = false}) async {
     final normalizedHistory = deduplicateDoseRecords(history);
     history
       ..clear()
       ..addAll(normalizedHistory);
     final prefs = await SharedPreferences.getInstance();
-    await prefs.setString(
-        _key, jsonEncode(items.map((e) => e.toJson()).toList()));
-    await prefs.setString(
-        _historyKey, jsonEncode(history.map((e) => e.toJson()).toList()));
-    await prefs.setString(_profileKey, profileName);
-    await prefs.setString(_themeKey, themePreference);
-    await prefs.setInt(_coinsKey, coins);
-    await prefs.setStringList(_ownedKey, ownedItems.toList());
-    await prefs.setString(_equippedKey, equippedItem);
-    await prefs.setStringList(_ownedSkinsKey, ownedSkins.toList());
-    await prefs.setString(_equippedSkinKey, equippedSkin);
+    Future<void> persist(Future<bool> operation) async {
+      if (!await operation && strict) {
+        throw StateError('Não foi possível salvar todos os dados.');
+      }
+    }
+
+    await persist(prefs.setString(
+        _key, jsonEncode(items.map((e) => e.toJson()).toList())));
+    await persist(prefs.setString(
+        _historyKey, jsonEncode(history.map((e) => e.toJson()).toList())));
+    await persist(prefs.setString(_profileKey, profileName));
+    await persist(prefs.setString(_themeKey, themePreference));
+    await persist(prefs.setInt(_coinsKey, coins));
+    await persist(prefs.setStringList(_ownedKey, ownedItems.toList()));
+    await persist(prefs.setString(_equippedKey, equippedItem));
+    await persist(prefs.setStringList(_ownedSkinsKey, ownedSkins.toList()));
+    await persist(prefs.setString(_equippedSkinKey, equippedSkin));
     notifyListeners();
     await _refreshMedicationWidget();
   }
@@ -1728,7 +1734,8 @@ class MedicationStore extends ChangeNotifier {
         'equippedSkin': equippedSkin,
       };
 
-  Future<void> restoreBackupData(Map<String, dynamic> data) async {
+  Future<void> restoreBackupData(Map<String, dynamic> data,
+      {bool requireAlarmSuccess = false}) async {
     if (data['format'] != 'miau-remedios-backup' ||
         data['schemaVersion'] != 1 ||
         data['medications'] is! List ||
@@ -1785,7 +1792,7 @@ class MedicationStore extends ChangeNotifier {
         ? restoredEquippedSkin
         : 'default';
     try {
-      await _save();
+      await _save(strict: true);
     } catch (_) {
       items
         ..clear()
@@ -1800,16 +1807,21 @@ class MedicationStore extends ChangeNotifier {
       equippedItem = previous['equippedItem'] as String;
       ownedSkins = (previous['ownedSkins'] as List).cast<String>().toSet();
       equippedSkin = previous['equippedSkin'] as String;
-      await _save();
+      await _save(strict: true);
       rethrow;
     }
 
+    var alarmsFailed = false;
     // Cancel only obsolete daily slots, not valid snoozes or unrelated alarms.
     for (final medication in previousItems) {
       for (final time in medication.times) {
         final id = medicationAlarmId(medication.id, time);
         if (!activeIds.contains(id)) {
-          await NotificationService.cancel(id);
+          try {
+            await NotificationService.cancel(id);
+          } catch (_) {
+            alarmsFailed = true;
+          }
         }
       }
     }
@@ -1831,6 +1843,7 @@ class MedicationStore extends ChangeNotifier {
                 record.dateKey == doseDateKey(DateTime.now())),
           );
         } catch (_) {
+          alarmsFailed = true;
           debugPrint('Não foi possível restaurar o alarme.');
         }
       }
@@ -1838,10 +1851,14 @@ class MedicationStore extends ChangeNotifier {
     try {
       await NotificationService.refreshFollowUps(items, history);
     } catch (_) {
+      alarmsFailed = true;
       debugPrint(
           'Dados restaurados, mas não foi possível recriar todos os lembretes.');
     }
     notifyListeners();
+    if (alarmsFailed && requireAlarmSuccess) {
+      throw StateError('Dados restaurados; revise os lembretes antes de concluir.');
+    }
   }
 }
 
@@ -1952,7 +1969,7 @@ class _HomeScreenState extends State<HomeScreen> {
         repository: await account.healthRepository(),
         vault: vault,
         readLocal: store.createBackupData,
-        restoreLocal: store.restoreBackupData,
+        restoreLocal: (data) => store.restoreBackupData(data, requireAlarmSuccess: true),
       );
       await service.synchronizeIfDue(DateTime.now());
     } catch (_) {
@@ -4484,7 +4501,7 @@ class _HomeScreenState extends State<HomeScreen> {
                     child: Column(mainAxisSize: MainAxisSize.min, children: [
                   MiauAccountPanel(
                     readLocal: store.createBackupData,
-                    restoreLocal: store.restoreBackupData,
+                    restoreLocal: (data) => store.restoreBackupData(data, requireAlarmSuccess: true),
                   ),
                   const SizedBox(height: 12),
                   TextField(
