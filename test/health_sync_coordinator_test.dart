@@ -50,7 +50,9 @@ void main() {
 
   test('restoration rejects identity mismatches and omits tombstones', () {
     final snapshot = HealthSnapshot.stageLegacy(legacy());
-    (snapshot['medications'] as Map)['2'] = null;
+    snapshot['medications'] = Map<String, dynamic>.from(
+      snapshot['medications'] as Map,
+    )..['2'] = null;
     expect(HealthSnapshot.restoreCandidate(snapshot), legacy());
     (snapshot['medications'] as Map)['3'] = {'id': 4};
     expect(() => HealthSnapshot.restoreCandidate(snapshot), throwsFormatException);
