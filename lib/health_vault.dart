@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'package:cryptography/cryptography.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'health_cloud_repository.dart';
 import 'health_consent.dart';
 import 'health_envelope.dart';
 import 'health_recovery_key.dart';
@@ -73,10 +74,64 @@ class HealthVault {
     if (consent != null) {
       await _writeConsent(consent.revoke(DateTime.now().toUtc()));
     }
+    await setWeeklyEnabled(false);
+  }
+
+  String get _checkpoint => 'miau_health_checkpoint_v1_$accountId';
+  String get _weekly => 'miau_health_weekly_v1_$accountId';
+
+  Future<bool> weeklyEnabled() async =>
+      await storage.read(key: _weekly) == 'true';
+
+  Future<void> setWeeklyEnabled(bool enabled) =>
+      storage.write(key: _weekly, value: enabled.toString());
+
+  Future<void> saveCheckpoint(HealthCloudBackup backup, DateTime at) async {
+    final key = await readKey();
+    if (key == null || backup.revision < 1) {
+      throw StateError('Checkpoint indisponível.');
+    }
+    final envelope = await HealthEnvelope.seal({
+      'kind': 'sync-checkpoint',
+      'revision': backup.revision,
+      'snapshot': backup.payload,
+      'lastSuccess': at.toUtc().toIso8601String(),
+    }, key, accountId);
+    await storage.write(key: _checkpoint, value: jsonEncode(envelope));
+  }
+
+  Future<({HealthCloudBackup backup, DateTime lastSuccess})?>
+      readCheckpoint() async {
+    final raw = await storage.read(key: _checkpoint);
+    if (raw == null) return null;
+    final key = await readKey();
+    if (key == null) throw StateError('Chave indisponível.');
+    final decoded = await HealthEnvelope.open(
+      jsonDecode(raw) as Map<String, dynamic>,
+      key,
+      accountId,
+    );
+    final revision = decoded['revision'];
+    if (decoded['kind'] != 'sync-checkpoint' ||
+        revision is! int ||
+        revision < 1 ||
+        decoded['snapshot'] is! Map ||
+        (decoded['snapshot'] as Map)['schemaVersion'] != 2) {
+      throw const FormatException('Checkpoint inválido.');
+    }
+    return (
+      backup: HealthCloudBackup(
+        revision,
+        Map<String, dynamic>.from(decoded['snapshot'] as Map),
+      ),
+      lastSuccess: DateTime.parse(decoded['lastSuccess'] as String),
+    );
   }
 
   Future<void> forgetLocalSecrets() async {
     await storage.delete(key: _key);
     await storage.delete(key: _consent);
+    await storage.delete(key: _checkpoint);
+    await storage.delete(key: _weekly);
   }
 }
