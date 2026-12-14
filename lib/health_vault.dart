@@ -5,6 +5,7 @@ import 'health_cloud_repository.dart';
 import 'health_consent.dart';
 import 'health_envelope.dart';
 import 'health_recovery_key.dart';
+import 'health_snapshot.dart';
 
 class HealthVault {
   HealthVault(this.accountId, {FlutterSecureStorage? storage})
@@ -128,7 +129,48 @@ class HealthVault {
     );
   }
 
+  String get _restoreJournal => 'miau_health_restore_journal_v1_$accountId';
+
+  /// Keep the pre-restore snapshot until the user has verified the result.
+  /// A subsequent restore must not overwrite an unresolved journal.
+  Future<void> beginRestore(Map<String, dynamic> localBackup) async {
+    if (await storage.read(key: _restoreJournal) != null) {
+      throw StateError('Existe uma restauração anterior pendente.');
+    }
+    final key = await readKey();
+    if (key == null) throw StateError('Chave indisponível.');
+    final snapshot = HealthSnapshot.stageLegacy(localBackup);
+    final envelope = await HealthEnvelope.seal({
+      'kind': 'restore-journal',
+      'snapshot': snapshot,
+    }, key, accountId);
+    await storage.write(key: _restoreJournal, value: jsonEncode(envelope));
+  }
+
+  Future<Map<String, dynamic>?> readRestoreJournal() async {
+    final raw = await storage.read(key: _restoreJournal);
+    if (raw == null) return null;
+    final key = await readKey();
+    if (key == null) throw StateError('Chave indisponível.');
+    final decoded = await HealthEnvelope.open(
+      jsonDecode(raw) as Map<String, dynamic>,
+      key,
+      accountId,
+    );
+    if (decoded['kind'] != 'restore-journal' || decoded['snapshot'] is! Map) {
+      throw const FormatException('Registro de recuperação inválido.');
+    }
+    return HealthSnapshot.restoreCandidate(
+      Map<String, dynamic>.from(decoded['snapshot'] as Map),
+    );
+  }
+
+  Future<void> clearRestoreJournal() => storage.delete(key: _restoreJournal);
+
   Future<void> forgetLocalSecrets() async {
+    if (await storage.read(key: _restoreJournal) != null) {
+      throw StateError('Resolva a restauração pendente antes de apagar a chave.');
+    }
     await storage.delete(key: _key);
     await storage.delete(key: _consent);
     await storage.delete(key: _checkpoint);
