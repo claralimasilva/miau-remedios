@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'miau_account_panel.dart';
 import 'dart:io';
 import 'dart:math' as math;
 import 'dart:typed_data';
@@ -94,9 +95,7 @@ const _widgetChannel = MethodChannel('miau_remedios/widget');
 Future<void> _refreshMedicationWidget() async {
   try {
     await _widgetChannel.invokeMethod<void>('updateWidget');
-  } catch (error) {
-    debugPrint('Não foi possível atualizar o widget: $error');
-  }
+  } catch (_) { debugPrint('Não foi possível atualizar o widget.'); }
 }
 
 
@@ -170,9 +169,9 @@ void notificationBackgroundResponse(NotificationResponse response) async {
       }),
       androidScheduleMode: AndroidScheduleMode.exactAllowWhileIdle,
     );
-  } catch (error, stack) {
-    debugPrint('Falha ao adiar dose pela notificação: $error');
-    debugPrintStack(stackTrace: stack);
+  } catch (_) {
+    debugPrint('Falha ao adiar dose pela notificação.');
+    
   }
 }
 
@@ -240,9 +239,7 @@ class AppUpdateService {
           if (section.isNotEmpty) return section;
         }
       }
-    } catch (error) {
-      debugPrint('Não foi possível ler o CHANGELOG.md: $error');
-    } finally {
+    } catch (_) { debugPrint('Não foi possível ler o CHANGELOG.md.'); } finally {
       client.close(force: true);
     }
     return _legacyReleaseNotes(fallbackBody);
@@ -309,7 +306,7 @@ Future<void> main() async {
 
   // Evita que uma exceção de construção produza apenas uma tela cinza.
   ErrorWidget.builder = (details) {
-    debugPrint('Erro ao construir a interface: ${details.exceptionAsString()}');
+    debugPrint('Erro ao construir a interface.');
     return Material(
       color: blush,
       child: Center(
@@ -328,17 +325,17 @@ Future<void> main() async {
   // DateFormat com locale pt_BR precisa que os dados locais sejam carregados.
   try {
     await initializeDateFormatting('pt_BR', null);
-  } catch (error, stack) {
-    debugPrint('Não foi possível carregar os dados de data pt_BR: $error');
-    debugPrintStack(stackTrace: stack);
+  } catch (_) {
+    debugPrint('Não foi possível carregar os dados de data pt_BR.');
+    
   }
   runApp(const RemediosApp());
 
   // As notificações são opcionais para a interface funcionar. Se o plugin
   // falhar em algum aparelho, o app continua abrindo normalmente.
   NotificationService.initialize().catchError((Object error, StackTrace stack) {
-    debugPrint('Não foi possível inicializar as notificações: $error');
-    debugPrintStack(stackTrace: stack);
+    debugPrint('Não foi possível inicializar as notificações.');
+    
   });
 }
 
@@ -372,7 +369,7 @@ class NotificationService {
     if (response.actionId == null) return;
     _pendingResponse = response;
     processPendingResponse().catchError((Object error) {
-      debugPrint('Falha ao processar ação da notificação: $error');
+      debugPrint('Falha ao processar ação da notificação.');
     });
   }
 
@@ -451,9 +448,7 @@ class NotificationService {
         if (!activeSlots.contains(slotKey) || handledSlots.contains(handledKey)) {
           await notifications.cancel(id);
         }
-      } catch (error) {
-        debugPrint('Não foi possível verificar o lembrete $id: $error');
-      }
+      } catch (_) { debugPrint('Não foi possível verificar o lembrete $id.'); }
     }
 
     final pending = await notifications.pendingNotificationRequests();
@@ -468,9 +463,7 @@ class NotificationService {
       for (final notification in active) {
         await cancelIfObsolete(notification.id, notification.payload);
       }
-    } catch (error) {
-      debugPrint('Não foi possível verificar notificações já exibidas: $error');
-    }
+    } catch (_) { debugPrint('Não foi possível verificar notificações já exibidas.'); }
   }
 
   static int _snoozeId(int medicationId, String time, String dateKey) {
@@ -589,7 +582,7 @@ class NotificationService {
               vibrationPattern: Int64List.fromList([0, 260, 140, 260]),
               audioAttributesUsage: AudioAttributesUsage.notification,
               category: AndroidNotificationCategory.reminder,
-              visibility: NotificationVisibility.public,
+              visibility: NotificationVisibility.private,
               ticker: 'Miau Remédios · Dose pendente',
               icon: 'ic_stat_miau',
               actions: _doseActions,
@@ -1142,9 +1135,9 @@ class MedicationStore extends ChangeNotifier {
           jsonEncode(history.map((record) => record.toJson()).toList()),
         );
       }
-    } catch (error, stack) {
-      debugPrint('Não foi possível carregar os medicamentos salvos: $error');
-      debugPrintStack(stackTrace: stack);
+    } catch (_) {
+      debugPrint('Não foi possível carregar os medicamentos salvos.');
+      
     }
     notifyListeners();
     // Recria os alarmes ao abrir o app, inclusive após reinicialização do aparelho.
@@ -1164,16 +1157,16 @@ class MedicationStore extends ChangeNotifier {
               name: medication.name, amount: medication.amount,
               time: TimeOfDay(hour: int.parse(parts[0]), minute: int.parse(parts[1])),
             );
-          } catch (error, stack) {
-            debugPrint('Falha ao restaurar alarme de ${medication.name} às $time: $error');
-            debugPrintStack(stackTrace: stack);
+          } catch (_) {
+            debugPrint('Falha na operação de lembrete.');
+            
           }
         }
       }
       await NotificationService.refreshFollowUps(items, history);
-    } catch (error, stack) {
-      debugPrint('Falha ao restaurar alarmes: $error');
-      debugPrintStack(stackTrace: stack);
+    } catch (_) {
+      debugPrint('Falha ao restaurar alarmes.');
+      
     }
     isLoaded = true;
     await _refreshMedicationWidget();
@@ -1188,6 +1181,8 @@ class MedicationStore extends ChangeNotifier {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString(_key, jsonEncode(items.map((e) => e.toJson()).toList()));
     await prefs.setString(_historyKey, jsonEncode(history.map((e) => e.toJson()).toList()));
+    await prefs.setString(_profileKey, profileName);
+    await prefs.setString(_themeKey, themePreference);
     await prefs.setInt(_coinsKey, coins);
     await prefs.setStringList(_ownedKey, ownedItems.toList());
     await prefs.setString(_equippedKey, equippedItem);
@@ -1548,16 +1543,12 @@ class MedicationStore extends ChangeNotifier {
             amount: medication.amount,
             time: TimeOfDay(hour: int.parse(parts[0]), minute: int.parse(parts[1])),
           );
-        } catch (error) {
-          debugPrint('Não foi possível restaurar o alarme de $time: $error');
-        }
+        } catch (_) { debugPrint('Não foi possível restaurar o alarme de $time.'); }
       }
     }
     try {
       await NotificationService.refreshFollowUps(items, history);
-    } catch (error) {
-      debugPrint('Dados restaurados, mas não foi possível recriar todos os lembretes: $error');
-    }
+    } catch (_) { debugPrint('Dados restaurados, mas não foi possível recriar todos os lembretes.'); }
     notifyListeners();
   }
 }
@@ -1656,7 +1647,7 @@ class _HomeScreenState extends State<HomeScreen> {
       });
     } catch (error) {
       // A verificação automática é propositalmente silenciosa.
-      debugPrint('Verificação automática de atualização ignorada: $error');
+      debugPrint('Verificação automática de atualização ignorada.');
     }
   }
 
@@ -1669,9 +1660,7 @@ class _HomeScreenState extends State<HomeScreen> {
         _notificationsEnabled = notificationsAllowed;
         _exactAlarmsEnabled = exactAllowed;
       });
-    } catch (error) {
-      debugPrint('Não foi possível consultar as permissões de notificação: $error');
-    }
+    } catch (_) { debugPrint('Não foi possível consultar as permissões de notificação.'); }
   }
 
   void _showNotificationAccessDialog() {
@@ -1832,9 +1821,7 @@ class _HomeScreenState extends State<HomeScreen> {
                 ),
                 TextButton(
                   onPressed: () async {
-                    try { await NotificationAccess.openSettings(); } catch (error) {
-                      debugPrint('Não foi possível abrir configurações: $error');
-                    }
+                    try { await NotificationAccess.openSettings(); } catch (_) { debugPrint('Não foi possível abrir configurações.'); }
                   },
                   child: const Text('Abrir configurações'),
                 ),
@@ -3066,7 +3053,7 @@ class _HomeScreenState extends State<HomeScreen> {
       data = decoded;
     } catch (error) {
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Arquivo de backup inválido: $error')),
+        const SnackBar(content: Text('Arquivo de backup inválido.')),
       );
       return;
     }
@@ -3099,7 +3086,7 @@ class _HomeScreenState extends State<HomeScreen> {
     } catch (error) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Não foi possível restaurar o backup: $error')),
+        const SnackBar(content: Text('Não foi possível restaurar o backup.')),
       );
     }
   }
@@ -3546,9 +3533,9 @@ class _HomeScreenState extends State<HomeScreen> {
                 time: TimeOfDay(hour: int.parse(parts[0]), minute: int.parse(parts[1])),
               );
               scheduledCount++;
-            } catch (error, stack) {
-              debugPrint('Não foi possível reagendar ${medication.name} às $time: $error');
-              debugPrintStack(stackTrace: stack);
+            } catch (_) {
+              debugPrint('Falha na operação de lembrete.');
+              
             }
           }
         }
@@ -3588,7 +3575,9 @@ class _HomeScreenState extends State<HomeScreen> {
       builder: (dialogContext) => StatefulBuilder(builder: (dialogContext, setDialogState) => AlertDialog(
         backgroundColor: blush,
         title: Text('Personalizar aplicativo'),
-        content: Column(mainAxisSize: MainAxisSize.min, children: [
+        content: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, children: [
+          const MiauAccountPanel(),
+          const SizedBox(height: 12),
           TextField(
             controller: controller,
             textCapitalization: TextCapitalization.words,
@@ -3635,7 +3624,7 @@ class _HomeScreenState extends State<HomeScreen> {
               } catch (error) {
                 if (dialogContext.mounted) {
                   ScaffoldMessenger.of(dialogContext).showSnackBar(
-                    SnackBar(content: Text('Falha ao enviar notificação: $error')),
+                    const SnackBar(content: Text('Falha ao enviar notificação.')),
                   );
                 }
               }
@@ -3644,7 +3633,7 @@ class _HomeScreenState extends State<HomeScreen> {
             label: const Text('Enviar notificação de teste'),
           )),
           const SizedBox(height: 12),
-        ]),
+        ])),
         actions: [
           TextButton(onPressed: () => Navigator.pop(dialogContext), child: Text('Cancelar')),
           FilledButton(
