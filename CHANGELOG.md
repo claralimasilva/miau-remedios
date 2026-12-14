@@ -1,5 +1,11 @@
 # Changelog
 
+## [Não lançado]
+
+- Base da Conta Miau opcional, sem envio de dados de saúde.
+- Redução da exposição de dados em logs e notificações na tela bloqueada.
+- Persistência de perfil e tema durante a restauração local.
+
 ## [1.0.35] - 2026-12-10
 
 ### Documentação
