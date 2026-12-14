@@ -2,6 +2,34 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:remedios_da_clara/main.dart';
 
 void main() {
+  group('Medication forms', () {
+    test('all presentations survive JSON round trips', () {
+      for (final form in MedicationForm.values) {
+        final medication = Medication(
+          id: 1,
+          name: 'Teste',
+          amount: 'Dose prescrita',
+          time: '08:00',
+          note: '',
+          form: form,
+        );
+        expect(Medication.fromJson(medication.toJson()).form, form);
+      }
+    });
+
+    test('legacy and unknown presentations remain unspecified', () {
+      final json = <String, dynamic>{
+        'id': 1,
+        'name': 'Teste',
+        'amount': 'Dose prescrita',
+        'time': '08:00',
+      };
+      expect(Medication.fromJson(json).form, MedicationForm.unspecified);
+      json['form'] = 'futureForm';
+      expect(Medication.fromJson(json).form, MedicationForm.unspecified);
+    });
+  });
+
   group('Medication schedule', () {
     test('normalizes, sorts and removes duplicate or invalid times', () {
       final medication = Medication(
