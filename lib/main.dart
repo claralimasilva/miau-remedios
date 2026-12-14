@@ -882,9 +882,8 @@ enum MedicationForm {
   final String unit;
   final IconData icon;
 
-  static MedicationForm fromStorage(Object? value) =>
-      values.firstWhere((form) => form.name == value,
-          orElse: () => unspecified);
+  static MedicationForm fromStorage(Object? value) => values
+      .firstWhere((form) => form.name == value, orElse: () => unspecified);
 }
 
 class Medication {
