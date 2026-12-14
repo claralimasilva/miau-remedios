@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'miau_account.dart';
+import 'health_vault.dart';
 
 class MiauAccountPanel extends StatefulWidget {
   const MiauAccountPanel({super.key});
@@ -113,6 +114,82 @@ class _MiauAccountPanelState extends State<MiauAccountPanel> {
     }
   }
 
+  Future<void> _privacy() async {
+    final id = account.userId;
+    if (id == null) return;
+    final vault = HealthVault(id);
+    await _run(() async {
+      final consent = await vault.readConsent();
+      if (!mounted) return '';
+      final accepted = consent?.appliesTo(id) ?? false;
+      final choice = await showDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: const Text('Privacidade do backup'),
+          content: Text(accepted
+            ? 'Você registrou sua autorização neste aparelho. Pode revogá-la. A nuvem permanece bloqueada.'
+            : 'O backup futuro poderá incluir medicamentos, doses, histórico e preferências, cifrados no dispositivo. A finalidade é recuperar e sincronizar seus dados. O uso local não exige autorização. Você pode revogar esta escolha. Nenhum dado será enviado nesta versão.'),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancelar')),
+            FilledButton(onPressed: () => Navigator.pop(ctx, true),
+              child: Text(accepted ? 'Revogar autorização' : 'Autorizo expressamente')),
+          ],
+        ),
+      );
+      if (choice != true) return '';
+      if (accepted) {
+        await vault.revoke();
+        return 'Autorização local revogada.';
+      }
+      await vault.accept();
+      return 'Autorização local registrada. Nuvem indisponível.';
+    });
+  }
+
+  Future<void> _recovery({required bool importKey}) async {
+    final id = account.userId;
+    if (id == null) return;
+    final vault = HealthVault(id);
+    await _run(() async {
+      if (importKey) {
+        String code = '';
+        final confirmed = await showDialog<bool>(
+          context: context,
+          builder: (ctx) => AlertDialog(
+            title: const Text('Recuperar chave'),
+            content: TextField(
+              obscureText: true, autocorrect: false, enableSuggestions: false,
+              onChanged: (value) => code = value,
+              decoration: const InputDecoration(labelText: 'Código de recuperação'),
+            ),
+            actions: [
+              TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancelar')),
+              FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Recuperar')),
+            ],
+          ),
+        );
+        if (confirmed != true) return '';
+        await vault.recover(code);
+        return 'Chave armazenada neste aparelho.';
+      }
+      final code = await vault.createRecoveryCode();
+      if (!mounted) return '';
+      await showDialog<void>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: const Text('Chave de recuperação'),
+          content: Column(mainAxisSize: MainAxisSize.min, children: [
+            const Text('Guarde em lugar seguro, fora do aplicativo. Quem possuir esta chave poderá decifrar o backup. Não compartilhe.'),
+            const SizedBox(height: 12),
+            SelectableText(code),
+          ]),
+          actions: [TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Fechar'))],
+        ),
+      );
+      return 'Chave preparada localmente. Nenhum envio realizado.';
+    });
+  }
+
   @override
   Widget build(BuildContext context) => ExpansionTile(
         tilePadding: EdgeInsets.zero,
@@ -136,6 +213,9 @@ class _MiauAccountPanelState extends State<MiauAccountPanel> {
             ),
           if (!busy && account.email != null) ...[
             Text(account.email!),
+            TextButton(onPressed: _privacy, child: const Text('Privacidade e consentimento')),
+            TextButton(onPressed: () => _recovery(importKey: false), child: const Text('Preparar chave de recuperação')),
+            TextButton(onPressed: () => _recovery(importKey: true), child: const Text('Recuperar chave')),
             TextButton(
                 onPressed: () => _run(() async {
                       await account.signOut();
