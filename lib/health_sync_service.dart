@@ -23,15 +23,16 @@ class HealthSyncService {
   final HealthVault vault;
   final Map<String, dynamic> Function() readLocal;
   final Future<void> Function(Map<String, dynamic>) restoreLocal;
-  bool _busy = false;
+  static final Set<String> _activeAccounts = {};
 
   Future<T> _exclusive<T>(Future<T> Function() operation) async {
-    if (_busy) throw StateError('Operação em andamento.');
-    _busy = true;
+    if (!_activeAccounts.add(repository.accountId)) {
+      throw StateError('Operação em andamento.');
+    }
     try {
       return await operation();
     } finally {
-      _busy = false;
+      _activeAccounts.remove(repository.accountId);
     }
   }
 
