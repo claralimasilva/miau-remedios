@@ -3,14 +3,16 @@ import 'miau_account.dart';
 import 'health_vault.dart';
 
 class MiauAccountPanel extends StatefulWidget {
-  const MiauAccountPanel({super.key});
+  const MiauAccountPanel({super.key, this.account});
+
+  final MiauAccount? account;
 
   @override
   State<MiauAccountPanel> createState() => _MiauAccountPanelState();
 }
 
 class _MiauAccountPanelState extends State<MiauAccountPanel> {
-  final account = MiauAccount();
+  late final account = widget.account ?? MiauAccount();
   bool busy = true;
   String message = '';
 
