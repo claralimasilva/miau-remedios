@@ -76,7 +76,8 @@ class MedicationSchedule {
 
   factory MedicationSchedule.fromJson(Map<String, dynamic> json) =>
       MedicationSchedule(
-        frequency: MedicationFrequency.values.byName(json['frequency'] as String),
+        frequency:
+            MedicationFrequency.values.byName(json['frequency'] as String),
         start: DateTime.parse(json['start'] as String),
         weekdays: (json['weekdays'] as List).cast<int>(),
         intervalDays: json['intervalDays'] as int,

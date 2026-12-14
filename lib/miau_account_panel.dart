@@ -399,11 +399,9 @@ class _MiauAccountPanelState extends State<MiauAccountPanel> {
                     child: const Text('Finalizar restauração')),
               ] else ...[
                 TextButton(
-                    onPressed: _sync,
-                    child: const Text('Sincronizar agora')),
+                    onPressed: _sync, child: const Text('Sincronizar agora')),
                 TextButton(
-                    onPressed: _restore,
-                    child: const Text('Restaurar backup')),
+                    onPressed: _restore, child: const Text('Restaurar backup')),
                 SwitchListTile(
                     value: weekly,
                     onChanged: _setWeekly,

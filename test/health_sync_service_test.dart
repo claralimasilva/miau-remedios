@@ -64,7 +64,8 @@ void main() {
     expect(HealthSyncService.sameLocal(a, legacy('edited')), isFalse);
   });
 
-  test('restore leaves recovery journal until explicitly acknowledged', () async {
+  test('restore leaves recovery journal until explicitly acknowledged',
+      () async {
     final vault = MemoryVault();
     var local = legacy('local');
     final service = HealthSyncService(

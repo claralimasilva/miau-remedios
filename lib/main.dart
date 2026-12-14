@@ -1857,7 +1857,8 @@ class MedicationStore extends ChangeNotifier {
     }
     notifyListeners();
     if (alarmsFailed && requireAlarmSuccess) {
-      throw StateError('Dados restaurados; revise os lembretes antes de concluir.');
+      throw StateError(
+          'Dados restaurados; revise os lembretes antes de concluir.');
     }
   }
 }
@@ -1969,7 +1970,8 @@ class _HomeScreenState extends State<HomeScreen> {
         repository: await account.healthRepository(),
         vault: vault,
         readLocal: store.createBackupData,
-        restoreLocal: (data) => store.restoreBackupData(data, requireAlarmSuccess: true),
+        restoreLocal: (data) =>
+            store.restoreBackupData(data, requireAlarmSuccess: true),
       );
       await service.synchronizeIfDue(DateTime.now());
     } catch (_) {
@@ -4501,7 +4503,8 @@ class _HomeScreenState extends State<HomeScreen> {
                     child: Column(mainAxisSize: MainAxisSize.min, children: [
                   MiauAccountPanel(
                     readLocal: store.createBackupData,
-                    restoreLocal: (data) => store.restoreBackupData(data, requireAlarmSuccess: true),
+                    restoreLocal: (data) => store.restoreBackupData(data,
+                        requireAlarmSuccess: true),
                   ),
                   const SizedBox(height: 12),
                   TextField(

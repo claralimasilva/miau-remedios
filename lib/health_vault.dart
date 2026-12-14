@@ -169,7 +169,8 @@ class HealthVault {
 
   Future<void> forgetLocalSecrets() async {
     if (await storage.read(key: _restoreJournal) != null) {
-      throw StateError('Resolva a restauração pendente antes de apagar a chave.');
+      throw StateError(
+          'Resolva a restauração pendente antes de apagar a chave.');
     }
     await storage.delete(key: _key);
     await storage.delete(key: _consent);

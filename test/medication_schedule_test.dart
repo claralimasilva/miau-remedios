@@ -23,7 +23,8 @@ void main() {
       activeDays: 21,
       pauseDays: 7,
     );
-    expect(schedule.scheduledDays(start, start.add(const Duration(days: 27))), 21);
+    expect(
+        schedule.scheduledDays(start, start.add(const Duration(days: 27))), 21);
     expect(schedule.occursOn(start.add(const Duration(days: 21))), isFalse);
     expect(schedule.occursOn(start.add(const Duration(days: 28))), isTrue);
   });
@@ -59,11 +60,15 @@ void main() {
   });
 
   test('invalid intervals and empty weekday sets are rejected', () {
-    expect(() => MedicationSchedule(
-      frequency: MedicationFrequency.interval, start: start, intervalDays: 0),
-      throwsArgumentError);
-    expect(() => MedicationSchedule(
-      frequency: MedicationFrequency.weekdays, start: start),
-      throwsArgumentError);
+    expect(
+        () => MedicationSchedule(
+            frequency: MedicationFrequency.interval,
+            start: start,
+            intervalDays: 0),
+        throwsArgumentError);
+    expect(
+        () => MedicationSchedule(
+            frequency: MedicationFrequency.weekdays, start: start),
+        throwsArgumentError);
   });
 }
