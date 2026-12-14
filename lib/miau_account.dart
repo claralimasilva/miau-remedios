@@ -2,6 +2,10 @@ import 'dart:convert';
 import 'dart:io';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
+import 'health_cloud_repository.dart';
+import 'health_consent.dart';
+import 'health_vault.dart';
+
 /// Authentication only. No health payload transport exists in this build.
 class MiauAccount {
   static const healthCloudEnabled = false;
@@ -64,6 +68,71 @@ class MiauAccount {
     }
     await storage.write(key: _sessionKey, value: jsonEncode(data));
     _session = data;
+  }
+
+  /// Production use remains gated until the restore and server protections
+  /// are validated. Check consent again before every network operation.
+  Future<HealthCloudRepository> healthRepository() async {
+    final id = userId;
+    if (id == null) throw StateError('Conta indisponível.');
+    final vault = HealthVault(id);
+    final key = await vault.readKey();
+    Future<void> checkAccess() async {
+      final consent = await vault.readConsent();
+      if (userId != id ||
+          !healthTransferAllowed(
+            protectionsValidated: healthCloudEnabled,
+            keyUnlocked: key != null,
+            accountId: id,
+            consent: consent,
+          )) {
+        throw StateError('Backup de saúde indisponível.');
+      }
+    }
+
+    await checkAccess();
+    if (key == null) throw StateError('Chave indisponível.');
+    return HealthCloudRepository(
+      accountId: id,
+      key: key,
+      request: (method, filters, body) async {
+        await checkAccess();
+        final token = _session?['access_token'];
+        if (token is! String) throw StateError('Sessão inválida.');
+        final client = HttpClient()
+          ..connectionTimeout = const Duration(seconds: 15);
+        try {
+          final uri = Uri.parse('$_origin/rest/v1/miau_backups')
+              .replace(queryParameters: filters);
+          final request = await client
+              .openUrl(method, uri)
+              .timeout(const Duration(seconds: 20));
+          request.followRedirects = false;
+          request.headers.set('apikey', _key);
+          request.headers.set('Authorization', 'Bearer $token');
+          request.headers.set('Prefer', 'return=representation');
+          request.headers.contentType = ContentType.json;
+          if (body != null) request.write(jsonEncode(body));
+          final response =
+              await request.close().timeout(const Duration(seconds: 20));
+          if (response.statusCode == 409) {
+            throw const HealthCloudConflict();
+          }
+          if (response.statusCode < 200 || response.statusCode >= 300) {
+            throw StateError('Operação de backup não concluída.');
+          }
+          final raw = await utf8.decoder
+              .bind(response)
+              .join()
+              .timeout(const Duration(seconds: 20));
+          return (jsonDecode(raw) as List)
+              .map((row) => Map<String, dynamic>.from(row as Map))
+              .toList();
+        } finally {
+          client.close(force: true);
+        }
+      },
+    );
   }
 
   Future<void> signOut() async {
