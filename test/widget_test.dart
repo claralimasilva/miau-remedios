@@ -8,8 +8,10 @@ void main() {
     });
 
     test('differs for different medication/time combinations', () {
-      expect(medicationAlarmId(12, '08:30'), isNot(medicationAlarmId(12, '20:30')));
-      expect(medicationAlarmId(12, '08:30'), isNot(medicationAlarmId(13, '08:30')));
+      expect(medicationAlarmId(12, '08:30'),
+          isNot(medicationAlarmId(12, '20:30')));
+      expect(medicationAlarmId(12, '08:30'),
+          isNot(medicationAlarmId(13, '08:30')));
     });
 
     test('returns a positive Android notification id', () {

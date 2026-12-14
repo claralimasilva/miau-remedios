@@ -15,14 +15,16 @@ class HealthEnvelope {
   }
 
   static Future<Map<String, dynamic>> seal(
-    Map<String, dynamic> payload, SecretKey key, String accountId,
+    Map<String, dynamic> payload,
+    SecretKey key,
+    String accountId,
   ) async {
     final bytes = utf8.encode(jsonEncode(payload));
     if (bytes.length > maxPlaintextBytes) {
       throw const FormatException('Backup excede o limite.');
     }
-    final box = await _cipher.encrypt(bytes, secretKey: key,
-        aad: _aad(accountId));
+    final box =
+        await _cipher.encrypt(bytes, secretKey: key, aad: _aad(accountId));
     return {
       'version': version,
       'algorithm': 'AES-256-GCM',
@@ -33,16 +35,20 @@ class HealthEnvelope {
   }
 
   static Future<Map<String, dynamic>> open(
-    Map<String, dynamic> envelope, SecretKey key, String accountId,
+    Map<String, dynamic> envelope,
+    SecretKey key,
+    String accountId,
   ) async {
-    if (envelope.length != 5 || envelope['version'] != version ||
+    if (envelope.length != 5 ||
+        envelope['version'] != version ||
         envelope['algorithm'] != 'AES-256-GCM') {
       throw const FormatException('Envelope incompatível.');
     }
     final nonce = base64Decode(envelope['nonce'] as String);
     final tag = base64Decode(envelope['tag'] as String);
     final encoded = envelope['ciphertext'] as String;
-    if (nonce.length != 12 || tag.length != 16 ||
+    if (nonce.length != 12 ||
+        tag.length != 16 ||
         encoded.length > ((maxPlaintextBytes + 2) ~/ 3) * 4) {
       throw const FormatException('Envelope inválido.');
     }
@@ -52,7 +58,8 @@ class HealthEnvelope {
     }
     final bytes = await _cipher.decrypt(
       SecretBox(ciphertext, nonce: nonce, mac: Mac(tag)),
-      secretKey: key, aad: _aad(accountId),
+      secretKey: key,
+      aad: _aad(accountId),
     );
     return jsonDecode(utf8.decode(bytes)) as Map<String, dynamic>;
   }

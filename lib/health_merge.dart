@@ -44,8 +44,9 @@ HealthMergeResult mergeHealthRecords({
     if (_same(l, r)) {
       records[id] = l;
     } else if (doseHistory &&
-        (l?['status'] == 'taken' || r?['status'] == 'taken' ||
-         b?['status'] == 'taken')) {
+        (l?['status'] == 'taken' ||
+            r?['status'] == 'taken' ||
+            b?['status'] == 'taken')) {
       conflicts.add(id);
     } else if (base.containsKey(id) && _same(l, b)) {
       // Never resurrect a tombstoned record through an ordinary edit.

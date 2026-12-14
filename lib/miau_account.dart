@@ -17,22 +17,27 @@ class MiauAccount {
     _session = raw == null ? null : jsonDecode(raw) as Map<String, dynamic>;
   }
 
-  Future<Map<String, dynamic>> _request(String path,
-      Map<String, dynamic> body, {String? token}) async {
-    final client = HttpClient()..connectionTimeout = const Duration(seconds: 15);
+  Future<Map<String, dynamic>> _request(String path, Map<String, dynamic> body,
+      {String? token}) async {
+    final client = HttpClient()
+      ..connectionTimeout = const Duration(seconds: 15);
     try {
-      final request = await client.postUrl(Uri.parse('$_origin$path'))
+      final request = await client
+          .postUrl(Uri.parse('$_origin$path'))
           .timeout(const Duration(seconds: 20));
       request.followRedirects = false;
       request.headers.set('apikey', _key);
       request.headers.contentType = ContentType.json;
       if (token != null) request.headers.set('Authorization', 'Bearer $token');
       request.write(jsonEncode(body));
-      final response = await request.close().timeout(const Duration(seconds: 20));
+      final response =
+          await request.close().timeout(const Duration(seconds: 20));
       if (response.statusCode < 200 || response.statusCode >= 300) {
         throw StateError('Operação não concluída.');
       }
-      final raw = await utf8.decoder.bind(response).join()
+      final raw = await utf8.decoder
+          .bind(response)
+          .join()
           .timeout(const Duration(seconds: 20));
       return raw.isEmpty ? {} : jsonDecode(raw) as Map<String, dynamic>;
     } finally {
@@ -42,8 +47,8 @@ class MiauAccount {
 
   Future<bool> authenticate(String email, String password,
       {required bool create}) async {
-    final data = await _request(create ? '/auth/v1/signup' :
-        '/auth/v1/token?grant_type=password',
+    final data = await _request(
+        create ? '/auth/v1/signup' : '/auth/v1/token?grant_type=password',
         {'email': email.trim(), 'password': password});
     if (data['access_token'] == null && create) return false;
     await _save(data);
@@ -51,7 +56,8 @@ class MiauAccount {
   }
 
   Future<void> _save(Map<String, dynamic> data) async {
-    if (data['access_token'] is! String || data['refresh_token'] is! String ||
+    if (data['access_token'] is! String ||
+        data['refresh_token'] is! String ||
         data['user'] is! Map) {
       throw StateError('Sessão inválida.');
     }
@@ -72,7 +78,8 @@ class MiauAccount {
     final token = fresh['access_token'];
     if (token is! String) throw StateError('Sessão inválida.');
     final result = await _request('/functions/v1/delete-miau-account',
-        {'confirm': 'EXCLUIR CONTA MIAU', 'password': password}, token: token);
+        {'confirm': 'EXCLUIR CONTA MIAU', 'password': password},
+        token: token);
     if (result['deleted'] != true) throw StateError('Exclusão não confirmada.');
     await signOut();
   }

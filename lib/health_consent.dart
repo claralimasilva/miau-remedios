@@ -14,15 +14,17 @@ class HealthConsent {
   final DateTime? revokedAt;
 
   bool appliesTo(String userId) =>
-      userId.isNotEmpty && accountId == userId &&
-      policyVersion == currentPolicyVersion && revokedAt == null;
+      userId.isNotEmpty &&
+      accountId == userId &&
+      policyVersion == currentPolicyVersion &&
+      revokedAt == null;
 
   HealthConsent revoke(DateTime at) => HealthConsent(
-    accountId: accountId,
-    policyVersion: policyVersion,
-    acceptedAt: acceptedAt,
-    revokedAt: at,
-  );
+        accountId: accountId,
+        policyVersion: policyVersion,
+        acceptedAt: acceptedAt,
+        revokedAt: at,
+      );
 }
 
 bool healthTransferAllowed({

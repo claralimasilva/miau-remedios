@@ -11,10 +11,12 @@ void main() {
   });
   testWidgets('account is optional without a saved session', (tester) async {
     const channel = MethodChannel('plugins.it_nomads.flutter_secure_storage');
-    final messenger = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
     messenger.setMockMethodCallHandler(channel, (call) async => null);
     addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
-    await tester.pumpWidget(const MaterialApp(home: Scaffold(body: MiauAccountPanel())));
+    await tester.pumpWidget(
+        const MaterialApp(home: Scaffold(body: MiauAccountPanel())));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Conta e backup'));
     await tester.pumpAndSettle();

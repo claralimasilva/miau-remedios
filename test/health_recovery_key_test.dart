@@ -9,7 +9,8 @@ void main() {
     final recovered = HealthRecoveryKey.decode(code);
     final data = <String, dynamic>{'history': []};
     final encrypted = await HealthEnvelope.seal(data, key, 'synthetic-account');
-    expect(await HealthEnvelope.open(encrypted, recovered, 'synthetic-account'), data);
+    expect(await HealthEnvelope.open(encrypted, recovered, 'synthetic-account'),
+        data);
   });
 
   test('invalid recovery key is rejected', () {
