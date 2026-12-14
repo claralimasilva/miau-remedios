@@ -32,7 +32,5 @@ bool healthTransferAllowed({
   required HealthConsent? consent,
 }) {
   // No production or development health upload path in this stage.
-  const releaseApproved = false;
-  return releaseApproved && protectionsValidated && keyUnlocked &&
-      (consent?.appliesTo(accountId) ?? false);
+  return false;
 }
