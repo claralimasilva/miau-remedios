@@ -861,6 +861,32 @@ List<String> _normalizeMedicationTimes(List<String> values) {
   return unique;
 }
 
+enum MedicationForm {
+  unspecified('Não informado', 'unidades', Icons.medication),
+  tablet('Comprimido', 'comprimidos', Icons.medication),
+  capsule('Cápsula', 'cápsulas', Icons.medication),
+  contraceptive('Anticoncepcional', 'unidades', Icons.calendar_today),
+  pen('Caneta injetável', 'aplicações', Icons.vaccines),
+  injection('Injeção', 'aplicações', Icons.vaccines),
+  drops('Gotas', 'mL', Icons.water_drop),
+  liquid('Xarope ou solução', 'mL', Icons.water_drop),
+  cream('Pomada ou creme', 'g', Icons.medical_services),
+  patch('Adesivo', 'adesivos', Icons.healing),
+  inhaler('Inalador', 'jatos', Icons.air),
+  spray('Spray', 'jatos', Icons.air),
+  suppository('Supositório ou óvulo', 'unidades', Icons.medication),
+  other('Outro', 'unidades', Icons.medical_services);
+
+  const MedicationForm(this.label, this.unit, this.icon);
+  final String label;
+  final String unit;
+  final IconData icon;
+
+  static MedicationForm fromStorage(Object? value) =>
+      values.firstWhere((form) => form.name == value,
+          orElse: () => unspecified);
+}
+
 class Medication {
   Medication({
     required this.id,
@@ -875,6 +901,7 @@ class Medication {
     this.stockUnit = 'unidades',
     this.stockAlertAt = 5.0,
     this.unitsPerDose = 1.0,
+    this.form = MedicationForm.unspecified,
   }) : times = _normalizeMedicationTimes(times ?? [time]);
 
   final int id;
@@ -892,6 +919,7 @@ class Medication {
   final String stockUnit;
   final double stockAlertAt;
   final double unitsPerDose;
+  final MedicationForm form;
 
   bool get needsRestock =>
       stockRemaining != null && stockRemaining! <= stockAlertAt;
@@ -927,6 +955,7 @@ class Medication {
         'stockUnit': stockUnit,
         'stockAlertAt': stockAlertAt,
         'unitsPerDose': unitsPerDose,
+        'form': form.name,
       };
 
   factory Medication.fromJson(Map<String, dynamic> json) => Medication(
@@ -944,6 +973,7 @@ class Medication {
         stockUnit: json['stockUnit'] ?? 'unidades',
         stockAlertAt: (json['stockAlertAt'] as num?)?.toDouble() ?? 5.0,
         unitsPerDose: (json['unitsPerDose'] as num?)?.toDouble() ?? 1.0,
+        form: MedicationForm.fromStorage(json['form']),
       );
 }
 
@@ -3101,6 +3131,7 @@ class _HomeScreenState extends State<HomeScreen> {
                                       stockUnit: medication.stockUnit,
                                       stockAlertAt: medication.stockAlertAt,
                                       unitsPerDose: medication.unitsPerDose,
+                                      form: medication.form,
                                     );
                                     await store.update(updated);
                                     if (mounted) {
@@ -4573,11 +4604,12 @@ class MedicationList extends StatelessWidget {
                       const EdgeInsets.symmetric(horizontal: 18, vertical: 8),
                   leading: CircleAvatar(
                       backgroundColor: blush,
-                      child: Icon(Icons.medication, color: pink)),
+                      child: Icon(m.form.icon, color: pink)),
                   title: Text(m.name,
                       style:
                           TextStyle(fontWeight: FontWeight.w800, color: ink)),
                   subtitle: Text(
+                    '${m.form == MedicationForm.unspecified ? '' : '${m.form.label} · '}'
                     '${m.amount} · ${m.times.join(' / ')}'
                     '${m.note.isEmpty ? '' : '\n${m.note}'}'
                     '${m.stockRemaining == null ? '\nEstoque não cadastrado' : '\nEstoque: ${m.stockLabel}'}'
@@ -4650,6 +4682,7 @@ class _MedicationDialogState extends State<MedicationDialog> {
   late final TextEditingController stockAlertAt;
   late final TextEditingController unitsPerDose;
   late List<TimeOfDay> times;
+  late MedicationForm form;
   String? validationError;
 
   @override
@@ -4657,7 +4690,8 @@ class _MedicationDialogState extends State<MedicationDialog> {
     super.initState();
     final medication = widget.medication;
     name = TextEditingController(text: medication?.name ?? '');
-    amount = TextEditingController(text: medication?.amount ?? '1 comprimido');
+    form = medication?.form ?? MedicationForm.unspecified;
+    amount = TextEditingController(text: medication?.amount ?? '');
     note = TextEditingController(text: medication?.note ?? '');
     stockRemaining = TextEditingController(
       text: medication?.stockRemaining == null
@@ -4665,7 +4699,7 @@ class _MedicationDialogState extends State<MedicationDialog> {
           : formatQuantity(medication!.stockRemaining!),
     );
     stockUnit =
-        TextEditingController(text: medication?.stockUnit ?? 'comprimidos');
+        TextEditingController(text: medication?.stockUnit ?? 'unidades');
     stockAlertAt = TextEditingController(
       text: formatQuantity(medication?.stockAlertAt ?? 5.0),
     );
@@ -4707,10 +4741,31 @@ class _MedicationDialogState extends State<MedicationDialog> {
               decoration:
                   const InputDecoration(labelText: 'Nome do medicamento')),
           const SizedBox(height: 8),
+          DropdownButtonFormField<MedicationForm>(
+            initialValue: form,
+            isExpanded: true,
+            decoration: const InputDecoration(labelText: 'Tipo de medicamento'),
+            items: MedicationForm.values.map((item) {
+              return DropdownMenuItem(value: item, child: Text(item.label));
+            }).toList(),
+            onChanged: (value) {
+              if (value == null) return;
+              setState(() {
+                if (widget.medication == null &&
+                    stockRemaining.text.trim().isEmpty &&
+                    stockUnit.text == form.unit) {
+                  stockUnit.text = value.unit;
+                }
+                form = value;
+              });
+            },
+          ),
+          const SizedBox(height: 8),
           TextField(
               controller: amount,
               decoration: const InputDecoration(
-                  labelText: 'Dose (ex.: 1 comprimido ou 5 mL)')),
+                  labelText: 'Dose prescrita',
+                  hintText: 'Informe a quantidade e a unidade')),
           const SizedBox(height: 8),
           TextField(
               controller: note,
@@ -4892,6 +4947,7 @@ class _MedicationDialogState extends State<MedicationDialog> {
                     stockUnit: stockUnit.text.trim(),
                     stockAlertAt: alert,
                     unitsPerDose: doseUnits,
+                    form: form,
                   ));
             },
             child: Text('Salvar'),
