@@ -70,8 +70,9 @@ class HealthVault {
 
   Future<void> revoke() async {
     final consent = await readConsent();
-    if (consent != null)
+    if (consent != null) {
       await _writeConsent(consent.revoke(DateTime.now().toUtc()));
+    }
   }
 
   Future<void> forgetLocalSecrets() async {
