@@ -1,5 +1,8 @@
 import 'dart:convert';
 import 'miau_account_panel.dart';
+import 'miau_account.dart';
+import 'health_sync_service.dart';
+import 'health_vault.dart';
 import 'dart:io';
 import 'dart:math' as math;
 import 'dart:typed_data';
@@ -1932,6 +1935,29 @@ class _HomeScreenState extends State<HomeScreen> {
     // gera o diálogo de atualização. Falhas de rede não afetam a abertura.
     if (mounted) {
       _checkForUpdatesSilently();
+      _checkWeeklyHealthBackup();
+    }
+  }
+
+  Future<void> _checkWeeklyHealthBackup() async {
+    if (!MiauAccount.healthCloudEnabled || !store.isLoaded) return;
+    try {
+      final account = MiauAccount();
+      await account.load();
+      final id = account.userId;
+      if (id == null) return;
+      final vault = HealthVault(id);
+      if (!await vault.weeklyEnabled()) return;
+      final service = HealthSyncService(
+        repository: await account.healthRepository(),
+        vault: vault,
+        readLocal: store.createBackupData,
+        restoreLocal: store.restoreBackupData,
+      );
+      await service.synchronizeIfDue(DateTime.now());
+    } catch (_) {
+      // Local access and reminders never depend on cloud availability.
+      debugPrint('Sincronização semanal não concluída.');
     }
   }
 
@@ -4456,7 +4482,10 @@ class _HomeScreenState extends State<HomeScreen> {
                 title: Text('Personalizar aplicativo'),
                 content: SingleChildScrollView(
                     child: Column(mainAxisSize: MainAxisSize.min, children: [
-                  const MiauAccountPanel(),
+                  MiauAccountPanel(
+                    readLocal: store.createBackupData,
+                    restoreLocal: store.restoreBackupData,
+                  ),
                   const SizedBox(height: 12),
                   TextField(
                     controller: controller,
