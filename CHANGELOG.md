@@ -2,6 +2,8 @@
 
 ## [Não lançado]
 
+## [1.0.40] - 2026-12-15
+
 - Edição das datas de tratamentos por intervalo sem perder a âncora original.
 - Prévia e sugestões respeitam o término e preservam os horários fixos ao alternar modos.
 - Planejamento de lembretes reutiliza ocorrências por medicamento e dia.
@@ -12,6 +14,8 @@
 - Ações de notificações de outras doses não aguardam o fechamento do despertador.
 - O som contínuo é interrompido quando o despertador deixa de estar visível.
 - Erros de adiamento informam se a dose deixou de estar pendente, se faltam permissões ou se houve falha no agendamento.
+
+[Comparação completa](https://github.com/claralimasilva/miau-remedios/compare/v1.0.39...bd8800dbbcb450bc04a9c143f8e32f89696f2b71)
 
 ## [1.0.39] - 2026-12-15
 
