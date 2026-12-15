@@ -242,7 +242,8 @@ const accessoryPlacements = <String, Map<String, AccessoryPlacement>>{
     'starry_theme': _starsBehind,
   },
   'calendar': {
-    'pink_bow': AccessoryPlacement(-0.27, -0.275, 0.24, -22),
+    // A ilustração já possui laço; não sobrepor um segundo.
+    'pink_bow': AccessoryPlacement.unavailable(),
     'flower_crown': AccessoryPlacement(-0.295, -0.248, 0.34, -62),
     'starry_theme': _starsBehind,
   },

@@ -11,6 +11,7 @@ Ao cadastrar ou editar um medicamento, escolha **como você toma**:
 | A cada N dias | A partir da data de início, a cada N dias. "Semanal" é N = 7. Serve também para troca de adesivo ou aplicação: use o intervalo da sua prescrição. |
 | Uma vez por mês | No mesmo dia do mês da data de início. Se o mês não tiver esse dia (ex.: 31 em fevereiro), a dose cai no último dia do mês. |
 | Cartela (ciclo com pausa) | Dias de uso seguidos de dias de pausa (ex.: 21 + 7). Você informa se toma comprimido na pausa. O app mostra em que dia da cartela você está e quando começa a próxima. |
+| Intervalo contínuo | Duração fixa entre ocorrências, a partir de uma âncora; não vira horário civil diário ao mudar de fuso. |
 | Uso eventual | Sem lembretes. Registre cada uso quando acontecer pelo botão "Registrar uso agora" na lista ou em "Histórico". |
 
 Todas as frequências aceitam **início** e **término** opcional. Antes de salvar, o cadastro mostra uma **prévia das próximas doses**.
@@ -33,7 +34,8 @@ A duração estimada usa a média de doses por dia da frequência (ex.: semanal 
 
 ## Lembretes no aparelho
 
-- Os horários seguem o **fuso do aparelho**. Se você mudar de fuso, de data ou de hora, os lembretes são reorganizados para continuar no mesmo horário local.
+- Os horários civis seguem o **fuso do aparelho**. Em intervalos contínuos, os instantes são identificados em UTC: a duração entre doses é preservada e o horário local exibido pode mudar.
+- Os quatro modos de áudio, teste de som e controles do despertador estão descritos em [Despertador e adiamentos](batch-2-despertador.md).
 - **Diário sem término:** um alarme repetido por horário, que continua funcionando mesmo se o app não for aberto por muito tempo.
 - **Demais frequências** (e diário com término): o app agenda alarmes individuais para os **próximos 14 dias** (janela móvel). A janela é renovada:
   - ao abrir o app;

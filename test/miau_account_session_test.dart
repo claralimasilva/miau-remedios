@@ -148,6 +148,22 @@ void main() {
       expect(http.requests.last.headers['Authorization'], 'Bearer t2');
     });
 
+    test('does not retry a request under a different account', () async {
+      final miau = await signedIn();
+      final gate = Completer<MiauHttpResponse>();
+      http.replyWith((_) => gate.future);
+      final request = miau.authorizedRequest('GET', '/rest/v1/miau_backups');
+      final assertion =
+          expectLater(request, throwsA(isA<MiauSessionExpired>()));
+      await Future<void>.delayed(Duration.zero);
+      http.reply(200, session('other', user: userB));
+      await miau.signIn('other@example.invalid', 'senha-ficticia');
+      gate.complete(MiauHttpResponse(401, '{}'));
+      await assertion;
+      expect(http.requests, hasLength(3));
+      expect(miau.userId, userB);
+    });
+
     test('a second 401 is returned, not retried again', () async {
       final miau = await signedIn();
       http.reply(401);
@@ -250,12 +266,45 @@ void main() {
       final rows = await request(
           'GET', {'user_id': 'eq.$userA', 'app_id': 'eq.miau-remedios'}, null);
       expect(rows.single['revision'], 1);
-      expect(checks, 1);
+      expect(checks, 4);
       final last = http.requests.last;
       expect(last.uri.path, '/rest/v1/miau_backups');
       expect(last.uri.queryParameters['user_id'], 'eq.$userA');
       expect(last.headers['Prefer'], 'return=representation');
       expect(last.headers['Authorization'], 'Bearer t2');
+    });
+
+    test('revoked consent prevents retry after a token refresh', () async {
+      final miau = await signedIn();
+      var allowed = true;
+      final request = miau.backupTransport(
+          accountId: userA,
+          checkAccess: () async {
+            if (!allowed) throw StateError('bloqueado');
+          });
+      http.reply(401);
+      http.replyWith((_) {
+        allowed = false;
+        return MiauHttpResponse(200, jsonEncode(session('t2')));
+      });
+      await expectLater(request('GET', {}, null), throwsStateError);
+      expect(http.requests, hasLength(3));
+    });
+
+    test('revoked consent discards a response already in flight', () async {
+      final miau = await signedIn();
+      var allowed = true;
+      final request = miau.backupTransport(
+          accountId: userA,
+          checkAccess: () async {
+            if (!allowed) throw StateError('bloqueado');
+          });
+      http.replyWith((_) {
+        allowed = false;
+        return MiauHttpResponse(200, '[]');
+      });
+      await expectLater(request('GET', {}, null), throwsStateError);
+      expect(http.requests, hasLength(2));
     });
 
     test('maps 409 to a conflict and refuses after an access check fails',
@@ -435,6 +484,33 @@ void main() {
           throwsA(isA<MiauAuthFailure>()
               .having((e) => e.message, 'message', contains('diferente'))));
     });
+  });
+
+  test('account deletion rejects reauthentication for another user', () async {
+    final miau = await signedIn();
+    http.reply(200, session('wrong', user: userB));
+    await expectLater(miau.deleteAccount('senha-ficticia'),
+        throwsA(isA<MiauSessionExpired>()));
+    expect(http.requests, hasLength(2));
+    expect(miau.userId, userA);
+  });
+
+  test('late deletion response preserves a new account session', () async {
+    final miau = await signedIn();
+    final gate = Completer<MiauHttpResponse>();
+    final sent = Completer<void>();
+    http.reply(200, session('reauth'));
+    http.replyWith((_) {
+      sent.complete();
+      return gate.future;
+    });
+    final deletion = miau.deleteAccount('senha-ficticia');
+    await sent.future;
+    http.reply(200, session('new', user: userB));
+    await miau.signIn('other@example.invalid', 'senha-ficticia');
+    gate.complete(MiauHttpResponse(200, '{"deleted":true}'));
+    await deletion;
+    expect(miau.userId, userB);
   });
 
   test('sign out keeps local health secrets', () async {

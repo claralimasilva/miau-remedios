@@ -10,9 +10,9 @@ Entre os recursos do aplicativo estão:
 
 - Cadastro e gerenciamento de medicamentos, com um ou mais horários.
 - Frequências: diária, dias da semana, a cada N dias, mensal, cartela com pausa e uso eventual, com início e término opcional ([detalhes](docs/frequencias.md)).
-- Notificações locais no fuso do aparelho, sem o nome do medicamento na tela bloqueada.
+- Notificações locais no fuso do aparelho, sem o nome do medicamento no título da tela bloqueada.
 - Quatro modos de lembrete: Som Miau, Alarme, Miau + alarme e Apenas notificação.
-- Intervalos contínuos com âncora temporal, sugestões considerando o período de sono e edição das datas de tratamento sem alterar automaticamente o intervalo prescrito.
+- Intervalos contínuos com âncora temporal e sugestões de horários sem alterar o intervalo prescrito.
 - Despertador dedicado com opções de desligar e adiar ([detalhes](docs/batch-2-despertador.md)).
 - Registro das doses, histórico, relatórios e PDF. Pausas e uso eventual não contam contra a adesão.
 - Widget de tela inicial com a próxima dose.
@@ -20,7 +20,7 @@ Entre os recursos do aplicativo estão:
 
 ## Capturas de tela
 
-As imagens mostram o app com dados fictícios. São capturas de uma versão anterior às melhorias do despertador e do editor de intervalos; a atualização da galeria está planejada.
+As imagens mostram o app com dados fictícios, em uma versão anterior ao despertador e ao editor de intervalos. Consulte o [roteiro de atualização visual](docs/batch-7-visual.md) para gerar novas capturas.
 
 ### Modo claro
 

@@ -117,6 +117,13 @@ void main() {
           (skin: 'siamese', accessory: 'flower_crown'));
     });
 
+    test('Agenda em dia não sobrepõe dois laços', () {
+      expect(isAccessoryAvailable('calendar', 'pink_bow'), isFalse);
+      expect(resolveMascotLook('calendar', 'pink_bow'),
+          (skin: 'calendar', accessory: 'default'));
+      expect(resolveMascotLook('siamese', 'pink_bow').accessory, 'pink_bow');
+    });
+
     test('na tabela real, só o que está disponível é desenhado', () {
       for (final skin in mascotSkins) {
         for (final accessory in mascotAccessories) {
@@ -272,6 +279,41 @@ void main() {
       await tester.pumpAndSettle();
     }
 
+    for (final mode in ['light', 'dark']) {
+      testWidgets('loja e prévia em tela estreita e fonte ampliada ($mode)',
+          (tester) async {
+        store
+          ..themePreference = mode
+          ..coins = 100
+          ..ownedSkins = {'default', 'calendar'}
+          ..equippedSkin = 'calendar'
+          ..ownedItems = {'default', 'pink_bow'}
+          ..equippedItem = 'pink_bow';
+        tester.view.physicalSize = const Size(320, 800);
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.reset);
+        await tester.pumpWidget(MaterialApp(
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(context).copyWith(
+                textScaler: const TextScaler.linear(2)),
+            child: child!,
+          ),
+          home: const Scaffold(body: CoinShopContent()),
+        ));
+        await tester.pumpAndSettle();
+        expect(find.textContaining('acessório equipado está guardado'),
+            findsOneWidget);
+        expect(tester.takeException(), isNull);
+        await reveal(tester, find.text('Siamês'));
+        await tester.tap(find.text('Siamês'));
+        await tester.pumpAndSettle();
+        expect(find.text('Prévia'), findsOneWidget);
+        expect(tester.takeException(), isNull);
+        expect(store.equippedItem, 'pink_bow');
+        expect(store.coins, 100);
+      });
+    }
+
     testWidgets('mostra as três seções e o saldo', (tester) async {
       store.coins = 42;
       await pumpShop(tester);
@@ -318,11 +360,13 @@ void main() {
         ..ownedItems = {'default', 'pink_bow'}
         ..equippedItem = 'pink_bow';
       await pumpShop(tester);
-      await tester.tap(find.text('Grátis · Usar').first);
+      final resetSkin = find.byKey(const ValueKey('shop-reset-skin'));
+      final resetAccessory = find.byKey(const ValueKey('shop-reset-accessory'));
+      await tester.tap(resetSkin);
       await tester.pumpAndSettle();
       expect(store.equippedSkin, 'default');
-      await reveal(tester, find.text('Grátis · Usar'));
-      await tester.tap(find.text('Grátis · Usar'));
+      await reveal(tester, resetAccessory);
+      await tester.tap(resetAccessory);
       await tester.pumpAndSettle();
       expect(store.equippedItem, 'default');
       expect(store.ownedSkins, contains('bengal'));

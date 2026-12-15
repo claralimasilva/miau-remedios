@@ -4,6 +4,7 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'health_cloud_repository.dart';
 import 'health_consent.dart';
 import 'health_envelope.dart';
+import 'health_gateway_repository.dart';
 import 'health_recovery_key.dart';
 import 'health_snapshot.dart';
 
@@ -16,6 +17,20 @@ class HealthVault {
   final FlutterSecureStorage storage;
   String get _key => 'miau_health_key_v1_$accountId';
   String get _consent => 'miau_health_consent_v1_$accountId';
+
+  String get _device => 'miau_health_gateway_device_v1_$accountId';
+
+  Future<HealthGatewayCredential?> readGatewayCredential() async {
+    final raw = await storage.read(key: _device);
+    if (raw == null) return null;
+    return HealthGatewayCredential.fromJson(
+        jsonDecode(raw) as Map<String, dynamic>);
+  }
+
+  Future<void> saveGatewayCredential(HealthGatewayCredential credential) =>
+      storage.write(key: _device, value: jsonEncode(credential.toJson()));
+
+  Future<void> forgetGatewayCredential() => storage.delete(key: _device);
 
   Future<SecretKey?> readKey() async {
     final raw = await storage.read(key: _key);
@@ -193,6 +208,7 @@ class HealthVault {
           'Resolva a restauração pendente antes de apagar a chave.');
     }
     await storage.delete(key: _key);
+    await forgetGatewayCredential();
     await storage.delete(key: _consent);
     await storage.delete(key: _checkpoint);
     await storage.delete(key: _weekly);

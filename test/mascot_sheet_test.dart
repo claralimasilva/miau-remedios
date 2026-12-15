@@ -119,7 +119,7 @@ void main() {
     testWidgets('gera a folha de combinações ($mode)', (tester) async {
       await tester.runAsync(_loadRoboto);
       store.themePreference = mode;
-      final width = _labelWidth + _cell * 4 + 16;
+      final width = _labelWidth + _cell * (mascotAccessories.length + 1) + 16;
       final height = _headerHeight + _cell * mascotSkins.length + 16;
       tester.view.devicePixelRatio = 1;
       tester.view.physicalSize = Size(width, height);

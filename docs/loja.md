@@ -20,7 +20,7 @@
 - Os originais ficam intactos em `assets/images/` e não entram no APK.
 - `scripts/gerar_imagens.py` (Pillow, `python3 -I scripts/gerar_imagens.py`) gera as cópias derivadas em `assets/miau/`: WebP de 768 px, cerca de 1 MB no total. Também gera o ícone adaptativo em `android-res/` e o gato do widget.
 - Na cópia de `starry_theme`, a névoa quase transparente foi removida, porque aparecia no modo escuro.
-- A posição e a escala de cada acessório por aparência ficam em uma tabela em `lib/mascot/cat_painter.dart`. Uma combinação que não funcionar pode ser marcada como indisponível; hoje nenhuma está.
+- A posição e a escala de cada acessório por aparência ficam em uma tabela em `lib/mascot/cat_painter.dart`. O laço rosa fica indisponível em Agenda em dia, pois a ilustração já possui laço. A compra e a seleção são preservadas; a loja informa quando o acessório não é desenhado. Ao voltar a uma aparência compatível, ele reaparece, salvo se o usuário o remover ou trocar.
 - A folha de conferência fica em `docs/loja/combinacoes-claro.png` e `docs/loja/combinacoes-escuro.png`. Para gerar de novo: `flutter test --run-skipped --tags sheet test/mascot_sheet_test.dart`.
 
 ## Tamanho do APK

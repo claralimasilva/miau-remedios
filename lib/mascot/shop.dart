@@ -32,10 +32,10 @@ bool _shopOwns(MascotProduct product) {
 }
 
 String get _shopSkin => displayableSkin(store.equippedSkin, store.ownedSkins);
-String get _shopAccessory => resolveMascotLook(
-      _shopSkin,
-      displayableAccessory(store.equippedItem, store.ownedItems),
-    ).accessory;
+String get _equippedShopAccessory =>
+    displayableAccessory(store.equippedItem, store.ownedItems);
+String get _shopAccessory =>
+    resolveMascotLook(_shopSkin, _equippedShopAccessory).accessory;
 
 /// Conteúdo da loja (cabeçalho, seções e rodapé), separado do diálogo para
 /// poder ser testado. Reconstrói sozinho quando o [store] muda.
@@ -65,7 +65,7 @@ class CoinShopContent extends StatelessWidget {
                   style: TextStyle(
                       color: ink, fontWeight: FontWeight.w800, fontSize: 20)),
             ),
-            _CoinBadge(coins: store.coins),
+            Flexible(child: _CoinBadge(coins: store.coins)),
           ]),
         ),
         Flexible(
@@ -73,12 +73,22 @@ class CoinShopContent extends StatelessWidget {
             padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
             children: [
               _CurrentLook(skin: skin, accessory: accessory),
+              if (accessory != _equippedShopAccessory)
+                Padding(
+                  padding: const EdgeInsets.all(8),
+                  child: Text(
+                    'O acessório equipado está guardado enquanto não combina '
+                    'com este gato. Você pode removê-lo ou trocar de aparência.',
+                    style: TextStyle(color: muted, fontSize: 12),
+                  ),
+                ),
               const _ShopSectionTitle(
                   title: 'Raças',
                   subtitle: 'Uma aparência por vez. Compre e equipe para '
                       'trocar o visual do seu gatinho.'),
               _ShopGrid(children: [
                 _ShopResetTile(
+                  key: const ValueKey('shop-reset-skin'),
                   label: 'Gato padrão',
                   inUse: skin == mascotDefaultId,
                   onUse: () => store.equipSkin(mascotDefaultId),
@@ -103,8 +113,9 @@ class CoinShopContent extends StatelessWidget {
                   subtitle: 'Um por vez, por cima do gatinho.'),
               _ShopGrid(children: [
                 _ShopResetTile(
+                  key: const ValueKey('shop-reset-accessory'),
                   label: 'Sem acessório',
-                  inUse: accessory == mascotDefaultId,
+                  inUse: _equippedShopAccessory == mascotDefaultId,
                   onUse: () => store.equipItem(mascotDefaultId),
                   leading: SizedBox(
                     width: 100,
@@ -243,7 +254,10 @@ class _ShopGrid extends StatelessWidget {
   Widget build(BuildContext context) => LayoutBuilder(
         builder: (context, constraints) {
           const gap = 10.0;
-          final width = (constraints.maxWidth - gap) / 2;
+          final largeText = MediaQuery.textScalerOf(context).scale(14) > 20;
+          final width = constraints.maxWidth < 280 || largeText
+              ? constraints.maxWidth
+              : (constraints.maxWidth - gap) / 2;
           return Wrap(
             spacing: gap,
             runSpacing: gap,
@@ -319,8 +333,6 @@ class _ShopCardState extends State<_ShopCard> {
                 ),
                 const SizedBox(height: 8),
                 Text(widget.title,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
                     textAlign: TextAlign.center,
                     style: TextStyle(color: ink, fontWeight: FontWeight.w800)),
                 const SizedBox(height: 6),
@@ -354,7 +366,7 @@ class _ShopStatus extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final (text, icon, background, foreground) = switch (state) {
-      _ShopState.inUse => ('Em uso', Icons.check_circle, pink, blush),
+      _ShopState.inUse => ('Em uso', Icons.check_circle, deepPink, blush),
       _ShopState.owned => ('Adquirido', Icons.inventory_2, softPink, deepPink),
       _ShopState.unavailable => (
           'Indisponível',
@@ -374,12 +386,14 @@ class _ShopStatus extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
       decoration: BoxDecoration(
           color: background, borderRadius: BorderRadius.circular(999)),
-      child: Row(mainAxisSize: MainAxisSize.min, children: [
-        if (icon != null) ...[
-          Icon(icon, size: 14, color: foreground),
-          const SizedBox(width: 4),
-        ],
+      child: Wrap(
+        alignment: WrapAlignment.center,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        spacing: 4,
+        children: [
+        if (icon != null) Icon(icon, size: 14, color: foreground),
         Text(text,
+            textAlign: TextAlign.center,
             style: TextStyle(
                 color: foreground, fontWeight: FontWeight.w700, fontSize: 12)),
       ]),
@@ -419,6 +433,7 @@ class _ShopProductCard extends StatelessWidget {
 /// "Gato padrão" e "Sem acessório": grátis, trocam na hora.
 class _ShopResetTile extends StatelessWidget {
   const _ShopResetTile({
+    super.key,
     required this.label,
     required this.inUse,
     required this.onUse,
@@ -479,12 +494,13 @@ class ShopPreview extends StatelessWidget {
     final skin = _shopSkin;
     final accessory = _shopAccessory;
     final candidateSkin = product.isAccessory ? skin : product.id;
-    final candidateAccessory = product.isAccessory ? product.id : accessory;
+    final candidateAccessory =
+        product.isAccessory ? product.id : _equippedShopAccessory;
     final candidate = resolveMascotLook(candidateSkin, candidateAccessory);
     final state = _stateOf(product);
     final missing = product.price - store.coins;
     final hiddenAccessory = !product.isAccessory &&
-        accessory != mascotDefaultId &&
+        candidateAccessory != mascotDefaultId &&
         candidate.accessory == mascotDefaultId;
 
     Future<void> act() async {
@@ -531,15 +547,19 @@ class ShopPreview extends StatelessWidget {
               mainAxisAlignment: MainAxisAlignment.center,
               crossAxisAlignment: CrossAxisAlignment.end,
               children: [
-                _PreviewColumn(
+                Flexible(
+                  child: _PreviewColumn(
                     caption: 'Agora',
                     child: CatFace(
-                        size: 104, skinId: skin, accessoryId: accessory)),
+                        size: 104, skinId: skin, accessoryId: accessory),
+                  ),
+                ),
                 Padding(
                   padding: const EdgeInsets.fromLTRB(6, 0, 6, 60),
                   child: Icon(Icons.arrow_forward_rounded, color: pink),
                 ),
-                _PreviewColumn(
+                Flexible(
+                  child: _PreviewColumn(
                   caption: 'Prévia',
                   highlighted: true,
                   child: TweenAnimationBuilder<double>(
@@ -554,12 +574,13 @@ class ShopPreview extends StatelessWidget {
                         accessoryId: candidate.accessory),
                   ),
                 ),
+                ),
               ],
             ),
             if (hiddenAccessory) ...[
               const SizedBox(height: 10),
               Text(
-                  '${mascotAccessoryById(accessory)!.title} não combina com '
+                  '${mascotAccessoryById(candidateAccessory)!.title} não combina com '
                   'este gato e fica guardado até você trocar de novo.',
                   textAlign: TextAlign.center,
                   style: TextStyle(color: muted, fontSize: 12)),
@@ -590,7 +611,7 @@ class ShopPreview extends StatelessWidget {
               child: FilledButton(
                 key: ValueKey(label),
                 style: FilledButton.styleFrom(
-                    backgroundColor: pink,
+                    backgroundColor: deepPink,
                     foregroundColor: blush,
                     disabledBackgroundColor: disabledSurface,
                     disabledForegroundColor: muted,
@@ -626,10 +647,11 @@ class _PreviewColumn extends StatelessWidget {
                   color: highlighted ? pink : softPink,
                   width: highlighted ? 2 : 1),
             ),
-            child: child,
+            child: FittedBox(fit: BoxFit.scaleDown, child: child),
           ),
           const SizedBox(height: 6),
           Text(caption,
+              textAlign: TextAlign.center,
               style: TextStyle(
                   color: highlighted ? deepPink : muted,
                   fontWeight: FontWeight.w700,

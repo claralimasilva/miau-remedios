@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import 'health_cloud_repository.dart';
+import 'health_gateway_repository.dart';
 import 'health_sync_review.dart';
 import 'health_sync_review_page.dart';
 import 'health_sync_service.dart';
@@ -277,6 +278,62 @@ class _MiauAccountPanelState extends State<MiauAccountPanel> {
           : 'Autorização registrada. Nuvem indisponível nesta versão.';
     });
   }
+
+  Future<void> _enrollTestDevice() => _run(() async {
+        final values = await _form(
+          'Autorizar dispositivo de teste',
+          intro:
+              'Use apenas uma conta e medicamentos fictícios. Confirme sua senha para registrar este dispositivo no servidor isolado.',
+          fields: const [_passwordField],
+        );
+        if (values == null) return '';
+        await account.enrollHealthDevice(values['password']!);
+        return 'Dispositivo de teste autorizado.';
+      });
+
+  Future<void> _revokeTestGlobally() => _run(() async {
+        final values = await _form(
+          'Revogar autorização global de teste?',
+          intro:
+              'O servidor de teste apagará o conteúdo do backup e revogará todos os dispositivos. Seus dados locais permanecem. Confirme com sua senha.',
+          fields: const [_passwordField],
+        );
+        if (values == null) return '';
+        try {
+          await account.revokeHealthGlobally(values['password']!);
+          return 'Autorização global revogada e backup de teste excluído.';
+        } catch (_) {
+          return 'Sincronização local desativada. Revogação no servidor não confirmada; tente novamente.';
+        }
+      });
+
+  Future<void> _migrateTestBackup() => _run(() async {
+        final repository = await account.healthRepository();
+        if (repository is! HealthGatewayRepository) {
+          throw StateError('Migração indisponível.');
+        }
+        final preview = await repository.previewLegacy();
+        if (preview == null) return 'Nenhum backup antigo encontrado.';
+        final confirmed = await _confirm(
+            'Converter backup antigo de teste?',
+            preview.deleted
+                ? 'O backup antigo foi excluído. A conversão preservará a exclusão, sem restaurar dados.'
+                : 'A revisão ${preview.revision} foi decifrada e validada. A conversão substitui apenas a cópia na nuvem, sem mudar os dados locais. Depois, use Restaurar backup para conferir a prévia.',
+            action: 'Converter');
+        if (!confirmed) return '';
+        final revision =
+            await repository.importLegacy(preview, confirmed: true);
+        return 'Backup antigo convertido para a revisão $revision.';
+      });
+
+  Future<void> _forgetTestDevice() => _run(() async {
+        if (!await _confirm('Esquecer autorização deste aparelho?',
+            'A sincronização local será desativada. Isso não revoga a autorização no servidor nem apaga o backup. Use a revogação global para isso.')) {
+          return '';
+        }
+        await account.forgetLocalHealthDevice();
+        return 'Autorização local esquecida.';
+      });
 
   Future<void> _recovery({required bool importKey}) async {
     if (!account.signedIn) return;
@@ -620,6 +677,21 @@ class _MiauAccountPanelState extends State<MiauAccountPanel> {
             TextButton(
                 onPressed: () => _recovery(importKey: true),
                 child: const Text('Recuperar chave')),
+            if (cloudAvailable && MiauAccount.stagingConfigured) ...[
+              const Text('Ambiente de teste: use somente dados fictícios.'),
+              TextButton(
+                  onPressed: _enrollTestDevice,
+                  child: const Text('Autorizar dispositivo de teste')),
+              TextButton(
+                  onPressed: _revokeTestGlobally,
+                  child: const Text('Revogar autorização global de teste')),
+              TextButton(
+                  onPressed: _forgetTestDevice,
+                  child: const Text('Esquecer autorização local de teste')),
+              TextButton(
+                  onPressed: _migrateTestBackup,
+                  child: const Text('Converter backup antigo de teste')),
+            ],
             if (cloudAvailable) ..._cloud(),
             TextButton(
                 onPressed: () => _run(() async {

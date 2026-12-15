@@ -33,7 +33,7 @@ class PreparedHealthSync {
 
 class HealthSyncCoordinator {
   HealthSyncCoordinator(this.repository);
-  final HealthCloudRepository repository;
+  final HealthBackupRepository repository;
 
   /// Never interpret a missing remote backup as consent to recreate a
   /// previously deleted one. A first upload requires explicit confirmation,
@@ -129,6 +129,8 @@ class HealthSyncCoordinator {
     return repository.write(
       prepared.plan.payload,
       expectedRevision: prepared.remoteRevision,
+      allowRecreate:
+          prepared.remoteRevision != null && prepared.remoteSnapshot == null,
     );
   }
 
