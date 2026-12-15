@@ -99,8 +99,9 @@ class _AlarmScreenState extends State<_AlarmScreen>
         if (med == null) {
           throw const SnoozeFailure(SnoozeFailureKind.notPending);
         }
-        await store.snoozeDose(med, widget.time, widget.dateKey, minutes,
-            occurrenceUtc: widget.occurrenceUtc);
+        await NotificationService.doseActions.run(() => store.snoozeDose(
+            med, widget.time, widget.dateKey, minutes,
+            occurrenceUtc: widget.occurrenceUtc));
       }
       await _alarmUiChannel.invokeMethod<void>('stop');
       // A snooze can reuse this ID; do not dismiss it after scheduling.
