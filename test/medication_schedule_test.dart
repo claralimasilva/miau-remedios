@@ -2,6 +2,25 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:remedios_da_clara/medication_schedule.dart';
 
 void main() {
+  test('version lookup matches linear reference over a long history', () {
+    final versions = [
+      for (var i = 0; i < 1500; i++)
+        ScheduleVersion(
+          effectiveFrom: DateTime.utc(2020, 1, 1 + i * 2),
+          schedule: MedicationSchedule.daily(DateTime.utc(2020, 1, 1)),
+          times: const ['08:00'],
+        ),
+    ];
+    final history = ScheduleHistory(versions);
+    for (var i = -1; i <= 3001; i++) {
+      final day = DateTime.utc(2020, 1, 1 + i);
+      final eligible = versions.where((v) =>
+          !v.effectiveFrom.isAfter(civilDay(day)));
+      final expected = eligible.isEmpty ? null : eligible.last;
+      expect(history.versionOn(day), same(expected));
+    }
+  });
+
   final start = DateTime(2026, 12, 14);
 
   test('weekly interval uses the selected start date', () {
