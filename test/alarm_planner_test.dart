@@ -169,7 +169,10 @@ void main() {
     test('shared budget includes existing snoozes and test alarms', () {
       final now = tz.TZDateTime(saoPaulo, 2026, 12, 14, 7);
       final plan = planAlarms(
-        medications: [daily(1, ['08:00']), daily(2, ['09:00'])],
+        medications: [
+          daily(1, ['08:00']),
+          daily(2, ['09:00'])
+        ],
         handled: {},
         now: now,
         budget: 4,
@@ -189,24 +192,29 @@ void main() {
         name: 'Teste',
         amount: '1',
         timesOn: (_) => const [],
-        continuousOn: (day, _) => day.day == 1 && day.month == 11
-            ? [first, second]
-            : [],
+        continuousOn: (day, _) =>
+            day.day == 1 && day.month == 11 ? [first, second] : [],
       );
       AlarmPlan plan(Set<String> handled) => planAlarms(
           medications: [med],
           handled: handled,
           now: tz.TZDateTime(zone, 2026, 11, 1, 0),
           windowDays: 2);
-      final mains = plan({}).alarms.where((a) => a.kind == AlarmKind.occurrence).toList();
+      final mains =
+          plan({}).alarms.where((a) => a.kind == AlarmKind.occurrence).toList();
       expect(mains, hasLength(2));
       expect(mains.map((a) => a.payload['scheduledTime']), ['01:30', '01:30']);
       expect(mains.map((a) => a.id).toSet(), hasLength(2));
-      final remaining = plan({doseIdentity(7, '2026-11-01', '01:30', first.millisecondsSinceEpoch)})
-          .alarms.where((a) => a.kind == AlarmKind.occurrence);
-      expect(remaining.single.payload['occurrenceUtc'], second.millisecondsSinceEpoch);
-      expect(occurrenceAlarmId(7, '2026-11-01', '01:30', occurrenceUtc: first.millisecondsSinceEpoch),
-          occurrenceAlarmId(7, '2026-10-31', '22:30', occurrenceUtc: first.millisecondsSinceEpoch));
+      final remaining = plan({
+        doseIdentity(7, '2026-11-01', '01:30', first.millisecondsSinceEpoch)
+      }).alarms.where((a) => a.kind == AlarmKind.occurrence);
+      expect(remaining.single.payload['occurrenceUtc'],
+          second.millisecondsSinceEpoch);
+      expect(
+          occurrenceAlarmId(7, '2026-11-01', '01:30',
+              occurrenceUtc: first.millisecondsSinceEpoch),
+          occurrenceAlarmId(7, '2026-10-31', '22:30',
+              occurrenceUtc: first.millisecondsSinceEpoch));
     });
 
     test('as-needed medication never gets alarms', () {

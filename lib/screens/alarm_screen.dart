@@ -73,7 +73,8 @@ class _AlarmScreenState extends State<_AlarmScreen> {
       if (minutes != null && widget.testMode == null) {
         final med = medication;
         if (med == null) throw StateError('Lembrete indisponível.');
-        await store.snoozeDose(med, widget.time, widget.dateKey, minutes, occurrenceUtc: widget.occurrenceUtc);
+        await store.snoozeDose(med, widget.time, widget.dateKey, minutes,
+            occurrenceUtc: widget.occurrenceUtc);
       }
       await _alarmUiChannel.invokeMethod<void>('stop');
       await _alarmUiChannel.invokeMethod<void>('dismissDisplayed', widget.id);

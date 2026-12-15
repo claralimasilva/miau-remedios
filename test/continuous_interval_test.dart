@@ -11,7 +11,9 @@ void main() {
     final version = ScheduleVersion(
         effectiveFrom: DateTime(2026, 10, 31),
         schedule: MedicationSchedule.daily(DateTime(2026, 10, 31)),
-        times: ['00:30'], intervalMinutes: 60, intervalAnchor: first);
+        times: ['00:30'],
+        intervalMinutes: 60,
+        intervalAnchor: first);
     final doses = version.occurrencesOn(DateTime(2026, 11, 1), location: zone);
     expect(doses, hasLength(25));
     expect(doses.where((d) => d.hour == 1 && d.minute == 30), hasLength(2));

@@ -272,7 +272,8 @@ class ScheduleVersion {
     for (var at = anchor.add(interval * index);
         at.isBefore(end);
         at = at.add(interval)) {
-      result.add(location == null ? at.toLocal() : tz.TZDateTime.from(at, location));
+      result.add(
+          location == null ? at.toLocal() : tz.TZDateTime.from(at, location));
     }
     return result;
   }
