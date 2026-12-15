@@ -2,6 +2,8 @@
 
 ## [Não lançado]
 
+- Retirada da coroa de flores da loja e dos gatinhos, preservando registros de compras antigas e saldo.
+
 - Loja mais legível em telas pequenas e com fontes ampliadas, com prévias adaptáveis.
 - A aparência Agenda em dia não sobrepõe dois laços; os acessórios comprados continuam guardados.
 - Melhoria no contraste dos textos secundários no tema claro e atualização da documentação.

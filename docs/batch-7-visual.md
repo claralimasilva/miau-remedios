@@ -10,10 +10,10 @@ flutter test --run-skipped --tags sheet test/mascot_sheet_test.dart
 ```
 
 Abra `docs/loja/combinacoes-claro.png` e `docs/loja/combinacoes-escuro.png`.
-O catálogo tem 11 aparências e quatro opções (incluindo sem acessório).
-Confira os 44 casos por tema, inclusive a indicação de indisponibilidade do
-laço de Agenda em dia. A coroa permanece ao lado da orelha para evitar cobrir
-a touca; verificar visualmente antes de mover ou redimensionar.
+O catálogo tem 11 aparências e três opções (incluindo sem acessório).
+Confira os 33 casos por tema, inclusive a indicação de indisponibilidade do
+laço de Agenda em dia. A coroa de flores foi retirada; as folhas anteriores
+precisam ser geradas novamente.
 
 ## Capturas do README
 
@@ -35,7 +35,7 @@ do sistema ou nomes reais.
 
 ## Aceitação manual
 
-- [ ] Conferir as duas folhas de combinações, coroa e laço.
+- [ ] Conferir as duas folhas de combinações, laço e estrelas.
 - [ ] Conferir gato no início, Sobre, diálogos e widget Android pequeno/grande.
 - [ ] Conferir loja, saldo, prévia, fonte ampliada e contraste em ambos os temas.
 - [ ] Testar troca de Agenda em dia para outra aparência com laço comprado;
