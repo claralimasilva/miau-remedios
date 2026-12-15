@@ -387,16 +387,18 @@ class _ShopStatus extends StatelessWidget {
       decoration: BoxDecoration(
           color: background, borderRadius: BorderRadius.circular(999)),
       child: Wrap(
-        alignment: WrapAlignment.center,
-        crossAxisAlignment: WrapCrossAlignment.center,
-        spacing: 4,
-        children: [
-        if (icon != null) Icon(icon, size: 14, color: foreground),
-        Text(text,
-            textAlign: TextAlign.center,
-            style: TextStyle(
-                color: foreground, fontWeight: FontWeight.w700, fontSize: 12)),
-      ]),
+          alignment: WrapAlignment.center,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          spacing: 4,
+          children: [
+            if (icon != null) Icon(icon, size: 14, color: foreground),
+            Text(text,
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                    color: foreground,
+                    fontWeight: FontWeight.w700,
+                    fontSize: 12)),
+          ]),
     );
   }
 }
@@ -560,20 +562,20 @@ class ShopPreview extends StatelessWidget {
                 ),
                 Flexible(
                   child: _PreviewColumn(
-                  caption: 'Prévia',
-                  highlighted: true,
-                  child: TweenAnimationBuilder<double>(
-                    tween: Tween(begin: 0.85, end: 1),
-                    duration: _shopAnimation,
-                    curve: Curves.easeOutBack,
-                    builder: (context, scale, child) =>
-                        Transform.scale(scale: scale, child: child),
-                    child: CatFace(
-                        size: 150,
-                        skinId: candidate.skin,
-                        accessoryId: candidate.accessory),
+                    caption: 'Prévia',
+                    highlighted: true,
+                    child: TweenAnimationBuilder<double>(
+                      tween: Tween(begin: 0.85, end: 1),
+                      duration: _shopAnimation,
+                      curve: Curves.easeOutBack,
+                      builder: (context, scale, child) =>
+                          Transform.scale(scale: scale, child: child),
+                      child: CatFace(
+                          size: 150,
+                          skinId: candidate.skin,
+                          accessoryId: candidate.accessory),
+                    ),
                   ),
-                ),
                 ),
               ],
             ),
