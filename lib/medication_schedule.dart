@@ -224,8 +224,17 @@ class ScheduleVersion {
     required DateTime effectiveFrom,
     required this.schedule,
     required List<String> times,
-  })  : effectiveFrom = civilDay(effectiveFrom),
-        times = List.unmodifiable(times);
+    this.intervalMinutes,
+    DateTime? intervalAnchor,
+  })  : intervalAnchor = intervalAnchor?.toUtc(),
+        effectiveFrom = civilDay(effectiveFrom),
+        times = List.unmodifiable(times) {
+    if ((intervalMinutes == null) != (this.intervalAnchor == null) ||
+        (intervalMinutes != null &&
+            (intervalMinutes! < 1 || intervalMinutes! > 10080 || !schedule.isDaily))) {
+      throw ArgumentError('Intervalo contínuo inválido.');
+    }
+  }
 
   /// Medications saved before frequencies existed were daily since always.
   static final legacyStart = DateTime.utc(2000);
@@ -233,11 +242,42 @@ class ScheduleVersion {
   final DateTime effectiveFrom;
   final MedicationSchedule schedule;
   final List<String> times;
+  final int? intervalMinutes;
+  final DateTime? intervalAnchor;
+
+  bool get isContinuous => intervalMinutes != null;
+
+  /// The anchor is an instant, not a daily clock slot. The next dose never
+  /// resets at midnight, and the prescribed duration is preserved.
+  List<DateTime> occurrencesOn(DateTime day) {
+    if (!isContinuous || !schedule.occursOn(day)) return const [];
+    final start = DateTime(day.year, day.month, day.day).toUtc();
+    final end = DateTime(day.year, day.month, day.day + 1).toUtc();
+    final anchor = intervalAnchor!;
+    final interval = Duration(minutes: intervalMinutes!);
+    final elapsed = start.difference(anchor).inMicroseconds;
+    final step = interval.inMicroseconds;
+    final index = elapsed <= 0 ? 0 : (elapsed + step - 1) ~/ step;
+    final result = <DateTime>[];
+    for (var at = anchor.add(interval * index);
+        at.isBefore(end);
+        at = at.add(interval)) {
+      result.add(at.toLocal());
+    }
+    return result;
+  }
+
+  List<String> timesOn(DateTime day) => isContinuous
+      ? occurrencesOn(day).map((at) =>
+          '${at.hour.toString().padLeft(2, '0')}:${at.minute.toString().padLeft(2, '0')}').toSet().toList()
+      : times;
 
   Map<String, dynamic> toJson() => {
         'effectiveFrom': effectiveFrom.toIso8601String(),
         'schedule': schedule.toJson(),
         'times': times,
+        if (isContinuous) 'intervalMinutes': intervalMinutes,
+        if (isContinuous) 'intervalAnchor': intervalAnchor!.toIso8601String(),
       };
 
   factory ScheduleVersion.fromJson(Map<String, dynamic> json) =>
@@ -246,6 +286,10 @@ class ScheduleVersion {
         schedule: MedicationSchedule.fromJson(
             Map<String, dynamic>.from(json['schedule'] as Map)),
         times: (json['times'] as List).map((v) => v.toString()).toList(),
+        intervalMinutes: json['intervalMinutes'] as int?,
+        intervalAnchor: json['intervalAnchor'] == null
+            ? null
+            : DateTime.parse(json['intervalAnchor'] as String),
       );
 }
 
@@ -276,7 +320,7 @@ class ScheduleHistory {
   List<String> timesOn(DateTime day) {
     final version = versionOn(day);
     if (version == null || !version.schedule.occursOn(day)) return const [];
-    return version.times;
+    return version.timesOn(day);
   }
 
   bool countsOn(DateTime day) =>
@@ -292,6 +336,7 @@ class ScheduleHistory {
     if (version == null) return false;
     final last = versions.last;
     return identical(version, last) &&
+        !version.isContinuous &&
         version.schedule.isDaily &&
         version.schedule.end == null;
   }

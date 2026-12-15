@@ -74,6 +74,7 @@ class Medication {
   ScheduleVersion get currentVersion => schedules.current(DateTime.now());
   MedicationSchedule get schedule => currentVersion.schedule;
   bool get isAsNeeded => schedule.isAsNeeded;
+  bool get isContinuous => currentVersion.isContinuous;
 
   /// Time slots of the current version, stored as HH:mm. `time` preserves
   /// compatibility with older project code and saved medication records.
@@ -106,7 +107,9 @@ class Medication {
 
   double? get estimatedStockDays {
     if (stockRemaining == null || isAsNeeded) return null;
-    final dailyUse = unitsPerDose * times.length * schedule.averageDaysPerDay;
+    final dailyUse = unitsPerDose * (isContinuous
+        ? 1440 / currentVersion.intervalMinutes!
+        : times.length * schedule.averageDaysPerDay);
     if (dailyUse <= 0) return null;
     return stockRemaining! / dailyUse;
   }
@@ -124,6 +127,12 @@ class Medication {
         name: name,
         amount: amount,
         timesOn: timesOn,
+        occurrenceAt: (day, time) {
+          final version = schedules.versionOn(day);
+          if (version == null || !version.isContinuous) return null;
+          return version.occurrencesOn(day).where((at) =>
+              formatTimeOfDay(TimeOfDay.fromDateTime(at)) == time).firstOrNull;
+        },
         dailyTimes: schedules.repeatsDailyFrom(today)
             ? schedules.versionOn(today)!.times
             : const [],
@@ -330,7 +339,7 @@ List<DoseTimeSuggestion> buildDoseTimeSuggestions({
 }) {
   final suggestions = <DoseTimeSuggestion>[];
   for (final medication in medications) {
-    if (medication.isAsNeeded) continue; // No schedule to suggest.
+    if (medication.isAsNeeded || medication.isContinuous) continue;
     for (final scheduledTime in medication.times) {
       final parts = scheduledTime.split(':');
       if (parts.length != 2) continue;

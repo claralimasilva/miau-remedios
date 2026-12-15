@@ -72,6 +72,7 @@ class AlarmMedication {
     required this.amount,
     required this.timesOn,
     this.dailyTimes = const [],
+    this.occurrenceAt,
     this.silent = false,
   });
 
@@ -79,6 +80,7 @@ class AlarmMedication {
   final String name;
   final String amount;
   final List<String> Function(DateTime day) timesOn;
+  final DateTime? Function(DateTime day, String time)? occurrenceAt;
 
   /// Set when the schedule is daily with no end date and no future change:
   /// one repeating alarm per time survives even if the app is never opened.
@@ -212,8 +214,9 @@ AlarmPlan planAlarms({
       final dateKey = civilDateKey(day);
       for (final medication in active) {
         for (final time in medication.timesOn(day)) {
-          result.add(
-              _Occurrence(medication, time, dateKey, _at(location, day, time)));
+          final instant = medication.occurrenceAt?.call(day, time);
+          result.add(_Occurrence(medication, time, dateKey,
+              instant == null ? _at(location, day, time) : tz.TZDateTime.from(instant, location)));
         }
       }
     }
