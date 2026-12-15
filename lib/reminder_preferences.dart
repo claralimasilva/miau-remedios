@@ -1,0 +1,118 @@
+/// Reminder preferences and exact daily interval suggestions.
+library;
+
+enum ReminderMode {
+  miau('Som Miau'),
+  alarm('Alarme'),
+  both('Miau + alarme'),
+  silent('Apenas notificação');
+
+  const ReminderMode(this.label);
+  final String label;
+
+  bool get isLoud => this == alarm || this == both;
+
+  static ReminderMode fromStorage(Object? value) => values.firstWhere(
+        (mode) => mode.name == value,
+        orElse: () => miau,
+      );
+}
+
+class IntervalSuggestion {
+  const IntervalSuggestion(this.minutes, this.duringSleep);
+  final List<int> minutes;
+  final int duringSleep;
+}
+
+/// The current agenda repeats civil-time slots every day. Only intervals
+/// dividing 24 hours can be represented without silently changing spacing.
+/// No prescription or medication-specific assumptions are made.
+IntervalSuggestion? suggestDailyInterval({
+  required int intervalMinutes,
+  required int wakeMinute,
+  required int sleepMinute,
+}) {
+  const day = 1440;
+  if (intervalMinutes < 1 ||
+      intervalMinutes > day ||
+      day % intervalMinutes != 0 ||
+      wakeMinute < 0 ||
+      wakeMinute >= day ||
+      sleepMinute < 0 ||
+      sleepMinute >= day ||
+      wakeMinute == sleepMinute) {
+    return null;
+  }
+  bool awake(int minute) => wakeMinute < sleepMinute
+      ? minute >= wakeMinute && minute < sleepMinute
+      : minute >= wakeMinute || minute < sleepMinute;
+  IntervalSuggestion? best;
+  for (var offset = 0; offset < intervalMinutes; offset++) {
+    final times = [
+      for (var i = 0; i < day ~/ intervalMinutes; i++)
+        (wakeMinute + offset + i * intervalMinutes) % day,
+    ]..sort();
+    final count = times.where((minute) => !awake(minute)).length;
+    if (best == null || count < best.duringSleep) {
+      best = IntervalSuggestion(List.unmodifiable(times), count);
+      if (count == 0) break;
+    }
+  }
+  return best;
+}
+
+class ContinuousIntervalSuggestion {
+  const ContinuousIntervalSuggestion(
+      this.intervalMinutes, this.anchor, this.preview, this.duringSleep);
+  final int intervalMinutes;
+  final DateTime anchor;
+  final List<DateTime> preview;
+  final int duringSleep;
+}
+
+/// Score possible first doses over seven days, never shift later doses.
+ContinuousIntervalSuggestion? suggestContinuousInterval({
+  required int intervalMinutes,
+  required int wakeMinute,
+  required int sleepMinute,
+  required DateTime notBefore,
+}) {
+  if (intervalMinutes < 1 ||
+      intervalMinutes > 10080 ||
+      wakeMinute < 0 ||
+      wakeMinute >= 1440 ||
+      sleepMinute < 0 ||
+      sleepMinute >= 1440 ||
+      wakeMinute == sleepMinute) {
+    return null;
+  }
+  final start = DateTime(notBefore.year, notBefore.month, notBefore.day,
+          notBefore.hour, notBefore.minute)
+      .add(const Duration(minutes: 1));
+  final end = start.add(const Duration(days: 7));
+  final step = Duration(minutes: intervalMinutes);
+  bool awake(DateTime at) {
+    final minute = at.hour * 60 + at.minute;
+    return wakeMinute < sleepMinute
+        ? minute >= wakeMinute && minute < sleepMinute
+        : minute >= wakeMinute || minute < sleepMinute;
+  }
+
+  ContinuousIntervalSuggestion? best;
+  // Compare equal numbers of occurrences (not a shorter treatment window).
+  final count = (end.difference(start).inMinutes ~/ intervalMinutes)
+      .clamp(1, 10080)
+      .toInt();
+  final offsets = intervalMinutes < 1440 ? intervalMinutes : 1440;
+  for (var offset = 0; offset < offsets; offset++) {
+    final anchor = start.add(Duration(minutes: offset));
+    final preview = [for (var i = 0; i < count; i++) anchor.add(step * i)];
+    final sleeping = preview.where((at) => !awake(at)).length;
+    if (best == null || sleeping < best.duringSleep) {
+      best = ContinuousIntervalSuggestion(
+          intervalMinutes, anchor, preview, sleeping);
+      if (sleeping == 0) break;
+    }
+  }
+  return best;
+}

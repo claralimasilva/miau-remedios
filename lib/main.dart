@@ -24,7 +24,10 @@ import 'package:intl/intl.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:timezone/timezone.dart' as tz;
 
+import 'reminder_preferences.dart';
+
 part 'notifications/notification_service.dart';
+part 'screens/alarm_screen.dart';
 part 'app_update_service.dart';
 part 'models/medication.dart';
 part 'store/medication_store.dart';
@@ -168,7 +171,13 @@ Future<void> main() async {
 
   // As notificações são opcionais para a interface funcionar. Se o plugin
   // falhar em algum aparelho, o app continua abrindo normalmente.
-  NotificationService.initialize().catchError((Object error, StackTrace stack) {
+  NotificationService.initialize().then((_) async {
+    final details = await notifications.getNotificationAppLaunchDetails();
+    final response = details?.notificationResponse;
+    if (details?.didNotificationLaunchApp == true && response != null) {
+      NotificationService.handleNotificationResponse(response);
+    }
+  }).catchError((Object error, StackTrace stack) {
     debugPrint('Não foi possível inicializar as notificações.');
   });
 }
@@ -180,6 +189,7 @@ class RemediosApp extends StatelessWidget {
   Widget build(BuildContext context) => AnimatedBuilder(
         animation: store,
         builder: (context, _) => MaterialApp(
+          navigatorKey: _alarmNavigatorKey,
           title: 'Miau Remédios',
           locale: const Locale('pt', 'BR'),
           supportedLocales: const [Locale('pt', 'BR')],
@@ -845,6 +855,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
               PopupMenuItem(
                   value: 'missed', child: Text('Marcar como esquecida')),
               PopupMenuDivider(),
+              PopupMenuItem(value: '5', child: Text('Adiar 5 minutos')),
               PopupMenuItem(value: '10', child: Text('Adiar 10 minutos')),
               PopupMenuItem(value: '15', child: Text('Adiar 15 minutos')),
               PopupMenuItem(value: '30', child: Text('Adiar 30 minutos')),
@@ -986,7 +997,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                       leading: Icon(Icons.medication_outlined, color: pink),
                       title: Text(item.name),
                       subtitle: Text(
-                          '${item.amount} · ${item.isAsNeeded ? 'uso eventual' : item.times.join(' / ')}'),
+                          '${item.amount} · ${item.isAsNeeded ? 'uso eventual' : item.isContinuous ? 'intervalo de ${item.currentVersion.intervalMinutes} min' : item.times.join(' / ')}'),
                       onTap: () => Navigator.pop(dialogContext, item),
                     ))
                 .toList(),
@@ -1000,14 +1011,24 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       ),
     );
     if (medication == null || !mounted) return;
-    // As-needed use has no schedule: the record uses the actual time.
-    final scheduledTime = medication.isAsNeeded
+    final takenAt = await _chooseTakenDateTime(initial: _historyDate);
+    if (takenAt == null || !mounted) return;
+    final slots = medication.timesOn(takenAt);
+    final historicalAsNeeded =
+        medication.schedules.versionOn(takenAt)?.schedule.isAsNeeded ?? false;
+    if (!historicalAsNeeded && slots.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Não há uma dose prevista nessa data.')),
+      );
+      return;
+    }
+    final scheduledTime = historicalAsNeeded
         ? null
         : await showMiauDialog<String>(
             context: context,
             builder: (dialogContext) => SimpleDialog(
-              title: Text('Qual horário da dose?'),
-              children: medication.times
+              title: const Text('Qual horário da dose?'),
+              children: slots
                   .map((time) => SimpleDialogOption(
                         onPressed: () => Navigator.pop(dialogContext, time),
                         child: Text(time),
@@ -1015,9 +1036,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                   .toList(),
             ),
           );
-    if ((scheduledTime == null && !medication.isAsNeeded) || !mounted) return;
-    final takenAt = await _chooseTakenDateTime(initial: _historyDate);
-    if (takenAt == null || !mounted) return;
+    if ((scheduledTime == null && !historicalAsNeeded) || !mounted) return;
     final recorded = await store.recordDose(medication, takenAt,
         scheduledTime: scheduledTime);
     if (!recorded && mounted) {
@@ -2014,7 +2033,9 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                             color: blush,
                             borderRadius: pw.BorderRadius.circular(8)),
                         child: pw.Text(
-                            'Horários: ${medication.times.join(' • ')}',
+                            medication.isContinuous
+                                ? 'Intervalo contínuo: ${medication.currentVersion.intervalMinutes} min'
+                                : 'Horários: ${medication.times.join(' • ')}',
                             style:
                                 const pw.TextStyle(color: ink, fontSize: 7.5)),
                       ),
@@ -2736,6 +2757,22 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                         icon: const Icon(Icons.notifications_active_outlined),
                         label: const Text('Ativar notificações e alarmes'),
                       )),
+                  const SizedBox(height: 6),
+                  DropdownButtonFormField<ReminderMode>(
+                    initialValue: store.defaultReminderMode,
+                    isExpanded: true,
+                    decoration: const InputDecoration(
+                        labelText: 'Lembrete padrão para novos remédios'),
+                    items: [
+                      for (final mode in ReminderMode.values)
+                        DropdownMenuItem(value: mode, child: Text(mode.label)),
+                    ],
+                    onChanged: (mode) async {
+                      if (mode == null) return;
+                      await store.setDefaultReminderMode(mode);
+                      if (dialogContext.mounted) setDialogState(() {});
+                    },
+                  ),
                   const SizedBox(height: 6),
                   Align(
                       alignment: Alignment.centerLeft,

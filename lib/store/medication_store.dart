@@ -52,6 +52,8 @@ class MedicationStore extends ChangeNotifier {
       final prefs = await SharedPreferences.getInstance();
       await prefs.reload(); // Lê também alterações feitas pelo widget nativo.
       profileName = prefs.getString(_profileKey) ?? '';
+      defaultReminderMode =
+          ReminderMode.fromStorage(prefs.getString('default_reminder_mode'));
       themePreference = prefs.getString(_themeKey) ?? 'system';
       coins = prefs.getInt(_coinsKey) ?? 0;
       ownedItems = (prefs.getStringList(_ownedKey) ?? ['default']).toSet();
@@ -268,9 +270,25 @@ class MedicationStore extends ChangeNotifier {
 
   Future<void> snoozeDose(Medication medication, String scheduledTime,
       String dateKey, int minutes) async {
-    if (![10, 15, 30].contains(minutes)) return;
+    if (![5, 10, 15, 30].contains(minutes)) return;
+    final current = items.where((m) => m.id == medication.id).firstOrNull;
+    final date = DateTime.tryParse(dateKey);
+    if (current == null ||
+        date == null ||
+        !current.timesOn(date).contains(scheduledTime) ||
+        recordFor(current, date, scheduledTime) != null) {
+      throw StateError('Esta dose não está mais pendente.');
+    }
     await NotificationService.scheduleSnooze(
-        medication, scheduledTime, dateKey, minutes);
+        current, scheduledTime, dateKey, minutes);
+  }
+
+  ReminderMode defaultReminderMode = ReminderMode.miau;
+
+  Future<void> setDefaultReminderMode(ReminderMode value) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString('default_reminder_mode', value.name);
+    defaultReminderMode = value;
   }
 
   Future<void> handleNotificationAction(NotificationResponse response) async {
