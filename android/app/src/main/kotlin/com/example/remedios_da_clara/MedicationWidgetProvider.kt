@@ -36,7 +36,10 @@ class MedicationWidgetProvider : AppWidgetProvider() {
         internal fun occurrencesOn(prefs: android.content.SharedPreferences, dateKey: String): List<JSONObject>? {
             val raw = prefs.getString(KEY_OCCURRENCES, null) ?: return null
             return try {
-                val days = JSONObject(raw).getJSONObject("days")
+                val snapshot = JSONObject(raw)
+                val zone = snapshot.optString("zone")
+                if (zone.isNotEmpty() && zone != java.util.TimeZone.getDefault().id) return null
+                val days = snapshot.getJSONObject("days")
                 if (!days.has(dateKey)) return null
                 val list = days.getJSONArray(dateKey)
                 (0 until list.length()).mapNotNull { list.optJSONObject(it) }
@@ -50,6 +53,14 @@ class MedicationWidgetProvider : AppWidgetProvider() {
             val ids = manager.getAppWidgetIds(ComponentName(context, MedicationWidgetProvider::class.java))
             if (ids.isNotEmpty()) MedicationWidgetProvider().onUpdate(context, manager, ids)
         }
+
+        private fun utcOf(row: JSONObject): Long? =
+            if (row.has("occurrenceUtc") && !row.isNull("occurrenceUtc")) row.getLong("occurrenceUtc") else null
+
+        private fun sameDose(record: JSONObject, id: Int, dateKey: String, time: String, utc: Long?): Boolean =
+            record.optInt("medicationId", -1) == id &&
+                if (utc != null) utcOf(record) == utc else utcOf(record) == null &&
+                    record.optString("dateKey") == dateKey && record.optString("scheduledTime") == time
 
         fun todayKey(): String = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
 
@@ -79,10 +90,10 @@ class MedicationWidgetProvider : AppWidgetProvider() {
             }
         }
 
-        private fun scheduleWidgetRefresh(context: Context, widgetId: Int, time: String) {
+        private fun scheduleWidgetRefresh(context: Context, widgetId: Int, time: String, utc: Long?) {
             val parts = time.split(":")
             if (parts.size != 2) return
-            val trigger = java.util.Calendar.getInstance().apply {
+            val trigger = utc?.plus(60_000L) ?: java.util.Calendar.getInstance().apply {
                 set(java.util.Calendar.HOUR_OF_DAY, parts[0].toInt())
                 set(java.util.Calendar.MINUTE, parts[1].toInt())
                 set(java.util.Calendar.SECOND, 0)
@@ -153,7 +164,7 @@ class MedicationWidgetProvider : AppWidgetProvider() {
         }
     }
 
-    internal fun markDose(context: Context, medicationId: Int, time: String, dateKey: String) {
+    internal fun markDose(context: Context, medicationId: Int, time: String, dateKey: String, utc: Long? = null) {
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val medications = try { JSONArray(prefs.getString(KEY_MEDICATIONS, "[]")) } catch (_: Exception) { JSONArray() }
         val history = try { JSONArray(prefs.getString(KEY_HISTORY, "[]")) } catch (_: Exception) { JSONArray() }
@@ -165,9 +176,10 @@ class MedicationWidgetProvider : AppWidgetProvider() {
         val medication = med ?: return
         val dayDoses = occurrencesOn(prefs, dateKey)
         val occurrence = dayDoses?.firstOrNull {
-            it.optInt("medicationId", -1) == medicationId && it.optString("time") == time
+            it.optInt("medicationId", -1) == medicationId &&
+                if (utc != null) utcOf(it) == utc else utcOf(it) == null && it.optString("time") == time
         }
-        if (occurrence == null) {
+        if (occurrence == null || (utc != null && utc > System.currentTimeMillis())) {
             // Not an expected dose for that day (or data not written yet).
             updateAllWidgets(context)
             return
@@ -178,8 +190,12 @@ class MedicationWidgetProvider : AppWidgetProvider() {
         var existingTakenRecord: JSONObject? = null
         for (i in 0 until history.length()) {
             val record = history.optJSONObject(i) ?: continue
-            val same = record.optInt("medicationId", -1) == medicationId &&
-                record.optString("dateKey") == dateKey && record.optString("scheduledTime") == time
+            if (utc != null && utcOf(record) == null && sameDose(record, medicationId, dateKey, time, null)) {
+                // Legacy row cannot safely be assigned to either repeated instant.
+                updateAllWidgets(context)
+                return
+            }
+            val same = sameDose(record, medicationId, dateKey, time, utc)
             if (same && record.optString("status", "taken") == "taken") {
                 alreadyTaken = true
                 if (existingTakenRecord == null) existingTakenRecord = record
@@ -209,6 +225,7 @@ class MedicationWidgetProvider : AppWidgetProvider() {
             put("amount", medication.optString("amount", ""))
             put("scheduledTime", time)
             put("dateKey", dateKey)
+            if (utc != null) put("occurrenceUtc", utc)
             put("takenAt", takenAt)
             put("coinsAwarded", true)
             put("stockConsumed", consumed)
@@ -218,14 +235,12 @@ class MedicationWidgetProvider : AppWidgetProvider() {
         updatedToSortedHistory(updated).forEach { orderedHistory.put(it) }
 
         val times = dayDoses.orEmpty().filter { it.optInt("medicationId", -1) == medicationId }
-            .map { it.optString("time") }
         var allTaken = dateKey == today && times.isNotEmpty()
         for (slot in times) {
             var found = false
             for (j in 0 until updated.length()) {
                 val record = updated.optJSONObject(j) ?: continue
-                if (record.optInt("medicationId", -1) == medicationId &&
-                    record.optString("dateKey") == today && record.optString("scheduledTime") == slot &&
+                if (sameDose(record, medicationId, today, slot.optString("time"), utcOf(slot)) &&
                     record.optString("status", "taken") == "taken") { found = true; break }
             }
             if (!found) allTaken = false
@@ -268,7 +283,7 @@ class MedicationWidgetProvider : AppWidgetProvider() {
         val todayDoses = occurrencesOn(prefs, today)
         val now = java.util.Calendar.getInstance()
         val nowMinutes = now.get(java.util.Calendar.HOUR_OF_DAY) * 60 + now.get(java.util.Calendar.MINUTE)
-        data class Slot(val id: Int, val name: String, val amount: String, val time: String, val minutes: Int)
+        data class Slot(val id: Int, val name: String, val amount: String, val time: String, val minutes: Int, val utc: Long?)
         val slots = mutableListOf<Slot>()
         var takenCount = 0
         var total = 0
@@ -276,6 +291,7 @@ class MedicationWidgetProvider : AppWidgetProvider() {
         for (dose in todayDoses.orEmpty()) {
             val medicationId = dose.optInt("medicationId", -1)
             val time = dose.optString("time")
+            val utc = utcOf(dose)
             val parts = time.split(":")
             if (medicationId < 0 || parts.size != 2) continue
             val minutes = (parts[0].toIntOrNull() ?: continue) * 60 + (parts[1].toIntOrNull() ?: continue)
@@ -283,18 +299,22 @@ class MedicationWidgetProvider : AppWidgetProvider() {
             var status: String? = null
             for (k in 0 until history.length()) {
                 val record = history.optJSONObject(k) ?: continue
-                if (record.optInt("medicationId", -1) == medicationId &&
-                    record.optString("dateKey") == today && record.optString("scheduledTime") == time) {
+                if (sameDose(record, medicationId, today, time, utc)) {
                     status = record.optString("status", "taken"); break
                 }
             }
             if (status == "taken") takenCount++
             if (status == null) slots.add(Slot(medicationId,
-                dose.optString("name", "Medicamento"), dose.optString("amount", ""), time, minutes))
+                dose.optString("name", "Medicamento"), dose.optString("amount", ""), time, minutes, utc))
         }
-        slots.sortBy { it.minutes }
+        slots.sortBy { slot -> slot.utc ?: (java.util.Calendar.getInstance().apply {
+            set(java.util.Calendar.HOUR_OF_DAY, slot.minutes / 60)
+            set(java.util.Calendar.MINUTE, slot.minutes % 60)
+            set(java.util.Calendar.SECOND, 0)
+            set(java.util.Calendar.MILLISECOND, 0)
+        }.timeInMillis) }
         val next = slots.firstOrNull()
-        val due = next != null && next.minutes < nowMinutes
+        val due = next != null && (next.utc?.let { it <= System.currentTimeMillis() } ?: (next.minutes < nowMinutes))
         val views = RemoteViews(context.packageName, R.layout.medication_widget)
         views.setInt(R.id.widget_root, "setBackgroundResource",
             if (dark) R.drawable.widget_background_dark else R.drawable.widget_background_light)
@@ -337,7 +357,7 @@ class MedicationWidgetProvider : AppWidgetProvider() {
             views.setTextViewText(R.id.widget_caption, "Miau Remédios")
             views.setViewVisibility(R.id.widget_take_button, View.GONE)
         } else {
-            if (due) cancelWidgetRefresh(context, widgetId) else scheduleWidgetRefresh(context, widgetId, next.time)
+            if (due) cancelWidgetRefresh(context, widgetId) else scheduleWidgetRefresh(context, widgetId, next.time, next.utc)
             views.setTextViewText(R.id.widget_title, if (due) "Hora do medicamento" else "Próxima dose")
             views.setTextViewText(R.id.widget_medication, next.name + " · " + next.amount)
             views.setTextViewText(R.id.widget_time, next.time)
@@ -351,7 +371,8 @@ class MedicationWidgetProvider : AppWidgetProvider() {
                     putExtra("medicationId", next.id)
                     putExtra("scheduledTime", next.time)
                     putExtra("dateKey", today)
-                    data = android.net.Uri.parse("miau://dose/" + next.id + "/" + next.time + "/" + today)
+                    next.utc?.let { putExtra("occurrenceUtc", it) }
+                    data = android.net.Uri.parse("miau://dose/" + next.id + "/" + (next.utc?.toString() ?: next.time + "/" + today))
                 }
                 val pending = PendingIntent.getBroadcast(context, widgetId, click,
                     PendingIntent.FLAG_UPDATE_CURRENT or
@@ -384,6 +405,7 @@ class MedicationWidgetActionReceiver : android.content.BroadcastReceiver() {
             MedicationWidgetProvider.updateAllWidgets(context)
             return
         }
-        if (id >= 0) MedicationWidgetProvider().markDose(context, id, time, date)
+        val utc = if (intent.hasExtra("occurrenceUtc")) intent.getLongExtra("occurrenceUtc", 0L) else null
+        if (id >= 0) MedicationWidgetProvider().markDose(context, id, time, date, utc)
     }
 }

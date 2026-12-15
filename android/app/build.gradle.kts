@@ -1,5 +1,15 @@
 
 import java.util.Properties
+import javax.inject.Inject
+import org.gradle.api.DefaultTask
+import org.gradle.api.file.DirectoryProperty
+import org.gradle.api.file.RegularFileProperty
+import org.gradle.api.tasks.InputFile
+import org.gradle.api.tasks.OutputDirectory
+import org.gradle.api.tasks.PathSensitive
+import org.gradle.api.tasks.PathSensitivity
+import org.gradle.api.tasks.TaskAction
+import org.gradle.process.ExecOperations
 
 plugins {
     id("com.android.application")
@@ -11,6 +21,60 @@ val signingFile = rootProject.file("key.properties")
 
 if (signingFile.exists()) {
     signingFile.inputStream().use { signingProps.load(it) }
+}
+
+// Register generated resources through the AGP Variant API. AGP 9 rejects
+// Provider instances in the legacy Android SourceSet API.
+abstract class GenerateCombinedAlarmTask : DefaultTask() {
+    @get:InputFile
+    @get:PathSensitive(PathSensitivity.RELATIVE)
+    abstract val meowFile: RegularFileProperty
+
+    @get:InputFile
+    @get:PathSensitive(PathSensitivity.RELATIVE)
+    abstract val alarmFile: RegularFileProperty
+
+    @get:InputFile
+    @get:PathSensitive(PathSensitivity.RELATIVE)
+    abstract val combineScript: RegularFileProperty
+
+    @get:OutputDirectory
+    abstract val outputDirectory: DirectoryProperty
+
+    @get:Inject
+    abstract val execOperations: ExecOperations
+
+    @TaskAction
+    fun generate() {
+        val output = outputDirectory.file("raw/miau_alarme_com_miau.wav").get().asFile
+        output.parentFile.mkdirs()
+        val source = meowFile.get().asFile.parentFile
+        check(alarmFile.get().asFile.parentFile == source) { "Alarm WAV files must share a directory" }
+        execOperations.exec {
+            commandLine("python3", combineScript.get().asFile.absolutePath,
+                source.absolutePath, output.absolutePath)
+        }.assertNormalExitValue()
+    }
+}
+
+val alarmSource = rootProject.file("../android-res/raw")
+val alarmCombineScript = rootProject.file("../scripts/combinar_alarmes.py")
+
+androidComponents {
+    onVariants(selector().all()) { variant ->
+        val generator = tasks.register<GenerateCombinedAlarmTask>(
+            "generate${variant.name.replaceFirstChar { it.uppercaseChar() }}CombinedAlarm"
+        ) {
+            meowFile.set(alarmSource.resolve("miau_alerta.wav"))
+            alarmFile.set(alarmSource.resolve("miau_alarme.wav"))
+            combineScript.set(alarmCombineScript)
+        }
+        // AGP assigns an independent output directory to each variant and
+        // wires the resource processing task to its generator automatically.
+        variant.sources.res?.addGeneratedSourceDirectory(
+            generator, GenerateCombinedAlarmTask::outputDirectory
+        )
+    }
 }
 
 android {
@@ -63,3 +127,4 @@ flutter {
 dependencies {
     coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")
 }
+

@@ -22,6 +22,7 @@ void main() {
       }, {}),
     );
     expect(plan.canCommit, isTrue);
+    expect(plan.payload['schemaVersion'], 3);
     expect((plan.payload['medications'] as Map).keys, containsAll(['a', 'b']));
   });
 

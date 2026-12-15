@@ -6,7 +6,8 @@ import 'package:remedios_da_clara/medication_schedule.dart';
 
 Future<Medication?> openDialog(WidgetTester tester,
     {Medication? medication,
-    Future<void> Function(WidgetTester tester)? edit}) async {
+    Future<void> Function(WidgetTester tester)? edit,
+    Future<int> Function()? readReservedAlarms}) async {
   Medication? result;
   await tester.pumpWidget(MaterialApp(
     home: Builder(
@@ -16,7 +17,10 @@ Future<Medication?> openDialog(WidgetTester tester,
             onPressed: () async {
               result = await showDialog<Medication>(
                 context: context,
-                builder: (_) => MedicationDialog(medication: medication),
+                builder: (_) => MedicationDialog(
+                  medication: medication,
+                  readReservedAlarms: readReservedAlarms ?? () async => 0,
+                ),
               );
             },
             child: const Text('abrir'),
@@ -114,6 +118,30 @@ void main() {
     expect(saved!.schedules.versions, hasLength(2));
     expect(saved.timesOn(DateTime(2020, 1, 1)), ['08:00'],
         reason: 'past days keep the daily schedule');
+  });
+
+  testWidgets('shared alarm capacity prevents saving an unsafe schedule',
+      (tester) async {
+    tester.view.physicalSize = const Size(1200, 2400);
+    addTearDown(tester.view.resetPhysicalSize);
+    final saved = await openDialog(tester, readReservedAlarms: () async => 384);
+    expect(saved, isNull);
+    expect(find.textContaining('O limite de lembretes do Android'),
+        findsOneWidget);
+    expect(find.text('Salvar'), findsOneWidget);
+  });
+
+  testWidgets('unavailable alarm count prevents an unverified save',
+      (tester) async {
+    tester.view.physicalSize = const Size(1200, 2400);
+    addTearDown(tester.view.resetPhysicalSize);
+    final saved = await openDialog(tester, readReservedAlarms: () async {
+      throw StateError('Native alarm service unavailable');
+    });
+    expect(saved, isNull);
+    expect(find.textContaining('Não foi possível verificar os lembretes'),
+        findsOneWidget);
+    expect(find.text('Salvar'), findsOneWidget);
   });
 
   testWidgets('saving without changes keeps the same versions', (tester) async {

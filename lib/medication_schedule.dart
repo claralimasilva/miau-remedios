@@ -2,6 +2,8 @@
 /// Date arithmetic uses civil dates rather than elapsed hours across DST.
 library;
 
+import 'package:timezone/timezone.dart' as tz;
+
 enum MedicationFrequency { daily, weekdays, interval, cycle, monthly, asNeeded }
 
 /// What a civil day means for a schedule.
@@ -251,10 +253,16 @@ class ScheduleVersion {
 
   /// The anchor is an instant, not a daily clock slot. The next dose never
   /// resets at midnight, and the prescribed duration is preserved.
-  List<DateTime> occurrencesOn(DateTime day) {
+  List<DateTime> occurrencesOn(DateTime day, {tz.Location? location}) {
     if (!isContinuous || !schedule.occursOn(day)) return const [];
-    final start = DateTime(day.year, day.month, day.day).toUtc();
-    final end = DateTime(day.year, day.month, day.day + 1).toUtc();
+    final start = (location == null
+            ? DateTime(day.year, day.month, day.day)
+            : tz.TZDateTime(location, day.year, day.month, day.day))
+        .toUtc();
+    final end = (location == null
+            ? DateTime(day.year, day.month, day.day + 1)
+            : tz.TZDateTime(location, day.year, day.month, day.day + 1))
+        .toUtc();
     final anchor = intervalAnchor!;
     final interval = Duration(minutes: intervalMinutes!);
     final elapsed = start.difference(anchor).inMicroseconds;
@@ -264,7 +272,8 @@ class ScheduleVersion {
     for (var at = anchor.add(interval * index);
         at.isBefore(end);
         at = at.add(interval)) {
-      result.add(at.toLocal());
+      result.add(
+          location == null ? at.toLocal() : tz.TZDateTime.from(at, location));
     }
     return result;
   }

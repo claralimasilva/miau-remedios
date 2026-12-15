@@ -83,11 +83,42 @@ class Medication {
 
   /// Slots with a reminder on [day] (local civil date), per the version
   /// that was in force on that day.
-  List<String> timesOn(DateTime day) => schedules.timesOn(day);
+  List<String> timesOn(DateTime day) =>
+      slotsOn(day).map((slot) => slot.time).toList();
+
+  /// Civil schedules keep a wall-clock identity. Continuous schedules retain
+  /// every instant, including two identical clock labels during a DST fold.
+  List<({String time, int? occurrenceUtc})> slotsOn(DateTime day) {
+    final version = schedules.versionOn(day);
+    if (version == null || !version.schedule.occursOn(day)) return [];
+    if (!version.isContinuous) {
+      return [
+        for (final time in version.times) (time: time, occurrenceUtc: null)
+      ];
+    }
+    return [
+      for (final at in version.occurrencesOn(day, location: localAlarmLocation))
+        (
+          time: formatTimeOfDay(TimeOfDay.fromDateTime(at)),
+          occurrenceUtc: at.millisecondsSinceEpoch
+        ),
+    ];
+  }
+
+  bool hasOccurrence(String dateKey, String time, int? occurrenceUtc) {
+    final day = DateTime.tryParse(dateKey);
+    if (day == null) return false;
+    if (occurrenceUtc == null) {
+      return slotsOn(day).any((s) => s.time == time && s.occurrenceUtc == null);
+    }
+    final local = tz.TZDateTime.fromMillisecondsSinceEpoch(
+        localAlarmLocation, occurrenceUtc);
+    return slotsOn(local).any((s) => s.occurrenceUtc == occurrenceUtc);
+  }
 
   /// Slots of [day] that count for adherence; pauses and as-needed never do.
   List<String> countedTimesOn(DateTime day) =>
-      schedules.countsOn(day) ? schedules.timesOn(day) : const [];
+      schedules.countsOn(day) ? timesOn(day) : const [];
   final String note;
   bool taken;
   String? takenDate;
@@ -123,24 +154,24 @@ class Medication {
   }
 
   /// What the alarm planner needs. The planner never computes schedules.
-  AlarmMedication toAlarmMedication(DateTime today) => AlarmMedication(
-        id: id,
-        name: name,
-        amount: amount,
-        timesOn: timesOn,
-        occurrenceAt: (day, time) {
-          final version = schedules.versionOn(day);
-          if (version == null || !version.isContinuous) return null;
-          return version
-              .occurrencesOn(day)
-              .where(
-                  (at) => formatTimeOfDay(TimeOfDay.fromDateTime(at)) == time)
-              .firstOrNull;
-        },
-        dailyTimes: schedules.repeatsDailyFrom(today)
-            ? schedules.versionOn(today)!.times
-            : const [],
-      );
+  AlarmMedication toAlarmMedication(DateTime today) {
+    final cache = <String, List<DateTime>>{};
+    return AlarmMedication(
+      id: id,
+      name: name,
+      amount: amount,
+      timesOn: timesOn,
+      continuousOn: (day, location) {
+        final version = schedules.versionOn(day);
+        if (version == null || !version.isContinuous) return null;
+        return cache.putIfAbsent('${location.name}:${civilDateKey(day)}',
+            () => version.occurrencesOn(day, location: location));
+      },
+      dailyTimes: schedules.repeatsDailyFrom(today)
+          ? schedules.versionOn(today)!.times
+          : const [],
+    );
+  }
 
   /// Same medication with another schedule history (edits keep the rest).
   Medication withSchedules(ScheduleHistory next) => Medication(
@@ -178,7 +209,9 @@ class Medication {
         'schedules': schedules.toJson(),
       };
 
-  factory Medication.fromJson(Map<String, dynamic> json) => Medication(
+  factory Medication.fromJson(Map<String, dynamic> json,
+          {bool strictSchedules = false}) =>
+      Medication(
         id: json['id'],
         name: json['name'],
         amount: json['amount'],
@@ -195,17 +228,23 @@ class Medication {
         unitsPerDose: (json['unitsPerDose'] as num?)?.toDouble() ?? 1.0,
         form: MedicationForm.fromStorage(json['form']),
         reminderMode: ReminderMode.fromStorage(json['reminderMode']),
-        schedules: _schedulesFromJson(json['schedules']),
+        schedules: _schedulesFromJson(json['schedules'],
+            strict: strictSchedules && json.containsKey('schedules')),
       );
 
   /// Invalid or missing schedules fall back to the legacy daily schedule
   /// built from `times`, so an unexpected file never hides a medication.
-  static ScheduleHistory? _schedulesFromJson(Object? raw) {
-    if (raw is! List || raw.isEmpty) return null;
+  static ScheduleHistory? _schedulesFromJson(Object? raw,
+      {bool strict = false}) {
+    if (raw is! List || raw.isEmpty) {
+      if (strict) throw const FormatException('Agenda inválida no backup.');
+      return null;
+    }
     try {
       return ScheduleHistory(raw.map((entry) =>
           ScheduleVersion.fromJson(Map<String, dynamic>.from(entry as Map))));
     } catch (_) {
+      if (strict) throw const FormatException('Agenda inválida no backup.');
       debugPrint('Agenda salva inválida; usando horários diários.');
       return null;
     }
@@ -220,6 +259,7 @@ class DoseRecord {
     required this.scheduledTime,
     required this.dateKey,
     this.takenAt,
+    this.occurrenceUtc,
     this.coinsAwarded = false,
     this.stockConsumed = 0,
     this.status = 'taken',
@@ -231,6 +271,9 @@ class DoseRecord {
   final String scheduledTime;
   final String dateKey;
   final DateTime? takenAt;
+  final int? occurrenceUtc;
+  String get identity =>
+      doseIdentity(medicationId, dateKey, scheduledTime, occurrenceUtc);
   final bool coinsAwarded;
   final double stockConsumed;
   final String status;
@@ -242,6 +285,7 @@ class DoseRecord {
         'scheduledTime': scheduledTime,
         'dateKey': dateKey,
         'takenAt': takenAt?.toIso8601String(),
+        if (occurrenceUtc != null) 'occurrenceUtc': occurrenceUtc,
         'coinsAwarded': coinsAwarded,
         'stockConsumed': stockConsumed,
         'status': status,
@@ -256,6 +300,7 @@ class DoseRecord {
         takenAt: json['takenAt'] == null
             ? null
             : DateTime.tryParse(json['takenAt'] as String),
+        occurrenceUtc: json['occurrenceUtc'] as int?,
         coinsAwarded: json['coinsAwarded'] as bool? ?? false,
         stockConsumed: (json['stockConsumed'] as num?)?.toDouble() ?? 0,
         status: json['status'] as String? ?? 'taken',
@@ -274,7 +319,12 @@ bool hasHistoricalScheduleMismatchForDay({
   return records.any((record) =>
       record.medicationId == medication.id &&
       record.dateKey == dateKey &&
-      !times.contains(record.scheduledTime));
+      (!times.contains(record.scheduledTime) ||
+          (medication.schedules
+                      .versionOn(DateTime.parse(dateKey))
+                      ?.isContinuous ==
+                  true &&
+              record.occurrenceUtc == null)));
 }
 
 /// Mantém um único registro por dose programada. Em caso de conflito, uma
@@ -283,8 +333,7 @@ bool hasHistoricalScheduleMismatchForDay({
 List<DoseRecord> deduplicateDoseRecords(Iterable<DoseRecord> records) {
   final byDose = <String, DoseRecord>{};
   for (final record in records) {
-    final key =
-        '${record.medicationId}:${record.dateKey}:${record.scheduledTime}';
+    final key = record.identity;
     final existing = byDose[key];
     if (existing == null) {
       byDose[key] = record;
@@ -403,6 +452,15 @@ List<DoseTimeSuggestion> buildDoseTimeSuggestions({
 }
 
 String doseDateKey(DateTime date) => DateFormat('yyyy-MM-dd').format(date);
+
+DateTime scheduledInstant(DateTime day, String time, int? occurrenceUtc) {
+  if (occurrenceUtc != null) {
+    return DateTime.fromMillisecondsSinceEpoch(occurrenceUtc, isUtc: true);
+  }
+  final parts = time.split(':');
+  return tz.TZDateTime(localAlarmLocation, day.year, day.month, day.day,
+      int.parse(parts[0]), int.parse(parts[1]));
+}
 
 /// Stable ID for each medication + daily time slot, so every alarm can coexist.
 int medicationAlarmId(int medicationId, String time) =>

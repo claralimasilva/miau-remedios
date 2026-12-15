@@ -6,7 +6,7 @@
 |---|---|
 | `main.dart` | Inicialização, tema, telas Início, Histórico e Relatórios, ponto de entrada em segundo plano `miauBackgroundReconcile` |
 | `models/medication.dart` | `Medication`, `DoseRecord`, formas de apresentação, sugestões de horário |
-| `store/medication_store.dart` | `MedicationStore`: persistência local, registro de doses, backup (`schemaVersion` 2), dados do widget |
+| `store/medication_store.dart` | `MedicationStore`: persistência local, registro de doses, backup (`schemaVersion` 3; importa 1/2), dados do widget |
 | `screens/medication_dialog.dart`, `screens/schedule_editor.dart` | Lista, cadastro e editor de frequência com prévia |
 | `notifications/notification_service.dart` | Notificações, adiamento, reconciliação de alarmes por diferença |
 | `mascot/` | Mascote, catálogo e loja |

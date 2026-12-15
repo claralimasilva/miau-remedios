@@ -103,8 +103,15 @@ class MedicationList extends StatelessWidget {
 }
 
 class MedicationDialog extends StatefulWidget {
-  const MedicationDialog({super.key, this.medication});
+  const MedicationDialog({
+    super.key,
+    this.medication,
+    this.readReservedAlarms = NotificationService.reservedPendingCount,
+  });
   final Medication? medication;
+
+  /// Native pending-alarm count, injectable for deterministic widget tests.
+  final Future<int> Function() readReservedAlarms;
   @override
   State<MedicationDialog> createState() => _MedicationDialogState();
 }
@@ -121,6 +128,7 @@ class _MedicationDialogState extends State<MedicationDialog> {
   late MedicationForm form;
   late ReminderMode reminderMode;
   String? validationError;
+  bool checkingAlarmBudget = false;
   int? continuousMinutes;
   DateTime? continuousAnchor;
   MedicationSchedule? schedule;
@@ -440,87 +448,137 @@ class _MedicationDialogState extends State<MedicationDialog> {
               onPressed: () => Navigator.pop(context), child: Text('Cancelar')),
           FilledButton(
             style: FilledButton.styleFrom(backgroundColor: pink),
-            onPressed: () {
-              final stockText = stockRemaining.text.trim();
-              double? parseQuantity(String value) =>
-                  double.tryParse(value.trim().replaceAll(',', '.'));
-              final stock = stockText.isEmpty ? null : parseQuantity(stockText);
-              final alert = parseQuantity(stockAlertAt.text);
-              final doseUnits = parseQuantity(unitsPerDose.text);
-              if (name.text.trim().isEmpty || amount.text.trim().isEmpty) {
-                setState(() => validationError =
-                    'Informe o nome e a dose do medicamento.');
-                return;
-              }
-              if ((stockText.isNotEmpty &&
-                      (stock == null || !stock.isFinite || stock < 0)) ||
-                  alert == null ||
-                  !alert.isFinite ||
-                  alert < 0 ||
-                  doseUnits == null ||
-                  !doseUnits.isFinite ||
-                  doseUnits <= 0 ||
-                  stockUnit.text.trim().isEmpty) {
-                setState(() => validationError =
-                    'Confira os valores do estoque e informe uma unidade válida.');
-                return;
-              }
-              final rules = schedule;
-              if (rules == null) {
-                setState(() =>
-                    validationError = scheduleError ?? 'Confira a frequência.');
-                return;
-              }
-              final previous = widget.medication;
-              final id = previous?.id ??
-                  DateTime.now().microsecondsSinceEpoch.remainder(2147483647);
-              final now = DateTime.now();
-              final today = DateTime(now.year, now.month, now.day);
-              final newTimes = times.map(formatTimeOfDay).toList();
-              // New medications start today at the earliest, so days before
-              // registration never become pending; a cycle keeps its anchor.
-              final version = ScheduleVersion(
-                effectiveFrom:
-                    previous == null && rules.start.isAfter(civilDay(today))
-                        ? rules.start
-                        : today,
-                schedule: rules,
-                times: newTimes,
-                intervalMinutes: continuousMinutes,
-                intervalAnchor: continuousAnchor,
-              );
-              final unchanged = previous != null &&
-                  previous.schedule.sameRulesAs(rules) &&
-                  previous.times.join() == newTimes.join() &&
-                  previous.currentVersion.intervalMinutes ==
-                      continuousMinutes &&
-                  previous.currentVersion.intervalAnchor == continuousAnchor;
-              final schedules = previous == null
-                  ? ScheduleHistory([version])
-                  : unchanged
-                      ? previous.schedules
-                      : previous.schedules.withVersion(version);
-              Navigator.pop(
-                  context,
-                  Medication(
-                    id: id,
-                    name: name.text.trim(),
-                    amount: amount.text.trim(),
-                    time: formatTimeOfDay(times.first),
-                    times: times.map(formatTimeOfDay).toList(),
-                    note: note.text.trim(),
-                    taken: previous?.taken ?? false,
-                    takenDate: previous?.takenDate,
-                    stockRemaining: stock,
-                    stockUnit: stockUnit.text.trim(),
-                    stockAlertAt: alert,
-                    unitsPerDose: doseUnits,
-                    form: form,
-                    reminderMode: reminderMode,
-                    schedules: schedules,
-                  ));
-            },
-            child: Text('Salvar'),
+            onPressed: checkingAlarmBudget
+                ? null
+                : () async {
+                    final stockText = stockRemaining.text.trim();
+                    double? parseQuantity(String value) =>
+                        double.tryParse(value.trim().replaceAll(',', '.'));
+                    final stock =
+                        stockText.isEmpty ? null : parseQuantity(stockText);
+                    final alert = parseQuantity(stockAlertAt.text);
+                    final doseUnits = parseQuantity(unitsPerDose.text);
+                    if (name.text.trim().isEmpty ||
+                        amount.text.trim().isEmpty) {
+                      setState(() => validationError =
+                          'Informe o nome e a dose do medicamento.');
+                      return;
+                    }
+                    if ((stockText.isNotEmpty &&
+                            (stock == null || !stock.isFinite || stock < 0)) ||
+                        alert == null ||
+                        !alert.isFinite ||
+                        alert < 0 ||
+                        doseUnits == null ||
+                        !doseUnits.isFinite ||
+                        doseUnits <= 0 ||
+                        stockUnit.text.trim().isEmpty) {
+                      setState(() => validationError =
+                          'Confira os valores do estoque e informe uma unidade válida.');
+                      return;
+                    }
+                    final rules = schedule;
+                    if (rules == null) {
+                      setState(() => validationError =
+                          scheduleError ?? 'Confira a frequência.');
+                      return;
+                    }
+                    final previous = widget.medication;
+                    final id = previous?.id ??
+                        DateTime.now()
+                            .microsecondsSinceEpoch
+                            .remainder(2147483647);
+                    final now = DateTime.now();
+                    final today = DateTime(now.year, now.month, now.day);
+                    final newTimes = times.map(formatTimeOfDay).toList();
+                    // New medications start today at the earliest, so days before
+                    // registration never become pending; a cycle keeps its anchor.
+                    final version = ScheduleVersion(
+                      effectiveFrom: previous == null &&
+                              rules.start.isAfter(civilDay(today))
+                          ? rules.start
+                          : today,
+                      schedule: rules,
+                      times: newTimes,
+                      intervalMinutes: continuousMinutes,
+                      intervalAnchor: continuousAnchor,
+                    );
+                    final unchanged = previous != null &&
+                        previous.schedule.sameRulesAs(rules) &&
+                        previous.times.join() == newTimes.join() &&
+                        previous.currentVersion.intervalMinutes ==
+                            continuousMinutes &&
+                        previous.currentVersion.intervalAnchor ==
+                            continuousAnchor;
+                    final schedules = previous == null
+                        ? ScheduleHistory([version])
+                        : unchanged
+                            ? previous.schedules
+                            : previous.schedules.withVersion(version);
+                    final candidate = Medication(
+                      id: id,
+                      name: name.text.trim(),
+                      amount: amount.text.trim(),
+                      time: formatTimeOfDay(times.first),
+                      times: times.map(formatTimeOfDay).toList(),
+                      note: note.text.trim(),
+                      taken: previous?.taken ?? false,
+                      takenDate: previous?.takenDate,
+                      stockRemaining: stock,
+                      stockUnit: stockUnit.text.trim(),
+                      stockAlertAt: alert,
+                      unitsPerDose: doseUnits,
+                      form: form,
+                      reminderMode: reminderMode,
+                      schedules: schedules,
+                    );
+                    // Check the shared alarm budget before committing a new schedule.
+                    // Existing unchanged schedules can still be edited for stock/name.
+                    if (!unchanged) {
+                      final proposed = [
+                        for (final medication in store.items)
+                          if (medication.id != id) medication,
+                        candidate,
+                      ];
+                      final planNow = tz.TZDateTime.now(localAlarmLocation);
+                      setState(() => checkingAlarmBudget = true);
+                      int reserved;
+                      try {
+                        reserved = await widget.readReservedAlarms();
+                      } catch (_) {
+                        // Do not assume zero pending alarms when the platform cannot
+                        // confirm its current capacity.
+                        if (!mounted) return;
+                        setState(() {
+                          checkingAlarmBudget = false;
+                          validationError =
+                              'Não foi possível verificar os lembretes do Android. Tente novamente.';
+                        });
+                        return;
+                      }
+                      if (!mounted) return;
+                      setState(() => checkingAlarmBudget = false);
+                      final preview = planAlarms(
+                        medications: [
+                          for (final medication in proposed)
+                            medication.toAlarmMedication(now),
+                        ],
+                        handled: const <String>{},
+                        now: planNow,
+                        windowDays: minimumWindowDays,
+                        reservedPending: reserved + snoozeHeadroom,
+                      );
+                      if (!preview.complete) {
+                        setState(() => validationError =
+                            'O limite de lembretes do Android não comporta todos os horários. '
+                                'Não altere a prescrição para caber no limite; use outro recurso de lembrete.');
+                        return;
+                      }
+                    }
+                    Navigator.pop(context, candidate);
+                  },
+            child: Text(
+                checkingAlarmBudget ? 'Verificando lembretes...' : 'Salvar'),
           ),
         ],
       );
@@ -585,24 +643,16 @@ class _IntervalDialogState extends State<_IntervalDialog> {
   Widget build(BuildContext context) {
     final h = int.tryParse(hours.text);
     final m = int.tryParse(minutes.text);
-    final suggestion = h == null || m == null || h < 0 || m < 0 || m > 59
-        ? null
-        : suggestDailyInterval(
-            intervalMinutes: h * 60 + m,
-            wakeMinute: wake,
-            sleepMinute: sleep,
-          );
     final now = DateTime.now();
     final treatmentStart =
         DateTime(widget.start.year, widget.start.month, widget.start.day);
-    final continuous =
-        suggestion != null || h == null || m == null || h < 0 || m < 0 || m > 59
-            ? null
-            : suggestContinuousInterval(
-                intervalMinutes: h * 60 + m,
-                wakeMinute: wake,
-                sleepMinute: sleep,
-                notBefore: treatmentStart.isAfter(now) ? treatmentStart : now);
+    final continuous = h == null || m == null || h < 0 || m < 0 || m > 59
+        ? null
+        : suggestContinuousInterval(
+            intervalMinutes: h * 60 + m,
+            wakeMinute: wake,
+            sleepMinute: sleep,
+            notBefore: treatmentStart.isAfter(now) ? treatmentStart : now);
     return AlertDialog(
       title: const Text('Sugerir horários'),
       content: SingleChildScrollView(
@@ -637,26 +687,16 @@ class _IntervalDialogState extends State<_IntervalDialog> {
             icon: const Icon(Icons.bedtime_outlined),
             label: Text('Durmo às ${formatTimeOfDay(asTime(sleep))}'),
           ),
-          if (suggestion == null && continuous == null)
+          if (continuous == null)
             const Text(
                 'Informe um intervalo de 1 minuto a 7 dias e horários de sono distintos.')
-          else if (continuous != null) ...[
+          else ...[
             const Text(
-                'Os horários mudam a cada dia. O intervalo é mantido, inclusive à noite.'),
+                'O intervalo exato é mantido, inclusive à noite e em mudanças de horário.'),
             for (final at in continuous.preview.take(12))
               Text(DateFormat('dd/MM HH:mm').format(at)),
             Text(
                 '${continuous.duringSleep} dose(s) durante o sono na amostra analisada.'),
-          ] else if (suggestion != null) ...[
-            Text(
-              suggestion.minutes
-                  .map((value) => formatTimeOfDay(asTime(value)))
-                  .join(' · '),
-              style: const TextStyle(fontWeight: FontWeight.bold),
-            ),
-            Text(suggestion.duringSleep == 0
-                ? 'Nenhuma dose no horário de sono.'
-                : '${suggestion.duringSleep} dose(s) no horário de sono. Não é possível evitar todas mantendo o intervalo.'),
           ],
           const SizedBox(height: 8),
           const Text(
@@ -669,7 +709,7 @@ class _IntervalDialogState extends State<_IntervalDialog> {
           child: const Text('Cancelar'),
         ),
         FilledButton(
-          onPressed: suggestion == null && continuous == null
+          onPressed: continuous == null
               ? null
               : () async {
                   await widget.prefs.setInt('reminder_wake_minute', wake);
@@ -677,12 +717,10 @@ class _IntervalDialogState extends State<_IntervalDialog> {
                   if (context.mounted) {
                     Navigator.pop(
                         context,
-                        continuous != null
-                            ? _IntervalDraft(
-                                [TimeOfDay.fromDateTime(continuous.anchor)],
-                                continuous)
-                            : _IntervalDraft(
-                                suggestion!.minutes.map(asTime).toList()));
+                        _IntervalDraft(
+                          [TimeOfDay.fromDateTime(continuous.anchor)],
+                          continuous,
+                        ));
                   }
                 },
           child: const Text('Aplicar horários'),

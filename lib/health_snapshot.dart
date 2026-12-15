@@ -3,6 +3,13 @@ import 'dart:convert';
 /// Stages a copy only. Never writes legacy preferences or schedules alarms.
 /// Legacy IDs remain unchanged until an atomic native migration is available.
 class HealthSnapshot {
+  // v3 is the first format that requires interval-aware clients. The
+  // structure remains readable from v1/v2; never emit the old version.
+  static const currentSchemaVersion = 3;
+
+  static bool supportsSnapshotVersion(Object? version) =>
+      version == 2 || version == currentSchemaVersion;
+
   static String occurrenceId(Map<String, dynamic> row) {
     final id = row['medicationId'];
     final day = row['dateKey'];
@@ -14,13 +21,20 @@ class HealthSnapshot {
         !RegExp(r'^(?:[01]\d|2[0-3]):[0-5]\d$').hasMatch(time)) {
       throw const FormatException('Ocorrência inválida.');
     }
+    final utc = row['occurrenceUtc'];
+    if (utc != null) {
+      if (utc is! int || utc.abs() > 8640000000000000) {
+        throw const FormatException('Instante de ocorrência inválido.');
+      }
+      return jsonEncode([id, 'utc', utc]);
+    }
     return jsonEncode([id, day, time]);
   }
 
   static Map<String, dynamic> stageLegacy(Map<String, dynamic> data) {
-    // Local backups: v1 (legacy) and v2 (medications carry `schedules`).
+    // v1: daily legacy; v2: schedule history; v3: interval-aware clients.
     if (data['format'] != 'miau-remedios-backup' ||
-        !const [1, 2].contains(data['schemaVersion'])) {
+        !const [1, 2, currentSchemaVersion].contains(data['schemaVersion'])) {
       throw const FormatException('Versão de backup incompatível.');
     }
     final copy = jsonDecode(jsonEncode(data)) as Map<String, dynamic>;
@@ -56,7 +70,7 @@ class HealthSnapshot {
         if (copy.containsKey(key)) key: copy[key],
     };
     return {
-      'schemaVersion': 2,
+      'schemaVersion': currentSchemaVersion,
       'medications': medications,
       'history': history,
       'preferences': preferences,
@@ -67,7 +81,7 @@ class HealthSnapshot {
   /// Tombstones are deliberately retained in the cloud snapshot, not in the
   /// local medication lists. Validate identities before handing it to the store.
   static Map<String, dynamic> restoreCandidate(Map<String, dynamic> snapshot) {
-    if (snapshot['schemaVersion'] != 2) {
+    if (!supportsSnapshotVersion(snapshot['schemaVersion'])) {
       throw const FormatException('Versão de backup incompatível.');
     }
     final medications = <Map<String, dynamic>>[];
@@ -110,8 +124,8 @@ class HealthSnapshot {
       ])
         if (preferences.containsKey(key)) key: preferences[key],
       'format': 'miau-remedios-backup',
-      // Local format v2 keeps medication `schedules`; the store accepts 1 and 2.
-      'schemaVersion': 2,
+      // Restores from older formats are upgraded without discarding fields.
+      'schemaVersion': currentSchemaVersion,
       'medications': medications,
       'history': history,
     })) as Map<String, dynamic>;

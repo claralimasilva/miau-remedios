@@ -43,3 +43,14 @@ flutter:
   # assets/images/ não entram no APK.
   assets:
     - assets/miau/
+    - assets/fonts/Quicksand-OFL.txt
+    - assets/fonts/Nunito-OFL.txt
+  fonts:
+    - family: Quicksand
+      fonts:
+        - asset: assets/fonts/Quicksand.ttf
+          weight: 700
+    - family: Nunito
+      fonts:
+        - asset: assets/fonts/Nunito.ttf
+          weight: 600

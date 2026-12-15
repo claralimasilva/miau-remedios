@@ -149,6 +149,74 @@ void main() {
       expect(mains.first.day, 14);
     });
 
+    test('window notice never exceeds global budget with repeating alarms', () {
+      final now = tz.TZDateTime(saoPaulo, 2026, 12, 14, 7);
+      final plan = planAlarms(
+        medications: [
+          daily(1, ['08:00', '09:00']),
+          everyOtherDay(2, ['10:00'])
+        ],
+        handled: {},
+        now: now,
+        budget: 2,
+      );
+      expect(plan.alarms.length, lessThanOrEqualTo(2));
+      expect(plan.complete, isFalse);
+      expect(plan.alarms.where((a) => a.kind == AlarmKind.windowEnd),
+          hasLength(1));
+    });
+
+    test('shared budget includes existing snoozes and test alarms', () {
+      final now = tz.TZDateTime(saoPaulo, 2026, 12, 14, 7);
+      final plan = planAlarms(
+        medications: [
+          daily(1, ['08:00']),
+          daily(2, ['09:00'])
+        ],
+        handled: {},
+        now: now,
+        budget: 4,
+        reservedPending: 3,
+      );
+      expect(plan.alarms, hasLength(1));
+      expect(plan.droppedMain, 1);
+      expect(plan.complete, isFalse);
+    });
+
+    test('repeated local times have distinct UTC alarms and handling', () {
+      final zone = resolveLocation('America/New_York');
+      final first = DateTime.utc(2026, 11, 1, 5, 30);
+      final second = DateTime.utc(2026, 11, 1, 6, 30);
+      final med = AlarmMedication(
+        id: 7,
+        name: 'Teste',
+        amount: '1',
+        timesOn: (_) => const [],
+        continuousOn: (day, _) =>
+            day.day == 1 && day.month == 11 ? [first, second] : [],
+      );
+      AlarmPlan plan(Set<String> handled) => planAlarms(
+          medications: [med],
+          handled: handled,
+          now: tz.TZDateTime(zone, 2026, 11, 1, 0),
+          windowDays: 2);
+      final mains =
+          plan({}).alarms.where((a) => a.kind == AlarmKind.occurrence).toList();
+      expect(mains, hasLength(2));
+      expect(mains.map((a) => a.payload['scheduledTime']), ['01:30', '01:30']);
+      expect(mains.map((a) => a.id).toSet(), hasLength(2));
+      final remaining = plan({
+        doseIdentity(7, '2026-11-01', '01:30', first.millisecondsSinceEpoch)
+      }).alarms.where((a) => a.kind == AlarmKind.occurrence);
+      expect(remaining.single.payload['occurrenceUtc'],
+          second.millisecondsSinceEpoch);
+      expect(
+          occurrenceAlarmId(7, '2026-11-01', '01:30',
+              occurrenceUtc: first.millisecondsSinceEpoch),
+          occurrenceAlarmId(7, '2026-10-31', '22:30',
+              occurrenceUtc: first.millisecondsSinceEpoch));
+    });
+
     test('as-needed medication never gets alarms', () {
       final now = tz.TZDateTime(saoPaulo, 2026, 12, 14, 7);
       final plan = planAlarms(

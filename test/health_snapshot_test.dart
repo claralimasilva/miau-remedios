@@ -23,11 +23,59 @@ void main() {
     final legacy = source();
     final snapshot = HealthSnapshot.stageLegacy(legacy);
     expect(legacy['schemaVersion'], 1);
-    expect(snapshot['schemaVersion'], 2);
+    expect(snapshot['schemaVersion'], 3);
     expect((snapshot['history'] as Map).length, 1);
     expect(snapshot['preferences'], {
       'ownedSkins': ['default']
     });
+  });
+
+  test('v3 preserves anchored intervals and rejects unknown snapshots', () {
+    final backup = {
+      ...source(),
+      'schemaVersion': 3,
+      'medications': [
+        {
+          'id': 1,
+          'schedules': [
+            {
+              'intervalMinutes': 480,
+              'intervalAnchor': '2026-12-15T11:00:00.000Z',
+              'times': ['08:00'],
+            }
+          ],
+        }
+      ],
+    };
+    final staged = HealthSnapshot.stageLegacy(backup);
+    expect(staged['schemaVersion'], 3);
+    expect(HealthSnapshot.restoreCandidate(staged)['medications'],
+        backup['medications']);
+    expect(
+        () => HealthSnapshot.restoreCandidate({
+              ...staged,
+              'schemaVersion': 4,
+            }),
+        throwsFormatException);
+  });
+
+  test('UTC identity survives zone changes and preserves repeated hours', () {
+    final backup = source();
+    final original = (backup['history'] as List).single as Map;
+    final first = <String, dynamic>{
+      ...Map<String, dynamic>.from(original),
+      'occurrenceUtc': 1793511000000,
+    };
+    final second = {...first, 'occurrenceUtc': 1793514600000};
+    final history = <Map<String, dynamic>>[first, second];
+    backup['history'] = history;
+    final staged = HealthSnapshot.stageLegacy(backup);
+    expect(staged['history'], hasLength(2));
+    expect(
+        HealthSnapshot.occurrenceId(first),
+        HealthSnapshot.occurrenceId(
+            {...first, 'dateKey': '2026-12-13', 'scheduledTime': '23:00'}));
+    expect(HealthSnapshot.restoreCandidate(staged)['history'], history);
   });
 
   test('conflicting duplicate requires local review', () {
@@ -60,14 +108,14 @@ void main() {
       ],
     };
     final staged = HealthSnapshot.stageLegacy(backup);
-    expect(staged['schemaVersion'], 2);
+    expect(staged['schemaVersion'], 3);
     final restored = HealthSnapshot.restoreCandidate(staged);
-    expect(restored['schemaVersion'], 2);
+    expect(restored['schemaVersion'], 3);
     expect(restored['medications'], backup['medications']);
     expect(restored['history'], backup['history']);
     // v1 still stages; unknown versions are refused.
-    expect(HealthSnapshot.stageLegacy(source())['schemaVersion'], 2);
-    expect(() => HealthSnapshot.stageLegacy({...source(), 'schemaVersion': 3}),
+    expect(HealthSnapshot.stageLegacy(source())['schemaVersion'], 3);
+    expect(() => HealthSnapshot.stageLegacy({...source(), 'schemaVersion': 4}),
         throwsFormatException);
   });
 }

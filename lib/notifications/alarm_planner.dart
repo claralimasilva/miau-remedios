@@ -21,6 +21,8 @@ const followUpIdEnd = 2073741823;
 /// Android keeps at most 500 alarms per app. Snoozes, the widget refresh and
 /// the daily background tick also need room.
 const defaultAlarmBudget = 400;
+// Keep free capacity for user-initiated snoozes and test alarms.
+const snoozeHeadroom = 16;
 const defaultWindowDays = 14;
 const minimumWindowDays = 2;
 
@@ -36,17 +38,38 @@ int _fnv(String value, int mask) {
 int dailyAlarmId(int medicationId, String time) =>
     (_fnv('$medicationId:$time', 0x7fffffff) % dailyAlarmIdMax) + 1;
 
-int occurrenceAlarmId(int medicationId, String dateKey, String time) =>
+/// Continuous occurrences use their absolute epoch milliseconds; civil slots
+/// retain the existing IDs for compatibility with repeating schedules.
+String doseIdentity(int medicationId, String dateKey, String time,
+        [int? occurrenceUtc]) =>
+    occurrenceUtc == null
+        ? '$medicationId:$dateKey:$time'
+        : '$medicationId:utc:$occurrenceUtc';
+
+int occurrenceAlarmId(int medicationId, String dateKey, String time,
+        {int? occurrenceUtc}) =>
     occurrenceIdStart +
-    _fnv('occ:$medicationId:$dateKey:$time', 0x3fffffff) %
+    _fnv('occ:${doseIdentity(medicationId, dateKey, time, occurrenceUtc)}',
+            0x3fffffff) %
         (occurrenceIdEnd - occurrenceIdStart + 1);
 
-int followUpAlarmId(int medicationId, String time, String dateKey, int stage) =>
-    followUpIdStart + _fnv('$medicationId:$time:$dateKey:$stage', 0x3fffffff);
+int followUpAlarmId(int medicationId, String time, String dateKey, int stage,
+        {int? occurrenceUtc}) =>
+    followUpIdStart +
+    _fnv(
+        occurrenceUtc == null
+            ? '$medicationId:$time:$dateKey:$stage'
+            : '$medicationId:utc:$occurrenceUtc:$stage',
+        0x3fffffff);
 
-int snoozeAlarmId(int medicationId, String time, String dateKey) =>
+int snoozeAlarmId(int medicationId, String time, String dateKey,
+        {int? occurrenceUtc}) =>
     snoozeIdStart +
-    (_fnv('snooze:$medicationId:$time:$dateKey', 0x3fffffff) %
+    (_fnv(
+            occurrenceUtc == null
+                ? 'snooze:$medicationId:$time:$dateKey'
+                : 'snooze:$medicationId:utc:$occurrenceUtc',
+            0x3fffffff) %
         (snoozeIdEnd - snoozeIdStart + 1));
 
 bool isSnoozeAlarmId(int id) => id >= snoozeIdStart && id <= snoozeIdEnd;
@@ -73,6 +96,7 @@ class AlarmMedication {
     required this.timesOn,
     this.dailyTimes = const [],
     this.occurrenceAt,
+    this.continuousOn,
     this.silent = false,
   });
 
@@ -81,6 +105,8 @@ class AlarmMedication {
   final String amount;
   final List<String> Function(DateTime day) timesOn;
   final DateTime? Function(DateTime day, String time)? occurrenceAt;
+  final List<DateTime>? Function(DateTime day, tz.Location location)?
+      continuousOn;
 
   /// Set when the schedule is daily with no end date and no future change:
   /// one repeating alarm per time survives even if the app is never opened.
@@ -141,7 +167,9 @@ class AlarmPlan {
 }
 
 class _Occurrence {
-  _Occurrence(this.medication, this.time, this.dateKey, this.at);
+  _Occurrence(this.medication, this.time, this.dateKey, this.at,
+      {this.occurrenceUtc});
+  final int? occurrenceUtc;
   final AlarmMedication medication;
   final String time;
   final String dateKey;
@@ -162,18 +190,36 @@ AlarmPlan planAlarms({
   required tz.TZDateTime now,
   int budget = defaultAlarmBudget,
   int windowDays = defaultWindowDays,
+  int reservedPending = 0,
 }) {
+  budget = (budget - reservedPending).clamp(0, defaultAlarmBudget).toInt();
   final location = now.location;
   final today = DateTime(now.year, now.month, now.day);
   DateTime dayAt(int offset) =>
       DateTime(today.year, today.month, today.day + offset);
-  bool isHandled(AlarmMedication m, String dateKey, String time) =>
-      handled.contains('${m.id}:$dateKey:$time');
+  bool isHandled(AlarmMedication m, String dateKey, String time, [int? utc]) =>
+      handled.contains(doseIdentity(m.id, dateKey, time, utc));
 
   final active = medications.where((m) => !m.silent).toList();
   final alarms = <PlannedAlarm>[];
+  final usedIds = <int>{};
   var used = 0;
   var droppedMain = 0;
+
+  final oneShot = active.where((m) => !m.repeatsDaily).toList();
+  bool hasDosesAhead(AlarmMedication m) {
+    for (var offset = 0; offset <= 366; offset++) {
+      if ((m.continuousOn?.call(dayAt(offset), location) ??
+              m.timesOn(dayAt(offset)))
+          .isNotEmpty) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  final needsNotice = oneShot.any(hasDosesAhead);
+  final noticeCost = needsNotice && budget > 0 ? 1 : 0;
 
   // 1. Repeating daily alarms: one per time, regardless of the window.
   for (final medication in active.where((m) => m.repeatsDaily)) {
@@ -183,13 +229,18 @@ AlarmPlan planAlarms({
           isHandled(medication, civilDateKey(today), time)) {
         first = _at(location, dayAt(1), time);
       }
-      if (used >= budget) {
+      if (used >= budget - noticeCost) {
+        droppedMain++;
+        continue;
+      }
+      final id = dailyAlarmId(medication.id, time);
+      if (!usedIds.add(id)) {
         droppedMain++;
         continue;
       }
       used++;
       alarms.add(PlannedAlarm(
-        id: dailyAlarmId(medication.id, time),
+        id: id,
         kind: AlarmKind.daily,
         at: first,
         title: 'Miau Remédios · Hora do remédio',
@@ -206,13 +257,23 @@ AlarmPlan planAlarms({
   }
 
   // 2. One-shot alarms for other schedules, shrinking the window to fit.
-  final oneShot = active.where((m) => !m.repeatsDaily).toList();
   List<_Occurrence> occurrencesFor(int days, {int fromOffset = 0}) {
     final result = <_Occurrence>[];
     for (var offset = fromOffset; offset < days; offset++) {
       final day = dayAt(offset);
       final dateKey = civilDateKey(day);
       for (final medication in active) {
+        final continuous = medication.continuousOn?.call(day, location);
+        if (continuous != null) {
+          for (final instant in continuous) {
+            final at = tz.TZDateTime.from(instant, location);
+            final time =
+                '${at.hour.toString().padLeft(2, '0')}:${at.minute.toString().padLeft(2, '0')}';
+            result.add(_Occurrence(medication, time, dateKey, at,
+                occurrenceUtc: at.millisecondsSinceEpoch));
+          }
+          continue;
+        }
         for (final time in medication.timesOn(day)) {
           final instant = medication.occurrenceAt?.call(day, time);
           result.add(_Occurrence(
@@ -232,20 +293,9 @@ AlarmPlan planAlarms({
   bool needsMain(_Occurrence o) =>
       !o.medication.repeatsDaily &&
       o.at.isAfter(now) &&
-      !isHandled(o.medication, o.dateKey, o.time);
+      !isHandled(o.medication, o.dateKey, o.time, o.occurrenceUtc);
 
   var window = windowDays;
-  // The "open the app" notice is needed only if some one-shot schedule still
-  // has doses ahead (inside or beyond the window), up to a year away.
-  bool hasDosesAhead(AlarmMedication m) {
-    for (var offset = 0; offset <= 366; offset++) {
-      if (m.timesOn(dayAt(offset)).isNotEmpty) return true;
-    }
-    return false;
-  }
-
-  final needsNotice = oneShot.any(hasDosesAhead);
-  final noticeCost = needsNotice ? 1 : 0;
   var mains = occurrencesFor(window).where(needsMain).toList();
   while (
       window > minimumWindowDays && used + mains.length + noticeCost > budget) {
@@ -253,14 +303,24 @@ AlarmPlan planAlarms({
     mains = occurrencesFor(window).where(needsMain).toList();
   }
   final room = (budget - used - noticeCost).clamp(0, budget);
+  tz.TZDateTime? firstUncovered = mains.length > room ? mains[room].at : null;
   if (mains.length > room) {
     droppedMain += mains.length - room;
     mains = mains.take(room).toList();
   }
   for (final o in mains) {
+    final id = occurrenceAlarmId(o.medication.id, o.dateKey, o.time,
+        occurrenceUtc: o.occurrenceUtc);
+    if (!usedIds.add(id)) {
+      droppedMain++;
+      if (firstUncovered == null || o.at.isBefore(firstUncovered)) {
+        firstUncovered = o.at;
+      }
+      continue;
+    }
     used++;
     alarms.add(PlannedAlarm(
-      id: occurrenceAlarmId(o.medication.id, o.dateKey, o.time),
+      id: id,
       kind: AlarmKind.occurrence,
       at: o.at,
       title: 'Miau Remédios · Hora do remédio',
@@ -269,6 +329,7 @@ AlarmPlan planAlarms({
         'medicationId': o.medication.id,
         'scheduledTime': o.time,
         'dateKey': o.dateKey,
+        if (o.occurrenceUtc != null) 'occurrenceUtc': o.occurrenceUtc,
         'kind': 'occurrence',
         'tz': location.name,
       },
@@ -276,19 +337,24 @@ AlarmPlan planAlarms({
   }
 
   DateTime? coveredUntil;
-  if (needsNotice) {
-    coveredUntil = dayAt(window);
+  if (noticeCost > 0) {
+    coveredUntil = firstUncovered ?? dayAt(window);
     final noticeDay = dayAt(window - 1);
     var at = tz.TZDateTime(
         location, noticeDay.year, noticeDay.month, noticeDay.day, 10);
-    if (!at.isAfter(now)) at = now.add(const Duration(minutes: 1));
+    if (firstUncovered != null && at.isAfter(firstUncovered)) {
+      at = firstUncovered.subtract(const Duration(minutes: 5));
+    }
+    if (!at.isAfter(now)) at = now.add(const Duration(seconds: 1));
     used++;
     alarms.add(PlannedAlarm(
       id: windowEndAlarmId,
       kind: AlarmKind.windowEnd,
       at: at,
       title: 'Miau Remédios · Lembretes',
-      body: 'Abra o Miau Remédios para manter os próximos lembretes agendados.',
+      body: droppedMain > 0
+          ? 'Algumas doses podem ficar sem aviso. Abra o app e use um lembrete alternativo.'
+          : 'Abra o Miau Remédios para manter os próximos lembretes agendados.',
       payload: {
         'kind': 'windowEnd',
         'until': civilDateKey(coveredUntil),
@@ -322,12 +388,13 @@ AlarmPlan planAlarms({
       };
   final followUps = <PlannedAlarm>[];
   for (final o in occurrencesFor(window, fromOffset: -1)) {
-    if (isHandled(o.medication, o.dateKey, o.time)) continue;
+    if (isHandled(o.medication, o.dateKey, o.time, o.occurrenceUtc)) continue;
     for (final s in stages) {
       final at = o.at.add(s.delay);
       if (!at.isAfter(now)) continue;
       followUps.add(PlannedAlarm(
-        id: followUpAlarmId(o.medication.id, o.time, o.dateKey, s.stage),
+        id: followUpAlarmId(o.medication.id, o.time, o.dateKey, s.stage,
+            occurrenceUtc: o.occurrenceUtc),
         kind: AlarmKind.followUp,
         at: at,
         title: s.title,
@@ -336,6 +403,7 @@ AlarmPlan planAlarms({
           'medicationId': o.medication.id,
           'scheduledTime': o.time,
           'dateKey': o.dateKey,
+          if (o.occurrenceUtc != null) 'occurrenceUtc': o.occurrenceUtc,
           'kind': 'followUp',
           'stage': s.stage,
           'tz': location.name,
@@ -345,9 +413,14 @@ AlarmPlan planAlarms({
   }
   followUps.sort((a, b) => a.at.compareTo(b.at));
   final followRoom = (budget - used).clamp(0, budget);
-  final droppedFollowUps =
-      followUps.length > followRoom ? followUps.length - followRoom : 0;
-  alarms.addAll(followUps.take(followRoom));
+  var addedFollowUps = 0;
+  for (final alarm in followUps) {
+    if (addedFollowUps >= followRoom) break;
+    if (!usedIds.add(alarm.id)) continue;
+    alarms.add(alarm);
+    addedFollowUps++;
+  }
+  final droppedFollowUps = followUps.length - addedFollowUps;
 
   return AlarmPlan(
     alarms: alarms,

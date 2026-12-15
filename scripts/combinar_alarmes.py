@@ -13,7 +13,8 @@ with wave.open(str(directory / "miau_alarme.wav"), "rb") as alarm:
     if (alarm.getnchannels(), alarm.getsampwidth(), alarm.getframerate()) != (2, 2, 44100):
         raise ValueError("miau_alarme.wav must be stereo PCM16 at 44100 Hz")
     alarm_frames = alarm.readframes(alarm.getnframes())
-with wave.open(str(directory / "miau_alarme_com_miau.wav"), "wb") as output:
+destination = Path(sys.argv[2]) if len(sys.argv) > 2 else directory / "miau_alarme_com_miau.wav"
+with wave.open(str(destination), "wb") as output:
     output.setparams((2, 2, 44100, 0, "NONE", "not compressed"))
     output.writeframes(b"".join(struct.pack("<hhhh", s, s, s, s)
                                  for (s,) in struct.iter_unpack("<h", samples)))
