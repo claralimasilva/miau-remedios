@@ -107,7 +107,7 @@ class MainActivity : FlutterActivity() {
         val cover = lockCover ?: return
         (cover.parent as? ViewGroup)?.removeView(cover)
         lockCover = null
-        findViewById<ViewGroup>(android.R.id.content)?.let { content ->
+        this@MainActivity.findViewById<ViewGroup>(android.R.id.content)?.let { content ->
             previousAccessibility?.let { content.importantForAccessibility = it }
             previousFocusability?.let { content.descendantFocusability = it }
         }
@@ -146,7 +146,7 @@ class MainActivity : FlutterActivity() {
             isFocusable = true
             // Prevent keyboard navigation and accessibility services from
             // reading the Flutter surface behind the generic lock screen.
-            findViewById<ViewGroup>(android.R.id.content)?.let { content ->
+            this@MainActivity.findViewById<ViewGroup>(android.R.id.content)?.let { content ->
                 previousAccessibility = content.importantForAccessibility
                 previousFocusability = content.descendantFocusability
                 content.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
