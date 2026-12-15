@@ -1,6 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
-import 'package:remedios_da_clara/health_cloud_repository.dart';
 import 'package:remedios_da_clara/health_envelope.dart';
 import 'package:remedios_da_clara/health_gateway_repository.dart';
 import 'package:remedios_da_clara/health_vault.dart';

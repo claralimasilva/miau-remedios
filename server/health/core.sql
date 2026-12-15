@@ -92,7 +92,7 @@ END $$;
 -- withdrawal before calling. No device capability is required. Idempotent,
 -- including when the previous response was lost or the old device is gone.
 CREATE FUNCTION miau_health_private.revoke_account(u uuid, s uuid)
-RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS $
+RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS $$
 BEGIN
   PERFORM miau_health_private.lock_session(u,s);
   UPDATE miau_health_private.state SET consent_version=0,
@@ -101,7 +101,7 @@ BEGIN
     WHERE user_id=u AND (consent_version<>0 OR payload IS NOT NULL);
   DELETE FROM miau_health_private.device WHERE user_id=u;
   RETURN jsonb_build_object('revoked',true);
-END $;
+END $$;
 
 -- Every operation checks live session, per-device credential and consent.
 -- Return only the current user's state. No unconditional upserts.
