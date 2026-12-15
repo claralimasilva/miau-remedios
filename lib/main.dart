@@ -1372,8 +1372,9 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         byDayUnrecorded.values.fold<int>(0, (sum, value) => sum + value);
     // Adherence counts only doses expected by the schedule in force that
     // day: as-needed use and cycle pauses neither help nor hurt it.
+    final adherenceLookup = DoseAdherenceLookup(store.items);
     int counted(List<DoseRecord> records) =>
-        records.where(store.countsForAdherence).length;
+        records.where(adherenceLookup.counts).length;
     final countedTaken = counted(takenRecords);
     final totalDue = countedTaken +
         counted(skippedRecords) +
@@ -1843,18 +1844,27 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         return a.scheduledTime.compareTo(b.scheduledTime);
       });
 
-    final taken = periodRecords.where((r) => r.status == 'taken').length;
-    final skipped = periodRecords.where((r) => r.status == 'skipped').length;
-    final missed = periodRecords.where((r) => r.status == 'missed').length;
-    // Same rule as the screen: as-needed use and pauses do not count.
-    final counted = periodRecords.where(store.countsForAdherence).toList();
-    final total = counted.length;
-    final adherence = total == 0
-        ? 0.0
-        : counted.where((r) => r.status == 'taken').length / total * 100;
+    final adherenceLookup = DoseAdherenceLookup(store.items);
+    final takenRecords = <DoseRecord>[];
+    var skipped = 0, missed = 0, total = 0, countedTaken = 0;
+    for (final record in periodRecords) {
+      final counts = adherenceLookup.counts(record);
+      if (counts) total++;
+      switch (record.status) {
+        case 'taken':
+          takenRecords.add(record);
+          if (counts) countedTaken++;
+        case 'skipped':
+          skipped++;
+        case 'missed':
+          missed++;
+      }
+    }
+    final taken = takenRecords.length;
+    final adherence = total == 0 ? 0.0 : countedTaken / total * 100;
     final suggestions = buildDoseTimeSuggestions(
       medications: store.items,
-      records: periodRecords.where((r) => r.status == 'taken'),
+      records: takenRecords,
     );
 
     const blush = pdf.PdfColor.fromInt(0xFFFFF3F7);
@@ -1924,8 +1934,14 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
           ),
         );
 
+    final dateFormat = DateFormat('dd/MM/yy');
+    final timeFormat = DateFormat('HH:mm');
+    final formattedDates = <String, String>{};
     final historyRows = periodRecords.map((record) {
-      final date = DateTime.tryParse(record.dateKey);
+      final dateLabel = formattedDates.putIfAbsent(record.dateKey, () {
+        final date = DateTime.tryParse(record.dateKey);
+        return date == null ? record.dateKey : dateFormat.format(date);
+      });
       final status = switch (record.status) {
         'taken' => 'Tomada',
         'skipped' => 'Pulada',
@@ -1933,13 +1949,11 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         _ => 'Sem confirmação',
       };
       return [
-        date == null ? record.dateKey : DateFormat('dd/MM/yy').format(date),
+        dateLabel,
         record.medicationName,
         record.amount.isEmpty ? '—' : record.amount,
         record.scheduledTime,
-        record.takenAt == null
-            ? '—'
-            : DateFormat('HH:mm').format(record.takenAt!),
+        record.takenAt == null ? '—' : timeFormat.format(record.takenAt!),
         status,
       ];
     }).toList();

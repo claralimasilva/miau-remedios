@@ -395,6 +395,26 @@ List<DoseRecord> deduplicateDoseRecords(Iterable<DoseRecord> records) {
   return result;
 }
 
+/// Operation-local lookup for reports with many records on the same day.
+/// Deleted medications keep counting, as in MedicationStore.
+class DoseAdherenceLookup {
+  DoseAdherenceLookup(Iterable<Medication> medications) {
+    for (final medication in medications) {
+      _medications.putIfAbsent(medication.id, () => medication);
+    }
+  }
+
+  final _medications = <int, Medication>{};
+  final _counts = <(int, String), bool>{};
+
+  bool counts(DoseRecord record) {
+    final medication = _medications[record.medicationId];
+    if (medication == null) return true;
+    return _counts.putIfAbsent((record.medicationId, record.dateKey),
+        () => medication.schedules.countsOn(DateTime.parse(record.dateKey)));
+  }
+}
+
 class DoseTimeSuggestion {
   const DoseTimeSuggestion({
     required this.medication,
