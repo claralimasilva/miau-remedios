@@ -167,6 +167,21 @@ class HealthVault {
 
   Future<void> clearRestoreJournal() => storage.delete(key: _restoreJournal);
 
+  String get _review => 'miau_health_review_v1_$accountId';
+
+  /// Reason codes only (never health data): why an automatic sync stopped
+  /// and needs the user's review in the account panel.
+  static const reviewConflict = 'conflict';
+  static const reviewDeleted = 'deleted';
+  static const reviewMissing = 'missing';
+
+  Future<void> markReviewNeeded(String reason) =>
+      storage.write(key: _review, value: reason);
+
+  Future<String?> readReviewNeeded() => storage.read(key: _review);
+
+  Future<void> clearReviewNeeded() => storage.delete(key: _review);
+
   Future<void> forgetLocalSecrets() async {
     if (await storage.read(key: _restoreJournal) != null) {
       throw StateError(
@@ -176,5 +191,6 @@ class HealthVault {
     await storage.delete(key: _consent);
     await storage.delete(key: _checkpoint);
     await storage.delete(key: _weekly);
+    await storage.delete(key: _review);
   }
 }

@@ -1,3 +1,4 @@
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:remedios_da_clara/health_cloud_repository.dart';
 import 'package:remedios_da_clara/health_envelope.dart';
@@ -57,6 +58,8 @@ Future<HealthCloudRepository> repository() async {
 }
 
 void main() {
+  setUp(() => FlutterSecureStorage.setMockInitialValues({}));
+
   test('comparison ignores export timestamps but detects medication edits', () {
     final a = legacy('original')..['exportedAt'] = 'old';
     final b = legacy('original')..['exportedAt'] = 'new';
@@ -79,7 +82,7 @@ void main() {
     );
     final remote = (await service.previewRestore())!;
     await service.restore(remote);
-    expect(local, legacy('remote'));
+    expect(local, {...legacy('remote'), 'schemaVersion': 2});
     expect(vault.journal, legacy('local'));
     expect(vault.saved?.revision, 1);
   });

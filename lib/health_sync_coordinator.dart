@@ -10,11 +10,18 @@ class PreparedHealthSync {
     required this.plan,
     required this.remoteRevision,
     required this.localSnapshot,
+    this.remoteSnapshot,
+    this.baseSnapshot,
   });
 
   final HealthSyncPlan plan;
   final int? remoteRevision;
   final Map<String, dynamic> localSnapshot;
+
+  /// Remote and base snapshots, for the review screen. Null when absent
+  /// (first upload, or recreation over a deletion marker).
+  final Map<String, dynamic>? remoteSnapshot;
+  final Map<String, dynamic>? baseSnapshot;
 
   bool get canCommit => plan.canCommit;
 
@@ -29,26 +36,42 @@ class HealthSyncCoordinator {
   final HealthCloudRepository repository;
 
   /// Never interpret a missing remote backup as consent to recreate a
-  /// previously deleted one. A first upload requires explicit confirmation.
+  /// previously deleted one. A first upload requires explicit confirmation,
+  /// and so does recreating a backup over a newer deletion marker.
   Future<PreparedHealthSync> prepare({
     required Map<String, dynamic> localBackup,
     required HealthCloudBackup? base,
     bool allowFirstUpload = false,
+    bool allowRecreate = false,
   }) async {
     final local = HealthSnapshot.stageLegacy(localBackup);
     final remote = await repository.read();
     if (remote == null) {
-      if (base != null || !allowFirstUpload) {
-        throw const HealthCloudConflict();
-      }
+      if (base != null) throw const HealthCloudBackupMissing();
+      if (!allowFirstUpload) throw const HealthCloudFirstUploadRequired();
       return PreparedHealthSync(
         plan: HealthSyncPlan(payload: local, conflicts: const {}),
         remoteRevision: null,
         localSnapshot: local,
       );
     }
-    if (base == null || remote.revision < base.revision) {
-      // A new device needs a separate, explicit restore preview.
+    if (remote.deleted) {
+      // A deletion is always newer than any snapshot it replaced.
+      if (base != null && base.revision >= remote.revision) {
+        throw const HealthCloudConflict();
+      }
+      if (!allowRecreate) throw HealthCloudBackupDeleted(remote.deletedAt);
+      return PreparedHealthSync(
+        plan: HealthSyncPlan(payload: local, conflicts: const {}),
+        remoteRevision: remote.revision,
+        localSnapshot: local,
+      );
+    }
+    // A new device needs a separate, explicit restore preview.
+    if (base == null) throw const HealthCloudRestoreRequired();
+    if (remote.revision < base.revision ||
+        (remote.revision == base.revision &&
+            !_same(remote.payload, base.payload))) {
       throw const HealthCloudConflict();
     }
     // Local absence only becomes a tombstone relative to a known base.
@@ -69,13 +92,15 @@ class HealthSyncCoordinator {
       plan: plan,
       remoteRevision: remote.revision,
       localSnapshot: local,
+      remoteSnapshot: remote.payload,
+      baseSnapshot: base.payload,
     );
   }
 
   /// Validates a candidate for explicit restoration on another device.
   Future<Map<String, dynamic>?> previewRestore() async {
     final remote = await repository.read();
-    if (remote == null) return null;
+    if (remote == null || remote.deleted) return null;
     return HealthSnapshot.restoreCandidate(remote.payload);
   }
 

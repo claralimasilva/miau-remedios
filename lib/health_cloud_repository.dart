@@ -12,10 +12,41 @@ class HealthCloudConflict implements Exception {
   const HealthCloudConflict();
 }
 
+/// The remote backup was deleted (tombstone) after this device's last sync.
+/// Recreating it requires explicit confirmation.
+class HealthCloudBackupDeleted extends HealthCloudConflict {
+  const HealthCloudBackupDeleted(this.deletedAt);
+  final DateTime? deletedAt;
+}
+
+/// No remote backup and no local sync history: creating the first backup
+/// requires explicit confirmation.
+class HealthCloudFirstUploadRequired extends HealthCloudConflict {
+  const HealthCloudFirstUploadRequired();
+}
+
+/// A remote backup exists but this device never synchronized with it.
+/// Use the restore preview instead of a merge.
+class HealthCloudRestoreRequired extends HealthCloudConflict {
+  const HealthCloudRestoreRequired();
+}
+
+/// This device synchronized before, but the remote row is gone (removed
+/// outside the app, e.g. account data purge). Never recreate silently.
+class HealthCloudBackupMissing extends HealthCloudConflict {
+  const HealthCloudBackupMissing();
+}
+
+/// A remote state. A tombstone ([deleted]) has an empty payload: it keeps the
+/// revision counter monotonic so old devices cannot recreate data silently.
 class HealthCloudBackup {
-  const HealthCloudBackup(this.revision, this.payload);
+  const HealthCloudBackup(this.revision, this.payload) : deletedAt = null;
+  const HealthCloudBackup.tombstone(this.revision, DateTime this.deletedAt)
+      : payload = const {};
   final int revision;
   final Map<String, dynamic> payload;
+  final DateTime? deletedAt;
+  bool get deleted => deletedAt != null;
 }
 
 /// Transport of encrypted snapshots only. The caller supplies a gated,
@@ -63,6 +94,13 @@ class HealthCloudRepository {
       key,
       accountId,
     );
+    if (decoded['revision'] == revision && decoded['deleted'] == true) {
+      final at = DateTime.tryParse('${decoded['deletedAt']}');
+      if (at == null || decoded.length != 3) {
+        throw const FormatException('Registro de exclusão inválido.');
+      }
+      return HealthCloudBackup.tombstone(revision, at.toUtc());
+    }
     if (decoded['revision'] != revision ||
         decoded['snapshot'] is! Map ||
         (decoded['snapshot'] as Map)['schemaVersion'] != 2) {
@@ -109,7 +147,41 @@ class HealthCloudRepository {
     return next;
   }
 
-  /// Only the selected app, owner and exact observed revision can be deleted.
+  /// Replaces the backup with an encrypted deletion marker (no health data)
+  /// at the next revision. Scoped by owner, app and the exact observed
+  /// revision. The row stays so revisions never restart: a device holding an
+  /// older base sees the newer deletion and refuses to upload.
+  Future<int> markDeleted({
+    required int expectedRevision,
+    required DateTime at,
+  }) async {
+    if (expectedRevision < 1) {
+      throw const FormatException('Revisão inválida.');
+    }
+    final next = expectedRevision + 1;
+    final envelope = await HealthEnvelope.seal(
+      {
+        'revision': next,
+        'deleted': true,
+        'deletedAt': at.toUtc().toIso8601String(),
+      },
+      key,
+      accountId,
+    );
+    final rows = await request('PATCH', _filters(expectedRevision), {
+      'revision': next,
+      'payload': envelope,
+      'updated_at': at.toUtc().toIso8601String(),
+    });
+    if (rows.length != 1 || _revision(rows.single) != next) {
+      throw const HealthCloudConflict();
+    }
+    return next;
+  }
+
+  /// Physically removes the row. Not used by the app: it would restart the
+  /// revision counter. Kept for completeness; only the selected app, owner
+  /// and exact observed revision can be deleted.
   Future<void> delete({required int expectedRevision}) async {
     if (expectedRevision < 1) {
       throw const FormatException('Revisão inválida.');
