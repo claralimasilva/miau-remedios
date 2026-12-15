@@ -220,6 +220,12 @@ class NotificationService {
   static final _pendingResponses = <NotificationResponse>[];
   static bool _processingResponses = false;
   static String? _activeResponseKey;
+  static final _pendingAlarms = <NotificationResponse>[];
+  static bool _presentingAlarms = false;
+  static String? _activeAlarmKey;
+
+  static String _responseKey(NotificationResponse response) =>
+      '${response.id}:${response.payload}:${response.actionId}';
   static const channelId = 'medication_reminders_v6';
   static const _actionTaken = 'miau_dose_taken';
   static const _actionSkipped = 'miau_dose_skipped';
@@ -232,46 +238,64 @@ class NotificationService {
   static String timezoneName = 'UTC';
 
   static void handleNotificationResponse(NotificationResponse response) {
-    final key = '${response.id}:${response.payload}:${response.actionId}';
+    final key = _responseKey(response);
     if (_activeResponseKey == key ||
-        _pendingResponses.any((r) =>
-            r.id == response.id &&
-            r.payload == response.payload &&
-            r.actionId == response.actionId)) {
+        _activeAlarmKey == key ||
+        _pendingResponses.any((r) => _responseKey(r) == key) ||
+        _pendingAlarms.any((r) => _responseKey(r) == key)) {
       return;
     }
-    _pendingResponses.add(response);
+    if (response.notificationResponseType ==
+        NotificationResponseType.selectedNotification) {
+      _pendingAlarms.add(response);
+    } else {
+      _pendingResponses.add(response);
+    }
     processPendingResponse().catchError((Object error) {
       debugPrint('Falha ao processar ação da notificação.');
     });
   }
 
   static Future<void> processPendingResponse() async {
-    if (!store.isLoaded ||
-        _processingResponses ||
-        _alarmNavigatorKey.currentState == null) {
-      return;
-    }
+    if (!store.isLoaded) return;
+    // Route lifetimes must not block mutations for other notifications.
+    _presentPendingAlarms().catchError((Object error) {
+      debugPrint('Falha ao apresentar despertador.');
+    });
+    if (_processingResponses) return;
     _processingResponses = true;
     try {
       while (_pendingResponses.isNotEmpty) {
         final response = _pendingResponses.removeAt(0);
-        _activeResponseKey =
-            '${response.id}:${response.payload}:${response.actionId}';
+        _activeResponseKey = _responseKey(response);
         try {
-          if (response.notificationResponseType ==
-              NotificationResponseType.selectedNotification) {
-            await _openAlarmScreen(response);
-          } else {
-            await store.handleNotificationAction(response);
-          }
+          await store.handleNotificationAction(response);
         } catch (_) {
-          debugPrint('Não foi possível processar este lembrete.');
+          debugPrint('Não foi possível processar esta ação de lembrete.');
         }
       }
     } finally {
       _activeResponseKey = null;
       _processingResponses = false;
+    }
+  }
+
+  static Future<void> _presentPendingAlarms() async {
+    if (_presentingAlarms || _alarmNavigatorKey.currentState == null) return;
+    _presentingAlarms = true;
+    try {
+      while (_pendingAlarms.isNotEmpty) {
+        final response = _pendingAlarms.removeAt(0);
+        _activeAlarmKey = _responseKey(response);
+        try {
+          await _openAlarmScreen(response);
+        } catch (_) {
+          debugPrint('Não foi possível apresentar este despertador.');
+        }
+      }
+    } finally {
+      _activeAlarmKey = null;
+      _presentingAlarms = false;
     }
   }
 
