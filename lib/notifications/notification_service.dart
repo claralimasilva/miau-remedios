@@ -63,7 +63,8 @@ AndroidNotificationDetails _alarmDetails({
 /// Payload for a dose notification. It carries identifiers only: the name
 /// and amount are looked up locally when needed.
 String _dosePayload(int medicationId, String time, String dateKey,
-        {String kind = 'snooze', ReminderMode mode = ReminderMode.miau,
+        {String kind = 'snooze',
+        ReminderMode mode = ReminderMode.miau,
         DateTime? snoozeAt}) =>
     jsonEncode({
       'medicationId': medicationId,
@@ -128,12 +129,22 @@ void notificationBackgroundResponse(NotificationResponse response) async {
     final label = await _savedMedicationLabel(medicationId);
     final prefs = await SharedPreferences.getInstance();
     await prefs.reload();
-    final saved = (jsonDecode(prefs.getString(MedicationStore.medicationsKey) ?? '[]') as List)
-        .map((entry) => Medication.fromJson(Map<String, dynamic>.from(entry as Map)))
-        .where((m) => m.id == medicationId).firstOrNull;
-    if (saved == null || !saved.timesOn(DateTime.parse(dateKey)).contains(scheduledTime)) return;
-    final records = jsonDecode(prefs.getString(MedicationStore._historyKey) ?? '[]') as List;
-    if (records.any((r) => r['medicationId'] == medicationId && r['dateKey'] == dateKey && r['scheduledTime'] == scheduledTime)) return;
+    final saved =
+        (jsonDecode(prefs.getString(MedicationStore.medicationsKey) ?? '[]')
+                as List)
+            .map((entry) =>
+                Medication.fromJson(Map<String, dynamic>.from(entry as Map)))
+            .where((m) => m.id == medicationId)
+            .firstOrNull;
+    if (saved == null ||
+        !saved.timesOn(DateTime.parse(dateKey)).contains(scheduledTime)) return;
+    final records =
+        jsonDecode(prefs.getString(MedicationStore._historyKey) ?? '[]')
+            as List;
+    if (records.any((r) =>
+        r['medicationId'] == medicationId &&
+        r['dateKey'] == dateKey &&
+        r['scheduledTime'] == scheduledTime)) return;
     final mode = saved.reminderMode;
     final at = tz.TZDateTime.now(tz.local).add(const Duration(minutes: 15));
     await plugin.zonedSchedule(
@@ -144,7 +155,8 @@ void notificationBackgroundResponse(NotificationResponse response) async {
           : '$label · horário previsto $scheduledTime',
       at,
       NotificationDetails(android: _alarmDetails(mode: mode)),
-      payload: _dosePayload(medicationId, scheduledTime, dateKey, mode: mode, snoozeAt: at),
+      payload: _dosePayload(medicationId, scheduledTime, dateKey,
+          mode: mode, snoozeAt: at),
       androidScheduleMode: AndroidScheduleMode.exactAllowWhileIdle,
     );
   } catch (_) {
@@ -191,8 +203,13 @@ class NotificationService {
 
   static void handleNotificationResponse(NotificationResponse response) {
     final key = '${response.id}:${response.payload}:${response.actionId}';
-    if (_activeResponseKey == key || _pendingResponses.any((r) =>
-        r.id == response.id && r.payload == response.payload && r.actionId == response.actionId)) return;
+    if (_activeResponseKey == key ||
+        _pendingResponses.any((r) =>
+            r.id == response.id &&
+            r.payload == response.payload &&
+            r.actionId == response.actionId)) {
+      return;
+    }
     _pendingResponses.add(response);
     processPendingResponse().catchError((Object error) {
       debugPrint('Falha ao processar ação da notificação.');
@@ -200,13 +217,17 @@ class NotificationService {
   }
 
   static Future<void> processPendingResponse() async {
-    if (!store.isLoaded || _processingResponses ||
-        _alarmNavigatorKey.currentState == null) return;
+    if (!store.isLoaded ||
+        _processingResponses ||
+        _alarmNavigatorKey.currentState == null) {
+      return;
+    }
     _processingResponses = true;
     try {
       while (_pendingResponses.isNotEmpty) {
         final response = _pendingResponses.removeAt(0);
-        _activeResponseKey = '${response.id}:${response.payload}:${response.actionId}';
+        _activeResponseKey =
+            '${response.id}:${response.payload}:${response.actionId}';
         try {
           if (response.notificationResponseType ==
               NotificationResponseType.selectedNotification) {
@@ -231,9 +252,12 @@ class NotificationService {
     final medicationId = data['medicationId'] as int?;
     final time = data['scheduledTime'] as String?;
     if (id == null || medicationId == null || time == null) return;
-    final date = data['dateKey'] as String? ?? _inferDoseDateKey(time, DateTime.now());
-    final medication = store.items.where((m) => m.id == medicationId).firstOrNull;
-    if (medication == null || !medication.reminderMode.isLoud ||
+    final date =
+        data['dateKey'] as String? ?? _inferDoseDateKey(time, DateTime.now());
+    final medication =
+        store.items.where((m) => m.id == medicationId).firstOrNull;
+    if (medication == null ||
+        !medication.reminderMode.isLoud ||
         !medication.timesOn(DateTime.parse(date)).contains(time) ||
         store.recordFor(medication, DateTime.parse(date), time) != null) {
       await _alarmUiChannel.invokeMethod<void>('dismissDisplayed', id);
@@ -242,7 +266,8 @@ class NotificationService {
     await _alarmNavigatorKey.currentState?.push<void>(PageRouteBuilder<void>(
       transitionDuration: Duration.zero,
       reverseTransitionDuration: Duration.zero,
-      pageBuilder: (_, animation, secondaryAnimation) => _AlarmScreen(id: id, medicationId: medicationId, time: time, dateKey: date),
+      pageBuilder: (_, animation, secondaryAnimation) => _AlarmScreen(
+          id: id, medicationId: medicationId, time: time, dateKey: date),
     ));
   }
 
@@ -279,14 +304,18 @@ class NotificationService {
   }
 
   static Future<void> _scheduleSnoozeAt(
-    Medication medication, String time, String dateKey, tz.TZDateTime at,
+    Medication medication,
+    String time,
+    String dateKey,
+    tz.TZDateTime at,
   ) async {
     await notifications.zonedSchedule(
       snoozeAlarmId(medication.id, time, dateKey),
       'Miau Remédios · Lembrete adiado',
       '${medication.name} · ${medication.amount} · horário previsto $time',
       at,
-      NotificationDetails(android: _alarmDetails(mode: medication.reminderMode)),
+      NotificationDetails(
+          android: _alarmDetails(mode: medication.reminderMode)),
       payload: _dosePayload(medication.id, time, dateKey,
           mode: medication.reminderMode, snoozeAt: at),
       androidScheduleMode: AndroidScheduleMode.exactAllowWhileIdle,
@@ -354,7 +383,8 @@ class NotificationService {
       final mode = alarm.kind == AlarmKind.followUp && selected.isLoud
           ? ReminderMode.miau
           : selected;
-      final payload = jsonEncode({...alarm.payload, 'reminderMode': mode.name, 'alarmUi': 2});
+      final payload = jsonEncode(
+          {...alarm.payload, 'reminderMode': mode.name, 'alarmUi': 2});
       if (pendingPayload[alarm.id] == payload) continue;
       try {
         await notifications.zonedSchedule(
@@ -397,10 +427,13 @@ class NotificationService {
         if (medicationId == null) return false;
         final key =
             '$medicationId:${data?['dateKey']}:${data?['scheduledTime']}';
-        final medication = medications.where((m) => m.id == medicationId).firstOrNull;
+        final medication =
+            medications.where((m) => m.id == medicationId).firstOrNull;
         final date = DateTime.tryParse(data?['dateKey'] as String? ?? '');
-        return medication == null || date == null ||
-            !medication.timesOn(date).contains(data?['scheduledTime']) || handled.contains(key);
+        return medication == null ||
+            date == null ||
+            !medication.timesOn(date).contains(data?['scheduledTime']) ||
+            handled.contains(key);
       }
       // Managed ranges, plus alarms of older versions identified by payload.
       return isManagedAlarmId(id) || medicationId != null;
@@ -411,16 +444,22 @@ class NotificationService {
         await notifications.cancel(request.id);
       } else if (isSnoozeAlarmId(request.id)) {
         try {
-          final data = jsonDecode(request.payload ?? '{}') as Map<String, dynamic>;
-          final med = medications.where((m) => m.id == data['medicationId']).firstOrNull;
+          final data =
+              jsonDecode(request.payload ?? '{}') as Map<String, dynamic>;
+          final med = medications
+              .where((m) => m.id == data['medicationId'])
+              .firstOrNull;
           final at = DateTime.tryParse(data['snoozeAt'] as String? ?? '');
-          if (med != null && at != null && at.isAfter(DateTime.now()) &&
+          if (med != null &&
+              at != null &&
+              at.isAfter(DateTime.now()) &&
               data['reminderMode'] != med.reminderMode.name) {
             await _scheduleSnoozeAt(med, data['scheduledTime'] as String,
                 data['dateKey'] as String, tz.TZDateTime.from(at, tz.local));
           }
         } catch (_) {
-          debugPrint('Não foi possível atualizar um adiamento; será tentado novamente.');
+          debugPrint(
+              'Não foi possível atualizar um adiamento; será tentado novamente.');
         }
       }
     }

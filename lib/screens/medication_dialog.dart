@@ -342,11 +342,16 @@ class _MedicationDialogState extends State<MedicationDialog> {
                 onPressed: () async {
                   try {
                     await NotificationService.initialize();
-                    final plugin = notifications.resolvePlatformSpecificImplementation<AndroidFlutterLocalNotificationsPlugin>();
+                    final plugin =
+                        notifications.resolvePlatformSpecificImplementation<
+                            AndroidFlutterLocalNotificationsPlugin>();
                     await plugin?.requestFullScreenIntentPermission();
                   } catch (_) {
-                    if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(content: Text('Confira a permissão de tela cheia nas configurações do Android.')));
+                    if (context.mounted) {
+                      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+                          content: Text(
+                              'Confira a permissão de tela cheia nas configurações do Android.')));
+                    }
                   }
                 },
               ),

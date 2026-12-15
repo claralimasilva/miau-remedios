@@ -68,10 +68,13 @@ class _AlarmScreenState extends State<_AlarmScreen> {
       finished = true;
       if (mounted) Navigator.of(context).pop();
     } catch (_) {
-      if (mounted) setState(() {
-        busy = false;
-        error = 'Não foi possível concluir. Confira as permissões e tente novamente.';
-      });
+      if (mounted) {
+        setState(() {
+          busy = false;
+          error =
+              'Não foi possível concluir. Confira as permissões e tente novamente.';
+        });
+      }
     }
   }
 
@@ -85,52 +88,64 @@ class _AlarmScreenState extends State<_AlarmScreen> {
 
   @override
   Widget build(BuildContext context) => PopScope(
-    canPop: false,
-    child: Scaffold(
-      backgroundColor: blush,
-      body: SafeArea(
-        child: Center(
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.all(28),
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                CatFace(size: 120),
-                const SizedBox(height: 24),
-                Icon(Icons.alarm, color: pink, size: 48),
-                const SizedBox(height: 12),
-                Text('Hora do remédio!', textAlign: TextAlign.center,
-                  style: TextStyle(color: ink, fontSize: 30, fontWeight: FontWeight.w800)),
-                const SizedBox(height: 8),
-                Text('Desligar o despertador não registra a tomada. Confira o medicamento no aplicativo.',
-                    textAlign: TextAlign.center, style: TextStyle(color: muted)),
-                const SizedBox(height: 28),
-                if (busy) const LinearProgressIndicator(),
-                FilledButton.icon(
-                  onPressed: busy ? null : () => _finish(),
-                  icon: const Icon(Icons.alarm_off),
-                  label: const Text('Desligar alarme'),
-                ),
-                const SizedBox(height: 24),
-                Text('Adiar lembrete', style: TextStyle(color: ink, fontWeight: FontWeight.bold)),
-                Wrap(
-                  alignment: WrapAlignment.center,
-                  spacing: 8,
-                  runSpacing: 8,
+        canPop: false,
+        child: Scaffold(
+          backgroundColor: blush,
+          body: SafeArea(
+            child: Center(
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.all(28),
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
                   children: [
-                    for (final minutes in [5, 10, 15])
-                      OutlinedButton(onPressed: busy ? null : () => _finish(minutes),
-                        child: Text('$minutes min')),
+                    CatFace(size: 120),
+                    const SizedBox(height: 24),
+                    Icon(Icons.alarm, color: pink, size: 48),
+                    const SizedBox(height: 12),
+                    Text('Hora do remédio!',
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                            color: ink,
+                            fontSize: 30,
+                            fontWeight: FontWeight.w800)),
+                    const SizedBox(height: 8),
+                    Text(
+                        'Desligar o despertador não registra a tomada. Confira o medicamento no aplicativo.',
+                        textAlign: TextAlign.center,
+                        style: TextStyle(color: muted)),
+                    const SizedBox(height: 28),
+                    if (busy) const LinearProgressIndicator(),
+                    FilledButton.icon(
+                      onPressed: busy ? null : () => _finish(),
+                      icon: const Icon(Icons.alarm_off),
+                      label: const Text('Desligar alarme'),
+                    ),
+                    const SizedBox(height: 24),
+                    Text('Adiar lembrete',
+                        style:
+                            TextStyle(color: ink, fontWeight: FontWeight.bold)),
+                    Wrap(
+                      alignment: WrapAlignment.center,
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: [
+                        for (final minutes in [5, 10, 15])
+                          OutlinedButton(
+                              onPressed: busy ? null : () => _finish(minutes),
+                              child: Text('$minutes min')),
+                      ],
+                    ),
+                    if (error != null)
+                      Padding(
+                          padding: const EdgeInsets.only(top: 16),
+                          child: Text(error!,
+                              textAlign: TextAlign.center,
+                              style: TextStyle(color: deepPink))),
                   ],
                 ),
-                if (error != null)
-                  Padding(padding: const EdgeInsets.only(top: 16),
-                    child: Text(error!, textAlign: TextAlign.center, style: TextStyle(color: deepPink))),
-              ],
+              ),
             ),
           ),
         ),
-      ),
-    ),
-  );
+      );
 }
