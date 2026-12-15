@@ -18,7 +18,7 @@ Future<void> _refreshMedicationWidget() async {
 /// name is shown there. The title and ticker never name the medication.
 String _reminderChannel(ReminderMode mode) => mode == ReminderMode.miau
     ? NotificationService.channelId
-    : 'medication_reminders_${mode.name}_v1';
+    : 'medication_reminders_${mode.name}_${mode == ReminderMode.silent ? 'v2' : 'v1'}';
 
 String? _reminderSound(ReminderMode mode) => switch (mode) {
       ReminderMode.miau => 'miau_alerta',
@@ -29,6 +29,7 @@ String? _reminderSound(ReminderMode mode) => switch (mode) {
 
 AndroidNotificationDetails _alarmDetails({
   bool withActions = true,
+  bool isTest = false,
   ReminderMode mode = ReminderMode.miau,
 }) {
   final sound = _reminderSound(mode);
@@ -38,12 +39,12 @@ AndroidNotificationDetails _alarmDetails({
     channelDescription: 'Lembretes de medicamentos',
     importance: Importance.max,
     priority: Priority.high,
-    fullScreenIntent: mode.isLoud && withActions,
+    fullScreenIntent: mode.isLoud && (withActions || isTest),
     autoCancel: !mode.isLoud,
     playSound: sound != null,
     sound: sound == null ? null : RawResourceAndroidNotificationSound(sound),
-    enableVibration: true,
-    vibrationPattern: Int64List.fromList([0, 260, 140, 260]),
+    enableVibration: mode != ReminderMode.silent,
+    vibrationPattern: mode == ReminderMode.silent ? null : Int64List.fromList([0, 260, 140, 260]),
     audioAttributesUsage: mode.isLoud
         ? AudioAttributesUsage.alarm
         : AudioAttributesUsage.notification,
@@ -56,7 +57,7 @@ AndroidNotificationDetails _alarmDetails({
     visibility: NotificationVisibility.private,
     ticker: 'Miau Remédios · Lembrete',
     icon: 'ic_stat_miau',
-    actions: withActions ? NotificationService._doseActions : null,
+    actions: withActions ? NotificationService._doseActions : (isTest && mode.isLoud ? const [AndroidNotificationAction('miau_test_stop', 'Desligar teste', cancelNotification: true)] : null),
   );
 }
 
@@ -253,6 +254,16 @@ class NotificationService {
     final data = jsonDecode(response.payload ?? '{}') as Map<String, dynamic>;
     if (!ReminderMode.fromStorage(data['reminderMode']).isLoud) return;
     final id = response.id;
+    if (data['kind'] == 'test') {
+      if (id != 0) return;
+      await _alarmNavigatorKey.currentState?.push<void>(PageRouteBuilder<void>(
+        transitionDuration: Duration.zero,
+        reverseTransitionDuration: Duration.zero,
+        pageBuilder: (_, animation, secondaryAnimation) => _AlarmScreen.test(
+          id: id, mode: ReminderMode.fromStorage(data['reminderMode'])),
+      ));
+      return;
+    }
     final medicationId = data['medicationId'] as int?;
     final time = data['scheduledTime'] as String?;
     if (id == null || medicationId == null || time == null) return;
@@ -568,7 +579,7 @@ class NotificationService {
         playSound: sound != null,
         sound:
             sound == null ? null : RawResourceAndroidNotificationSound(sound),
-        enableVibration: true,
+        enableVibration: mode != ReminderMode.silent,
         audioAttributesUsage: mode.isLoud
             ? AudioAttributesUsage.alarm
             : AudioAttributesUsage.notification,
@@ -585,13 +596,22 @@ class NotificationService {
     return previous != timezoneName;
   }
 
-  static Future<void> showTestNotification() async {
+  static Future<void> showTestNotification({required ReminderMode mode}) async {
     await initialize();
-    await notifications.show(
+    if (!await NotificationAccess.notificationsEnabled() ||
+        !await NotificationAccess.exactAlarmsEnabled()) {
+      throw StateError('Permita notificações e alarmes exatos.');
+    }
+    // ID zero is reserved for tests, outside all medication alarm ranges.
+    await notifications.cancel(0);
+    await notifications.zonedSchedule(
       0,
       'Miau Remédios · Teste',
-      'As notificações estão funcionando neste aparelho.',
-      NotificationDetails(android: _alarmDetails(withActions: false)),
+      'Teste: ${mode.label}',
+      tz.TZDateTime.now(tz.local).add(const Duration(seconds: 10)),
+      NotificationDetails(android: _alarmDetails(withActions: false, isTest: true, mode: mode)),
+      payload: jsonEncode({'kind': 'test', 'reminderMode': mode.name}),
+      androidScheduleMode: AndroidScheduleMode.exactAllowWhileIdle,
     );
   }
 

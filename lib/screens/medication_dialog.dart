@@ -585,18 +585,11 @@ class _IntervalDialogState extends State<_IntervalDialog> {
   Widget build(BuildContext context) {
     final h = int.tryParse(hours.text);
     final m = int.tryParse(minutes.text);
-    final suggestion = h == null || m == null || h < 0 || m < 0 || m > 59
-        ? null
-        : suggestDailyInterval(
-            intervalMinutes: h * 60 + m,
-            wakeMinute: wake,
-            sleepMinute: sleep,
-          );
     final now = DateTime.now();
     final treatmentStart =
         DateTime(widget.start.year, widget.start.month, widget.start.day);
     final continuous =
-        suggestion != null || h == null || m == null || h < 0 || m < 0 || m > 59
+        h == null || m == null || h < 0 || m < 0 || m > 59
             ? null
             : suggestContinuousInterval(
                 intervalMinutes: h * 60 + m,
@@ -637,26 +630,16 @@ class _IntervalDialogState extends State<_IntervalDialog> {
             icon: const Icon(Icons.bedtime_outlined),
             label: Text('Durmo às ${formatTimeOfDay(asTime(sleep))}'),
           ),
-          if (suggestion == null && continuous == null)
+          if (continuous == null)
             const Text(
                 'Informe um intervalo de 1 minuto a 7 dias e horários de sono distintos.')
-          else if (continuous != null) ...[
+          else ...[
             const Text(
-                'Os horários mudam a cada dia. O intervalo é mantido, inclusive à noite.'),
+                'O intervalo exato é mantido, inclusive à noite e em mudanças de horário.'),
             for (final at in continuous.preview.take(12))
               Text(DateFormat('dd/MM HH:mm').format(at)),
             Text(
                 '${continuous.duringSleep} dose(s) durante o sono na amostra analisada.'),
-          ] else if (suggestion != null) ...[
-            Text(
-              suggestion.minutes
-                  .map((value) => formatTimeOfDay(asTime(value)))
-                  .join(' · '),
-              style: const TextStyle(fontWeight: FontWeight.bold),
-            ),
-            Text(suggestion.duringSleep == 0
-                ? 'Nenhuma dose no horário de sono.'
-                : '${suggestion.duringSleep} dose(s) no horário de sono. Não é possível evitar todas mantendo o intervalo.'),
           ],
           const SizedBox(height: 8),
           const Text(
@@ -669,7 +652,7 @@ class _IntervalDialogState extends State<_IntervalDialog> {
           child: const Text('Cancelar'),
         ),
         FilledButton(
-          onPressed: suggestion == null && continuous == null
+          onPressed: continuous == null
               ? null
               : () async {
                   await widget.prefs.setInt('reminder_wake_minute', wake);
@@ -677,12 +660,10 @@ class _IntervalDialogState extends State<_IntervalDialog> {
                   if (context.mounted) {
                     Navigator.pop(
                         context,
-                        continuous != null
-                            ? _IntervalDraft(
-                                [TimeOfDay.fromDateTime(continuous.anchor)],
-                                continuous)
-                            : _IntervalDraft(
-                                suggestion!.minutes.map(asTime).toList()));
+                        _IntervalDraft(
+                          [TimeOfDay.fromDateTime(continuous.anchor)],
+                          continuous,
+                        ));
                   }
                 },
           child: const Text('Aplicar horários'),

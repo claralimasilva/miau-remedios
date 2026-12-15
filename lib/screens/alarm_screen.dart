@@ -11,7 +11,11 @@ class _AlarmScreen extends StatefulWidget {
     required this.medicationId,
     required this.time,
     required this.dateKey,
-  });
+  }) : testMode = null;
+
+  const _AlarmScreen.test({required this.id, required ReminderMode mode})
+      : testMode = mode, medicationId = -1, time = '', dateKey = '';
+  final ReminderMode? testMode;
   final int id;
   final int medicationId;
   final String time;
@@ -39,10 +43,12 @@ class _AlarmScreenState extends State<_AlarmScreen> {
     if (!mounted) return;
     try {
       final med = medication;
-      if (med == null) throw StateError('Lembrete indisponível.');
+      final mode = widget.testMode ?? med?.reminderMode;
+      if (mode == null) throw StateError('Lembrete indisponível.');
       await _alarmUiChannel.invokeMethod<void>('start', {
         'id': widget.id,
-        'mode': med.reminderMode.name,
+        'mode': mode.name,
+        'test': widget.testMode != null,
       });
     } catch (_) {
       error = 'O Android não iniciou o som contínuo. Confira as permissões.';
@@ -58,7 +64,7 @@ class _AlarmScreenState extends State<_AlarmScreen> {
       error = null;
     });
     try {
-      if (minutes != null) {
+      if (minutes != null && widget.testMode == null) {
         final med = medication;
         if (med == null) throw StateError('Lembrete indisponível.');
         await store.snoozeDose(med, widget.time, widget.dateKey, minutes);
@@ -102,7 +108,7 @@ class _AlarmScreenState extends State<_AlarmScreen> {
                     const SizedBox(height: 24),
                     Icon(Icons.alarm, color: pink, size: 48),
                     const SizedBox(height: 12),
-                    Text('Hora do remédio!',
+                    Text(widget.testMode == null ? 'Hora do remédio!' : 'Teste do despertador',
                         textAlign: TextAlign.center,
                         style: TextStyle(
                             color: ink,
@@ -110,7 +116,9 @@ class _AlarmScreenState extends State<_AlarmScreen> {
                             fontWeight: FontWeight.w800)),
                     const SizedBox(height: 8),
                     Text(
-                        'Desligar o despertador não registra a tomada. Confira o medicamento no aplicativo.',
+                        widget.testMode == null
+                            ? 'Desligar o despertador não registra a tomada. Confira o medicamento no aplicativo.'
+                            : 'Este é apenas um teste. Nenhuma dose será registrada.',
                         textAlign: TextAlign.center,
                         style: TextStyle(color: muted)),
                     const SizedBox(height: 28),
@@ -120,6 +128,7 @@ class _AlarmScreenState extends State<_AlarmScreen> {
                       icon: const Icon(Icons.alarm_off),
                       label: const Text('Desligar alarme'),
                     ),
+                    if (widget.testMode == null) ...[
                     const SizedBox(height: 24),
                     Text('Adiar lembrete',
                         style:
@@ -135,6 +144,7 @@ class _AlarmScreenState extends State<_AlarmScreen> {
                               child: Text('$minutes min')),
                       ],
                     ),
+                    ],
                     if (error != null)
                       Padding(
                           padding: const EdgeInsets.only(top: 16),

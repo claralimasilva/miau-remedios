@@ -182,6 +182,16 @@ Future<void> main() async {
   });
 }
 
+const _miauTypography = TextTheme(
+  displayLarge: TextStyle(fontFamily: 'Quicksand'),
+  displayMedium: TextStyle(fontFamily: 'Quicksand'),
+  displaySmall: TextStyle(fontFamily: 'Quicksand'),
+  headlineLarge: TextStyle(fontFamily: 'Quicksand'),
+  headlineMedium: TextStyle(fontFamily: 'Quicksand'),
+  headlineSmall: TextStyle(fontFamily: 'Quicksand', fontWeight: FontWeight.w700),
+  titleLarge: TextStyle(fontFamily: 'Quicksand', fontWeight: FontWeight.w700),
+);
+
 class RemediosApp extends StatelessWidget {
   const RemediosApp({super.key});
 
@@ -208,7 +218,8 @@ class RemediosApp extends StatelessWidget {
                 seedColor: const Color(0xFFC0447B),
                 brightness: Brightness.light,
                 surface: const Color(0xFFFFF3F7)),
-            fontFamily: 'Roboto',
+            fontFamily: 'Nunito',
+            textTheme: _miauTypography,
             appBarTheme: AppBarTheme(
                 backgroundColor: Color(0xFFFFF3F7),
                 foregroundColor: Color(0xFF34232D),
@@ -223,7 +234,8 @@ class RemediosApp extends StatelessWidget {
                 seedColor: const Color(0xFFE58AB2),
                 brightness: Brightness.dark,
                 surface: const Color(0xFF29212A)),
-            fontFamily: 'Roboto',
+            fontFamily: 'Nunito',
+            textTheme: _miauTypography,
             appBarTheme: AppBarTheme(
                 backgroundColor: Color(0xFF191419),
                 foregroundColor: Color(0xFFF7EAF0),
@@ -963,7 +975,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     final takenAt = await _chooseTakenDateTime();
     if (takenAt == null || !mounted) return;
     final recorded = await store.recordDose(medication, takenAt,
-        scheduledTime: scheduledTime);
+        scheduledTime: scheduledTime,
+        scheduledDateKey: historicalAsNeeded ? null : doseDateKey(scheduledDay));
     if (!recorded && mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
@@ -1013,9 +1026,22 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     if (medication == null || !mounted) return;
     final takenAt = await _chooseTakenDateTime(initial: _historyDate);
     if (takenAt == null || !mounted) return;
-    final slots = medication.timesOn(takenAt);
     final historicalAsNeeded =
-        medication.schedules.versionOn(takenAt)?.schedule.isAsNeeded ?? false;
+        medication.schedules.versionOn(takenAt)?.schedule.isAsNeeded ??
+            medication.isAsNeeded;
+    var scheduledDay = takenAt;
+    if (!historicalAsNeeded) {
+      final picked = await showDatePicker(
+        context: context,
+        initialDate: DateTime(takenAt.year, takenAt.month, takenAt.day),
+        firstDate: DateTime(1900),
+        lastDate: DateTime(takenAt.year, takenAt.month, takenAt.day),
+        helpText: 'Data prevista da dose',
+      );
+      if (picked == null || !mounted) return;
+      scheduledDay = picked;
+    }
+    final slots = medication.timesOn(scheduledDay);
     if (!historicalAsNeeded && slots.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Não há uma dose prevista nessa data.')),
@@ -2779,12 +2805,26 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                       child: OutlinedButton.icon(
                         onPressed: () async {
                           try {
-                            await NotificationService.showTestNotification();
+                            final mode = await showMiauDialog<ReminderMode>(
+                              context: dialogContext,
+                              builder: (testContext) => SimpleDialog(
+                                title: const Text('Testar lembrete'),
+                                children: [
+                                  for (final mode in ReminderMode.values)
+                                    SimpleDialogOption(
+                                      onPressed: () => Navigator.pop(testContext, mode),
+                                      child: Text(mode.label),
+                                    ),
+                                ],
+                              ),
+                            );
+                            if (mode == null || !dialogContext.mounted) return;
+                            await NotificationService.showTestNotification(mode: mode);
                             if (dialogContext.mounted) {
                               ScaffoldMessenger.of(dialogContext).showSnackBar(
                                 const SnackBar(
                                     content: Text(
-                                        'Notificação de teste enviada. Confira a barra de notificações.')),
+                                        'Teste agendado para 10 segundos. Você pode bloquear a tela.')),
                               );
                             }
                           } catch (_) {
@@ -2798,7 +2838,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                           }
                         },
                         icon: const Icon(Icons.notification_important_outlined),
-                        label: const Text('Enviar notificação de teste'),
+                        label: const Text('Testar sons e despertador'),
                       )),
                   const SizedBox(height: 12),
                 ])),
