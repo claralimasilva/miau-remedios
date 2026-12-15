@@ -217,12 +217,11 @@ class NotificationService {
   static Future<void>? _initializing;
   static Future<AlarmPlan?>? _reconciling;
   static bool _reconcileAgain = false;
-  static final _pendingResponses = <NotificationResponse>[];
-  static bool _processingResponses = false;
-  static String? _activeResponseKey;
-  static final _pendingAlarms = <NotificationResponse>[];
-  static bool _presentingAlarms = false;
-  static String? _activeAlarmKey;
+  static final _pendingResponses =
+      NotificationWorkQueue<NotificationResponse>();
+  static final _pendingAlarms =
+      NotificationWorkQueue<NotificationResponse>();
+  static final doseActions = SerialDoseActions();
 
   static String _responseKey(NotificationResponse response) =>
       '${response.id}:${response.payload}:${response.actionId}';
@@ -239,17 +238,11 @@ class NotificationService {
 
   static void handleNotificationResponse(NotificationResponse response) {
     final key = _responseKey(response);
-    if (_activeResponseKey == key ||
-        _activeAlarmKey == key ||
-        _pendingResponses.any((r) => _responseKey(r) == key) ||
-        _pendingAlarms.any((r) => _responseKey(r) == key)) {
-      return;
-    }
     if (response.notificationResponseType ==
         NotificationResponseType.selectedNotification) {
-      _pendingAlarms.add(response);
+      _pendingAlarms.add(key, response);
     } else {
-      _pendingResponses.add(response);
+      _pendingResponses.add(key, response);
     }
     processPendingResponse().catchError((Object error) {
       debugPrint('Falha ao processar ação da notificação.');
@@ -258,45 +251,31 @@ class NotificationService {
 
   static Future<void> processPendingResponse() async {
     if (!store.isLoaded) return;
-    // Route lifetimes must not block mutations for other notifications.
-    _presentPendingAlarms().catchError((Object error) {
-      debugPrint('Falha ao apresentar despertador.');
-    });
-    if (_processingResponses) return;
-    _processingResponses = true;
-    try {
-      while (_pendingResponses.isNotEmpty) {
-        final response = _pendingResponses.removeAt(0);
-        _activeResponseKey = _responseKey(response);
-        try {
-          await store.handleNotificationAction(response);
-        } catch (_) {
-          debugPrint('Não foi possível processar esta ação de lembrete.');
-        }
-      }
-    } finally {
-      _activeResponseKey = null;
-      _processingResponses = false;
-    }
-  }
-
-  static Future<void> _presentPendingAlarms() async {
-    if (_presentingAlarms || _alarmNavigatorKey.currentState == null) return;
-    _presentingAlarms = true;
-    try {
-      while (_pendingAlarms.isNotEmpty) {
-        final response = _pendingAlarms.removeAt(0);
-        _activeAlarmKey = _responseKey(response);
+    if (_alarmNavigatorKey.currentState != null) {
+      _pendingAlarms.drain((response) async {
         try {
           await _openAlarmScreen(response);
         } catch (_) {
           debugPrint('Não foi possível apresentar este despertador.');
+        } finally {
+          try {
+            await _alarmUiChannel.invokeMethod<void>(
+                'rejectLaunch', response.id);
+          } catch (_) {
+            // The native launch guard also expires on its own.
+          }
         }
-      }
-    } finally {
-      _activeAlarmKey = null;
-      _presentingAlarms = false;
+      }).catchError((Object error) {
+        debugPrint('Falha ao apresentar despertador.');
+      });
     }
+    await _pendingResponses.drain((response) async {
+      try {
+        await doseActions.run(() => store.handleNotificationAction(response));
+      } catch (_) {
+        debugPrint('Não foi possível processar esta ação de lembrete.');
+      }
+    });
   }
 
   static Future<void> _openAlarmScreen(NotificationResponse response) async {
