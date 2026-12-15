@@ -8,6 +8,7 @@ on:
 
 permissions:
   contents: write
+  actions: write
 
 concurrency:
   group: automatic-android-release
@@ -162,6 +163,15 @@ jobs:
             git push origin HEAD:main
           fi
 
+      - name: Generate Android update manifest
+        if: steps.guard.outputs.skip != 'true'
+        env:
+          VERSION: ${{ steps.meta.outputs.version }}
+        run: |
+          python3 scripts/android_version_manifest.py create --tag "v$VERSION" \
+            --apk "build/app/outputs/flutter-apk/miau-remedios-$VERSION.apk" \
+            --notes release-notes.md --output build/app/outputs/flutter-apk/version.json
+
       - name: Publish GitHub Release
         if: steps.guard.outputs.skip != 'true'
         uses: softprops/action-gh-release@v2
@@ -175,3 +185,10 @@ jobs:
           files: |
             build/app/outputs/flutter-apk/miau-remedios-${{ steps.meta.outputs.version }}.apk
             build/app/outputs/flutter-apk/miau-remedios-${{ steps.meta.outputs.version }}.apk.sha256
+            build/app/outputs/flutter-apk/version.json
+
+      - name: Refresh public Android update manifest
+        if: steps.guard.outputs.skip != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run android-version-pages.yml --ref main

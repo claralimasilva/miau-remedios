@@ -2,6 +2,8 @@
 
 ## [Não lançado]
 
+- Verificação e download de atualizações sem depender do limite da API pública do GitHub, com validação de integridade antes de abrir o instalador Android.
+
 ## [1.0.44] - 2026-12-15
 
 - Retirada da coroa de flores da loja e dos gatinhos, preservando registros de compras antigas e saldo.

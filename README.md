@@ -95,6 +95,8 @@ O nome do arquivo é definido pelo script e pela versão configurada em `pubspec
 
 ## Publicação de versões
 
+O atualizador Android usa um manifesto estático com cache de cinco minutos e verificação SHA-256 antes da instalação. Consulte [o procedimento de publicação e configuração do GitHub Pages](GITHUB_ATUALIZACOES.md).
+
 O repositório possui um workflow do GitHub Actions em `.github/workflows/release-apk.yml`. O envio de uma tag no formato `vX.Y.Z` inicia a compilação e a publicação do APK como uma GitHub Release.
 
 Para configurar ou manter esse processo, consulte [GITHUB_ATUALIZACOES.md](GITHUB_ATUALIZACOES.md). A publicação exige que os segredos de assinatura Android estejam configurados no repositório. Não armazene keystores, senhas ou tokens no controle de versão.

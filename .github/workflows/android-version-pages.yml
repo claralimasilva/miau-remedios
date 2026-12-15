@@ -1,0 +1,49 @@
+name: Publish Android version manifest
+
+on:
+  workflow_dispatch:
+  release:
+    types: [published]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: miau-remedios-version-pages
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    if: github.event_name == 'release' || github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - name: Select and validate latest published stable APK
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir -p public
+          gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/releases?per_page=100" > "$RUNNER_TEMP/releases.json"
+          TAG="$(python3 scripts/android_version_manifest.py select --releases "$RUNNER_TEMP/releases.json")"
+          gh release download "$TAG" --pattern version.json --dir public
+          gh release download "$TAG" --pattern "miau-remedios-${TAG#v}.apk.sha256" --dir "$RUNNER_TEMP"
+          python3 scripts/android_version_manifest.py validate --tag "$TAG" \
+            --output public/version.json --checksum "$RUNNER_TEMP/miau-remedios-${TAG#v}.apk.sha256"
+          touch public/.nojekyll
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: public
+      - name: Deploy public manifest
+        id: deployment
+        uses: actions/deploy-pages@v4

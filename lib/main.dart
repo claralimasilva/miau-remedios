@@ -21,7 +21,7 @@ import 'package:printing/printing.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
-import 'package:flutter_ota_update/flutter_ota_update.dart';
+import 'app_update_service.dart';
 import 'package:intl/intl.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:timezone/timezone.dart' as tz;
@@ -30,7 +30,6 @@ import 'reminder_preferences.dart';
 
 part 'notifications/notification_service.dart';
 part 'screens/alarm_screen.dart';
-part 'app_update_service.dart';
 part 'models/medication.dart';
 part 'store/medication_store.dart';
 part 'reports/history_export.dart';
@@ -342,6 +341,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         _showAvailableUpdateDialog(
           version: release['version']!,
           notes: release['notes'] ?? '',
+          release: release,
         );
       });
     } catch (_) {
@@ -1987,6 +1987,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   Future<void> _showAvailableUpdateDialog({
     required String version,
     required String notes,
+    required Map<String, String> release,
   }) async {
     if (!mounted) return;
 
@@ -2092,19 +2093,11 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     );
 
     if (accepted == true && mounted) {
-      await _downloadAndInstallUpdate();
+      await _downloadAndInstallUpdate(release);
     }
   }
 
-  Future<void> _downloadAndInstallUpdate() async {
-    const owner = 'claralimasilva';
-    const repository = 'miau-remedios';
-    final updater = FlutterOtaUpdate(
-      owner: owner,
-      repo: repository,
-      assetPattern: RegExp(r'^miau-remedios-[0-9]+\.[0-9]+\.[0-9]+\.apk$'),
-    );
-
+  Future<void> _downloadAndInstallUpdate(Map<String, String> release) async {
     var downloadingDialogOpen = false;
     StateSetter? updateProgressState;
     double? progress;
@@ -2128,7 +2121,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                   const SizedBox(height: 12),
                   Text(
                     progress == null
-                        ? 'Conectando ao GitHub...'
+                        ? 'Preparando o download...'
                         : '${(progress! * 100).round()}%',
                     style: TextStyle(color: muted),
                   ),
@@ -2139,29 +2132,11 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         ),
       );
 
-      // O mesmo mecanismo nativo do botão manual baixa o APK e inicia
-      // o instalador do Android, sem encaminhar o usuário ao navegador.
-      final release = await updater.checkForUpdate();
-      if (release == null) {
-        if (mounted && downloadingDialogOpen) {
-          Navigator.of(context, rootNavigator: true).pop();
-          downloadingDialogOpen = false;
-        }
-        if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(
-                content: Text('A atualização não está mais disponível.')),
-          );
-        }
-        return;
-      }
-
-      await updater.downloadAndInstall(
+      await AppUpdateService.downloadAndInstall(
         release,
-        onProgress: (received, total) {
-          if (total > 0) {
-            final newProgress = (received / total).clamp(0.0, 1.0).toDouble();
-            updateProgressState?.call(() => progress = newProgress);
+        onProgress: (value) {
+          if (mounted && downloadingDialogOpen) {
+            updateProgressState?.call(() => progress = value);
           }
         },
       );
@@ -2245,6 +2220,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       await _showAvailableUpdateDialog(
         version: release['version']!,
         notes: release['notes'] ?? '',
+          release: release,
       );
     } catch (error) {
       if (!mounted) return;
