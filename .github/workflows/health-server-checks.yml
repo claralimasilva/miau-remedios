@@ -48,4 +48,5 @@ jobs:
       - name: Verify HTTP gateway contracts
         run: |
           node --check server/health/deno-entrypoint.mjs
+          node --check server/health/delete-account-entrypoint.mjs
           node --test server/health/gateway.test.mjs server/health/delete-account.test.mjs
