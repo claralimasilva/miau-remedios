@@ -498,7 +498,16 @@ class NotificationService {
             _inferDoseDateKey(time, DateTime.now());
         if (!activeIds.contains(medicationId) ||
             handled.contains('$medicationId:$dateKey:$time')) {
-          await notifications.cancel(id);
+          // Cancel only the displayed notification if its ID is scheduled again.
+          if (desired.containsKey(id)) {
+            try {
+              await _alarmUiChannel.invokeMethod<void>('dismissDisplayed', id);
+            } catch (_) {
+              // Headless reconciliation has no Activity; keep the future alarm.
+            }
+          } else {
+            await notifications.cancel(id);
+          }
         }
       }
     } catch (_) {

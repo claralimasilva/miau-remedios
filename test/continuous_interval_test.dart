@@ -35,4 +35,28 @@ void main() {
           s.preview[i].difference(s.preview[i - 1]), const Duration(hours: 5));
     }
   });
+  test('continuous schedule respects previous versions and treatment end', () {
+    final old = ScheduleVersion(
+      effectiveFrom: DateTime(2026, 12, 1),
+      schedule: MedicationSchedule.daily(DateTime(2026, 12, 1)),
+      times: ['09:00'],
+    );
+    final first = DateTime(2026, 12, 15, 8);
+    final next = ScheduleVersion(
+      effectiveFrom: first,
+      schedule: MedicationSchedule(
+        frequency: MedicationFrequency.daily,
+        start: first,
+        end: DateTime(2026, 12, 16),
+      ),
+      times: ['08:00'],
+      intervalMinutes: 420,
+      intervalAnchor: first,
+    );
+    final history = ScheduleHistory([old]).withVersion(next);
+    expect(history.timesOn(DateTime(2026, 12, 14)), ['09:00']);
+    expect(history.timesOn(DateTime(2026, 12, 16)), ['05:00', '12:00', '19:00']);
+    expect(history.timesOn(DateTime(2026, 12, 17)), isEmpty);
+  });
+
 }

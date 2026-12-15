@@ -855,6 +855,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
               PopupMenuItem(
                   value: 'missed', child: Text('Marcar como esquecida')),
               PopupMenuDivider(),
+              PopupMenuItem(value: '5', child: Text('Adiar 5 minutos')),
               PopupMenuItem(value: '10', child: Text('Adiar 10 minutos')),
               PopupMenuItem(value: '15', child: Text('Adiar 15 minutos')),
               PopupMenuItem(value: '30', child: Text('Adiar 30 minutos')),
@@ -996,7 +997,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                       leading: Icon(Icons.medication_outlined, color: pink),
                       title: Text(item.name),
                       subtitle: Text(
-                          '${item.amount} · ${item.isAsNeeded ? 'uso eventual' : item.times.join(' / ')}'),
+                          '${item.amount} · ${item.isAsNeeded ? 'uso eventual' : item.isContinuous ? 'intervalo de ${item.currentVersion.intervalMinutes} min' : item.times.join(' / ')}'),
                       onTap: () => Navigator.pop(dialogContext, item),
                     ))
                 .toList(),
@@ -1010,14 +1011,24 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       ),
     );
     if (medication == null || !mounted) return;
-    // As-needed use has no schedule: the record uses the actual time.
-    final scheduledTime = medication.isAsNeeded
+    final takenAt = await _chooseTakenDateTime(initial: _historyDate);
+    if (takenAt == null || !mounted) return;
+    final slots = medication.timesOn(takenAt);
+    final historicalAsNeeded =
+        medication.schedules.versionOn(takenAt)?.schedule.isAsNeeded ?? false;
+    if (!historicalAsNeeded && slots.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Não há uma dose prevista nessa data.')),
+      );
+      return;
+    }
+    final scheduledTime = historicalAsNeeded
         ? null
         : await showMiauDialog<String>(
             context: context,
             builder: (dialogContext) => SimpleDialog(
-              title: Text('Qual horário da dose?'),
-              children: medication.times
+              title: const Text('Qual horário da dose?'),
+              children: slots
                   .map((time) => SimpleDialogOption(
                         onPressed: () => Navigator.pop(dialogContext, time),
                         child: Text(time),
@@ -1025,9 +1036,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                   .toList(),
             ),
           );
-    if ((scheduledTime == null && !medication.isAsNeeded) || !mounted) return;
-    final takenAt = await _chooseTakenDateTime(initial: _historyDate);
-    if (takenAt == null || !mounted) return;
+    if ((scheduledTime == null && !historicalAsNeeded) || !mounted) return;
     final recorded = await store.recordDose(medication, takenAt,
         scheduledTime: scheduledTime);
     if (!recorded && mounted) {
@@ -2024,7 +2033,9 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                             color: blush,
                             borderRadius: pw.BorderRadius.circular(8)),
                         child: pw.Text(
-                            'Horários: ${medication.times.join(' • ')}',
+                            medication.isContinuous
+                                ? 'Intervalo contínuo: ${medication.currentVersion.intervalMinutes} min'
+                                : 'Horários: ${medication.times.join(' • ')}',
                             style:
                                 const pw.TextStyle(color: ink, fontSize: 7.5)),
                       ),
