@@ -103,10 +103,11 @@ void main() {
 
   testWidgets('password recovery by code when enabled', (tester) async {
     final http = Replies();
+    final storage = MemoryStorage();
     await pumpPanel(
         tester,
         MiauAccountPanel(
-            account: MiauAccount(http: http.call, storage: MemoryStorage()),
+            account: MiauAccount(http: http.call, storage: storage),
             passwordRecoveryEnabled: true));
     await tapText(tester, 'Esqueci minha senha');
     await tester.enterText(find.byKey(const Key('campo-email')), emailA);
@@ -118,9 +119,22 @@ void main() {
         find.byKey(const Key('campo-password')), 'nova-senha-ficticia');
     http.queue.add(MiauHttpResponse(200, sessionJson('rec')));
     http.add(200, {'id': userA});
+    http.queue.add(MiauHttpResponse(200, sessionJson('fresh')));
     await tapText(tester, 'Alterar senha');
-    expect(http.requests.map((r) => r.uri.path).toList(),
-        ['/auth/v1/recover', '/auth/v1/verify', '/auth/v1/user']);
+    expect(http.requests.map((r) => r.uri.path).toList(), [
+      '/auth/v1/recover',
+      '/auth/v1/verify',
+      '/auth/v1/user',
+      '/auth/v1/token',
+    ]);
+    expect(http.requests[2].headers['Authorization'], 'Bearer rec');
+    expect(http.requests.last.uri.queryParameters['grant_type'], 'password');
+    expect(jsonDecode(http.requests.last.body!),
+        {'email': emailA, 'password': 'nova-senha-ficticia'});
+    final stored =
+        jsonDecode(storage.values['miau_remedios_account_v1']!) as Map;
+    expect(stored['access_token'], 'fresh');
+    expect(http.queue, isEmpty);
     expect(find.text('Senha alterada. Conta Miau conectada.'), findsOneWidget);
     expect(find.text('Conta Miau conectada como $emailA'), findsOneWidget);
   });

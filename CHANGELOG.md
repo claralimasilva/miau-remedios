@@ -2,6 +2,9 @@
 
 ## [Não lançado]
 
+- Recuperação de senha preparada para concluir a troca antes de guardar a nova sessão; ativação depende do modelo de e-mail compartilhado.
+- Respostas atrasadas de renovação não desconectam uma conta recém-conectada.
+
 ## [1.0.40] - 2026-12-15
 
 - Edição das datas de tratamentos por intervalo sem perder a âncora original.
