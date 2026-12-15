@@ -20,3 +20,5 @@ Bibliotecas independentes, testáveis sem Flutter UI:
 - `miau_account.dart`, `miau_http.dart`, `health_*.dart`: Conta Miau, cifragem, sincronização e consentimento. O envio de dados de saúde fica bloqueado em release.
 
 O widget Android (`MedicationWidgetProvider.kt`) só lê `widget_occurrences_v1`, gravado pelo app. Ele nunca calcula a agenda.
+
+O mascote (`CatFace`, em `mascot/cat_painter.dart`) usa as ilustrações de `assets/miau/`, cópias derivadas de `assets/images/` geradas por `scripts/gerar_imagens.py`. O catálogo da loja, a tabela de posição dos acessórios por skin e a loja (`mascot/shop.dart`) ficam na mesma pasta. Para conferir todas as combinações, rode `flutter test --run-skipped --tags sheet test/mascot_sheet_test.dart`, que gera `docs/loja/combinacoes-claro.png` e `docs/loja/combinacoes-escuro.png`.

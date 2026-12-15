@@ -1,311 +1,358 @@
 part of '../main.dart';
 
+// Mascote: catálogo da loja, posição dos acessórios e o widget [CatFace].
+//
+// As imagens exibidas são cópias derivadas em `assets/miau/`, geradas por
+// `scripts/gerar_imagens.py` a partir dos originais em `assets/images/`.
+
+/// ID do gato padrão e também de "sem acessório".
+const mascotDefaultId = 'default';
+
+/// Lado, em pixels, das imagens derivadas em `assets/miau/`.
+const mascotAssetSide = 768;
+
+enum MascotGroup { standard, breed, themed, accessory }
+
+@immutable
+class MascotProduct {
+  const MascotProduct({
+    required this.id,
+    required this.title,
+    required this.detail,
+    required this.price,
+    required this.group,
+  });
+
+  final String id;
+  final String title;
+  final String detail;
+
+  /// Preço em moedas. O gato padrão é grátis.
+  final int price;
+  final MascotGroup group;
+
+  bool get isAccessory => group == MascotGroup.accessory;
+
+  String get asset =>
+      isAccessory ? 'assets/miau/$id.webp' : 'assets/miau/cat_$id.webp';
+}
+
+/// Raças e temáticas ocupam o mesmo espaço (`equippedSkin`). Os IDs e preços
+/// são os mesmos das versões anteriores e não podem mudar.
+const mascotSkins = <MascotProduct>[
+  MascotProduct(
+      id: mascotDefaultId,
+      title: 'Gato padrão',
+      detail: 'O gatinho enfermeiro de sempre',
+      price: 0,
+      group: MascotGroup.standard),
+  MascotProduct(
+      id: 'siamese',
+      title: 'Siamês',
+      detail: 'Pelagem creme, máscara escura e olhos azuis',
+      price: 60,
+      group: MascotGroup.breed),
+  MascotProduct(
+      id: 'persian',
+      title: 'Persa',
+      detail: 'Pelagem longa em tom perolado e focinho delicado',
+      price: 80,
+      group: MascotGroup.breed),
+  MascotProduct(
+      id: 'maine_coon',
+      title: 'Maine Coon',
+      detail: 'Pelagem ruiva rajada, olhos verdes e orelhas tufadas',
+      price: 100,
+      group: MascotGroup.breed),
+  MascotProduct(
+      id: 'ragdoll',
+      title: 'Ragdoll',
+      detail: 'Pelagem clara com máscara e olhos azuis',
+      price: 120,
+      group: MascotGroup.breed),
+  MascotProduct(
+      id: 'bengal',
+      title: 'Bengal',
+      detail: 'Pelagem dourada com pintinhas marcantes',
+      price: 140,
+      group: MascotGroup.breed),
+  MascotProduct(
+      id: 'scottish_fold',
+      title: 'Scottish Fold',
+      detail: 'Pelagem cinza-lilás e orelhinhas dobradas',
+      price: 160,
+      group: MascotGroup.breed),
+  MascotProduct(
+      id: 'bombay',
+      title: 'Bombay',
+      detail: 'Pelagem preta brilhante e olhos cor de mel',
+      price: 180,
+      group: MascotGroup.breed),
+  MascotProduct(
+      id: 'injection',
+      title: 'Hora da injeção',
+      detail: 'Com caneta de aplicação e jaleco rosa',
+      price: 100,
+      group: MascotGroup.themed),
+  MascotProduct(
+      id: 'calendar',
+      title: 'Agenda em dia',
+      detail: 'Com cartela de comprimidos e calendário',
+      price: 100,
+      group: MascotGroup.themed),
+  MascotProduct(
+      id: 'sleepy',
+      title: 'Soninho',
+      detail: 'De pijama, gorro e despertador',
+      price: 100,
+      group: MascotGroup.themed),
+];
+
+/// Um acessório por vez, por cima da skin (`equippedItem`).
+const mascotAccessories = <MascotProduct>[
+  MascotProduct(
+      id: 'pink_bow',
+      title: 'Laço rosa',
+      detail: 'Um laço delicado na orelha do gatinho',
+      price: 25,
+      group: MascotGroup.accessory),
+  MascotProduct(
+      id: 'flower_crown',
+      title: 'Coroa de flores',
+      detail: 'Florzinhas enfeitando a orelha',
+      price: 50,
+      group: MascotGroup.accessory),
+  MascotProduct(
+      id: 'starry_theme',
+      title: 'Brilho das estrelas',
+      detail: 'Estrelinhas ao redor do gatinho',
+      price: 80,
+      group: MascotGroup.accessory),
+];
+
+MascotProduct? mascotSkinById(String? id) {
+  for (final skin in mascotSkins) {
+    if (skin.id == id) return skin;
+  }
+  return null;
+}
+
+MascotProduct? mascotAccessoryById(String? id) {
+  for (final item in mascotAccessories) {
+    if (item.id == id) return item;
+  }
+  return null;
+}
+
+/// Skin que pode ser exibida: IDs desconhecidos (por exemplo, vindos de um
+/// backup de outra versão) ou não comprados caem no gato padrão. A compra em
+/// `ownedSkins` nunca é apagada por aqui.
+String displayableSkin(String? id, Set<String> owned) => id != null &&
+        mascotSkinById(id) != null &&
+        (id == mascotDefaultId || owned.contains(id))
+    ? id
+    : mascotDefaultId;
+
+/// Mesmo critério de [displayableSkin] para acessórios.
+String displayableAccessory(String? id, Set<String> owned) =>
+    id != null && mascotAccessoryById(id) != null && owned.contains(id)
+        ? id
+        : mascotDefaultId;
+
+/// Posição de um acessório sobre uma skin, em frações do lado do gato.
+///
+/// O centro do acessório fica deslocado ([dx], [dy]) do centro do gato; o
+/// lado da imagem do acessório (a tela inteira, 1254 px no original) é
+/// [scale] vezes o lado do gato; [rotation] é em graus, sentido horário.
+/// [behind] desenha o acessório atrás do gato.
+@immutable
+class AccessoryPlacement {
+  const AccessoryPlacement(this.dx, this.dy, this.scale, this.rotation,
+      {this.available = true, this.behind = false});
+
+  /// Combinação que não funciona visualmente: a loja mostra indisponível e
+  /// [CatFace] não desenha o acessório.
+  const AccessoryPlacement.unavailable()
+      : dx = 0,
+        dy = 0,
+        scale = 0,
+        rotation = 0,
+        available = false,
+        behind = false;
+
+  final double dx;
+  final double dy;
+  final double scale;
+  final double rotation;
+  final bool available;
+  final bool behind;
+}
+
+// Quase todos os gatos usam touca de enfermagem e `sleepy` usa gorro. O laço e
+// a coroa ficam na orelha livre, sem cobrir olhos nem a touca; o brilho das
+// estrelas fica atrás do gato, como um fundo, para nunca cobrir o rosto.
+const _starsBehind = AccessoryPlacement(0, 0, 1, 0, behind: true);
+
+/// Tabela por skin e acessório. Ajustada olhando as composições geradas em
+/// `docs/loja/` (veja `test/mascot_sheet_test.dart`).
+const accessoryPlacements = <String, Map<String, AccessoryPlacement>>{
+  'default': {
+    'pink_bow': AccessoryPlacement(-0.255, -0.285, 0.24, -22),
+    'flower_crown': AccessoryPlacement(-0.285, -0.258, 0.34, -62),
+    'starry_theme': _starsBehind,
+  },
+  'siamese': {
+    'pink_bow': AccessoryPlacement(-0.255, -0.285, 0.24, -22),
+    'flower_crown': AccessoryPlacement(-0.285, -0.258, 0.34, -62),
+    'starry_theme': _starsBehind,
+  },
+  'persian': {
+    'pink_bow': AccessoryPlacement(-0.265, -0.28, 0.24, -22),
+    'flower_crown': AccessoryPlacement(-0.29, -0.253, 0.34, -62),
+    'starry_theme': _starsBehind,
+  },
+  'maine_coon': {
+    'pink_bow': AccessoryPlacement(-0.27, -0.29, 0.24, -22),
+    'flower_crown': AccessoryPlacement(-0.295, -0.258, 0.34, -62),
+    'starry_theme': _starsBehind,
+  },
+  'ragdoll': {
+    'pink_bow': AccessoryPlacement(-0.255, -0.285, 0.24, -22),
+    'flower_crown': AccessoryPlacement(-0.285, -0.258, 0.34, -62),
+    'starry_theme': _starsBehind,
+  },
+  'bengal': {
+    'pink_bow': AccessoryPlacement(-0.265, -0.28, 0.24, -22),
+    'flower_crown': AccessoryPlacement(-0.285, -0.258, 0.34, -62),
+    'starry_theme': _starsBehind,
+  },
+  'scottish_fold': {
+    'pink_bow': AccessoryPlacement(-0.265, -0.25, 0.24, -18),
+    'flower_crown': AccessoryPlacement(-0.295, -0.238, 0.34, -62),
+    'starry_theme': _starsBehind,
+  },
+  'bombay': {
+    'pink_bow': AccessoryPlacement(-0.255, -0.285, 0.24, -22),
+    'flower_crown': AccessoryPlacement(-0.285, -0.258, 0.34, -62),
+    'starry_theme': _starsBehind,
+  },
+  'injection': {
+    'pink_bow': AccessoryPlacement(-0.275, -0.265, 0.24, -24),
+    'flower_crown': AccessoryPlacement(-0.3, -0.238, 0.34, -62),
+    'starry_theme': _starsBehind,
+  },
+  'calendar': {
+    'pink_bow': AccessoryPlacement(-0.27, -0.275, 0.24, -22),
+    'flower_crown': AccessoryPlacement(-0.295, -0.248, 0.34, -62),
+    'starry_theme': _starsBehind,
+  },
+  'sleepy': {
+    'pink_bow': AccessoryPlacement(0.29, -0.20, 0.24, 20),
+    'flower_crown': AccessoryPlacement(0.305, -0.17, 0.34, 52),
+    'starry_theme': _starsBehind,
+  },
+};
+
+/// Posição do acessório na skin, ou `null` quando não há acessório.
+/// Combinações ausentes da tabela contam como indisponíveis.
+AccessoryPlacement? accessoryPlacementFor(String skinId, String accessoryId,
+    {Map<String, Map<String, AccessoryPlacement>> table =
+        accessoryPlacements}) {
+  if (accessoryId == mascotDefaultId) return null;
+  return table[skinId]?[accessoryId] ?? const AccessoryPlacement.unavailable();
+}
+
+/// Se o acessório pode ser usado com a skin. "Sem acessório" sempre pode.
+bool isAccessoryAvailable(String skinId, String accessoryId,
+        {Map<String, Map<String, AccessoryPlacement>> table =
+            accessoryPlacements}) =>
+    accessoryPlacementFor(skinId, accessoryId, table: table)?.available ?? true;
+
+/// Aparência efetivamente desenhada: IDs desconhecidos caem no padrão e um
+/// acessório indisponível para a skin não é desenhado.
+({String skin, String accessory}) resolveMascotLook(
+    String? skinId, String? accessoryId,
+    {Map<String, Map<String, AccessoryPlacement>> table =
+        accessoryPlacements}) {
+  final skin = mascotSkinById(skinId)?.id ?? mascotDefaultId;
+  var accessory = mascotAccessoryById(accessoryId)?.id ?? mascotDefaultId;
+  if (!isAccessoryAvailable(skin, accessory, table: table)) {
+    accessory = mascotDefaultId;
+  }
+  return (skin: skin, accessory: accessory);
+}
+
+int _mascotCacheWidth(BuildContext context, double logicalSide) {
+  final ratio = MediaQuery.maybeDevicePixelRatioOf(context) ?? 1;
+  return (logicalSide * ratio).ceil().clamp(1, mascotAssetSide);
+}
+
+/// Imagem quadrada de um asset do mascote, decodificada no tamanho exibido.
+class MascotImage extends StatelessWidget {
+  const MascotImage(this.asset, {super.key, required this.size});
+
+  final String asset;
+  final double size;
+
+  @override
+  Widget build(BuildContext context) => Image.asset(
+        asset,
+        width: size,
+        height: size,
+        fit: BoxFit.contain,
+        cacheWidth: _mascotCacheWidth(context, size),
+        gaplessPlayback: true,
+        filterQuality: FilterQuality.medium,
+      );
+}
+
+/// Gatinho com a skin e o acessório escolhidos. Sem argumentos, usa o que
+/// está equipado no [store].
 class CatFace extends StatelessWidget {
   const CatFace({super.key, this.size = 64, this.skinId, this.accessoryId});
   final double size;
   final String? skinId;
   final String? accessoryId;
+
   @override
-  Widget build(BuildContext context) => SizedBox(
-        width: size,
-        height: size,
-        child: CustomPaint(
-          painter: CatPainter(
-            skinId: skinId ?? store.equippedSkin,
-            accessoryId: accessoryId ?? store.equippedItem,
-          ),
+  Widget build(BuildContext context) {
+    final look = resolveMascotLook(
+      skinId ?? displayableSkin(store.equippedSkin, store.ownedSkins),
+      accessoryId ?? displayableAccessory(store.equippedItem, store.ownedItems),
+    );
+    final skin = mascotSkinById(look.skin)!;
+    final cat = MascotImage(skin.asset, size: size);
+    final placement = accessoryPlacementFor(look.skin, look.accessory);
+    final accessory = mascotAccessoryById(look.accessory);
+    final children = <Widget>[Positioned.fill(child: cat)];
+    if (placement != null && accessory != null) {
+      final side = size * placement.scale;
+      final layer = Positioned(
+        left: (0.5 + placement.dx) * size - side / 2,
+        top: (0.5 + placement.dy) * size - side / 2,
+        width: side,
+        height: side,
+        child: Transform.rotate(
+          angle: placement.rotation * math.pi / 180,
+          child: MascotImage(accessory.asset, size: side),
         ),
       );
-}
-
-class CatPainter extends CustomPainter {
-  const CatPainter({this.skinId = 'default', this.accessoryId = 'default'});
-  final String skinId;
-  final String accessoryId;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final s = size.width / 100;
-    final fill = Paint()..style = PaintingStyle.fill;
-    final stroke = Paint()
-      ..style = PaintingStyle.stroke
-      ..strokeCap = StrokeCap.round
-      ..strokeJoin = StrokeJoin.round;
-
-    // Todas as skins usam o mesmo molde, olhos, focinho, bochechas e traço.
-    // A identidade de cada raça aparece apenas nas cores e em marcas suaves.
-    Color headColor = const Color(0xFFFFF8FA);
-    Color innerEarColor = const Color(0xFFF4B8CD);
-    Color eyeColor = const Color(0xFF765164);
-    Color markingColor = const Color(0xFFDABCC8);
-    Color whiskerColor = const Color(0xFFD7A0B5);
-    Color noseColor = const Color(0xFFE99BB8);
-    Color cheekColor = const Color(0xFFF5C2D3);
-
-    switch (skinId) {
-      case 'siamese':
-        headColor = const Color(0xFFFFEEDC);
-        innerEarColor = const Color(0xFFD9B5A7);
-        eyeColor = const Color(0xFF78AFCB);
-        markingColor = const Color(0xFFC6A092);
-        whiskerColor = const Color(0xFFD7AFA4);
-        noseColor = const Color(0xFFD99E9F);
-        break;
-      case 'persian':
-        headColor = const Color(0xFFF0E9E5);
-        innerEarColor = const Color(0xFFE6BFCB);
-        eyeColor = const Color(0xFF9785A0);
-        markingColor = const Color(0xFFD3C4C1);
-        whiskerColor = const Color(0xFFC7AEB9);
-        noseColor = const Color(0xFFD99EAE);
-        break;
-      case 'maine_coon':
-        headColor = const Color(0xFFFFD9B8);
-        innerEarColor = const Color(0xFFE9AFA0);
-        eyeColor = const Color(0xFF82A77B);
-        markingColor = const Color(0xFFD89A76);
-        whiskerColor = const Color(0xFFD2A18C);
-        noseColor = const Color(0xFFE6A0A7);
-        break;
-      case 'ragdoll':
-        headColor = const Color(0xFFFFF0E5);
-        innerEarColor = const Color(0xFFDCC4C0);
-        eyeColor = const Color(0xFF79AFCB);
-        markingColor = const Color(0xFFD0B7AC);
-        whiskerColor = const Color(0xFFD1B5AE);
-        noseColor = const Color(0xFFDFA4B0);
-        break;
-      case 'bengal':
-        headColor = const Color(0xFFFFE2B8);
-        innerEarColor = const Color(0xFFE9B99A);
-        eyeColor = const Color(0xFF86A66E);
-        markingColor = const Color(0xFFC9955F);
-        whiskerColor = const Color(0xFFD1A47D);
-        noseColor = const Color(0xFFE2A0A0);
-        break;
-      case 'scottish_fold':
-        headColor = const Color(0xFFE4DEE9);
-        innerEarColor = const Color(0xFFD5B7CC);
-        eyeColor = const Color(0xFFB59A62);
-        markingColor = const Color(0xFFBEB1C8);
-        whiskerColor = const Color(0xFFC4B4C7);
-        noseColor = const Color(0xFFDDA2B7);
-        break;
-      case 'bombay':
-        headColor = const Color(0xFF77717F);
-        innerEarColor = const Color(0xFFB18DA5);
-        eyeColor = const Color(0xFFE0BB69);
-        markingColor = const Color(0xFF938797);
-        whiskerColor = const Color(0xFFD4B9CE);
-        noseColor = const Color(0xFFD6A2B8);
-        cheekColor = const Color(0xFF9A8297);
-        break;
+      placement.behind ? children.insert(0, layer) : children.add(layer);
     }
-
-    // Silhueta única do gatinho padrão, preservada em todas as raças.
-    final head = Path()
-      ..moveTo(14 * s, 43 * s)
-      ..lineTo(18 * s, 12 * s)
-      ..quadraticBezierTo(19 * s, 7 * s, 24 * s, 11 * s)
-      ..lineTo(43 * s, 29 * s)
-      ..quadraticBezierTo(50 * s, 26 * s, 57 * s, 29 * s)
-      ..lineTo(76 * s, 11 * s)
-      ..quadraticBezierTo(81 * s, 7 * s, 82 * s, 12 * s)
-      ..lineTo(86 * s, 43 * s)
-      ..quadraticBezierTo(95 * s, 55 * s, 89 * s, 73 * s)
-      ..quadraticBezierTo(81 * s, 94 * s, 50 * s, 95 * s)
-      ..quadraticBezierTo(19 * s, 94 * s, 11 * s, 73 * s)
-      ..quadraticBezierTo(5 * s, 55 * s, 14 * s, 43 * s)
-      ..close();
-    fill.color = headColor;
-    canvas.drawPath(head, fill);
-
-    // Interior das orelhas mantém o mesmo formato e proporção em todas as skins.
-    fill.color = innerEarColor;
-    final leftEar = Path()
-      ..moveTo(23 * s, 34 * s)
-      ..lineTo(25 * s, 17 * s)
-      ..lineTo(40 * s, 31 * s)
-      ..close();
-    final rightEar = Path()
-      ..moveTo(77 * s, 34 * s)
-      ..lineTo(75 * s, 17 * s)
-      ..lineTo(60 * s, 31 * s)
-      ..close();
-    canvas.drawPath(leftEar, fill);
-    canvas.drawPath(rightEar, fill);
-
-    // Marcas de raça discretas, desenhadas com a mesma linguagem arredondada.
-    if (skinId == 'siamese' || skinId == 'ragdoll') {
-      // Pontas coloridas suaves nas laterais do rosto, sem cobrir os olhos.
-      fill.color = markingColor.withValues(alpha: 0.52);
-      canvas.drawOval(
-          Rect.fromCenter(
-              center: Offset(19 * s, 51 * s), width: 12 * s, height: 21 * s),
-          fill);
-      canvas.drawOval(
-          Rect.fromCenter(
-              center: Offset(81 * s, 51 * s), width: 12 * s, height: 21 * s),
-          fill);
-      fill.color = headColor;
-      canvas.drawCircle(Offset(19 * s, 51 * s), 3.5 * s, fill);
-      canvas.drawCircle(Offset(81 * s, 51 * s), 3.5 * s, fill);
-    } else if (skinId == 'maine_coon') {
-      stroke.color = markingColor.withValues(alpha: 0.75);
-      stroke.strokeWidth = 2.1 * s;
-      final stripes = Path()
-        ..moveTo(39 * s, 31 * s)
-        ..quadraticBezierTo(36 * s, 37 * s, 38 * s, 42 * s)
-        ..moveTo(50 * s, 29 * s)
-        ..quadraticBezierTo(48 * s, 35 * s, 50 * s, 40 * s)
-        ..moveTo(61 * s, 31 * s)
-        ..quadraticBezierTo(64 * s, 37 * s, 62 * s, 42 * s);
-      canvas.drawPath(stripes, stroke);
-    } else if (skinId == 'persian') {
-      // Pelagem mais cheia sugerida por três curvas curtas nas bochechas.
-      stroke.color = markingColor.withValues(alpha: 0.7);
-      stroke.strokeWidth = 1.8 * s;
-      final fluff = Path()
-        ..moveTo(13 * s, 72 * s)
-        ..quadraticBezierTo(18 * s, 78 * s, 22 * s, 76 * s)
-        ..moveTo(87 * s, 72 * s)
-        ..quadraticBezierTo(82 * s, 78 * s, 78 * s, 76 * s);
-      canvas.drawPath(fluff, stroke);
-    } else if (skinId == 'bengal') {
-      fill.color = markingColor.withValues(alpha: 0.72);
-      for (final spot in <Offset>[
-        Offset(35 * s, 39 * s),
-        Offset(50 * s, 35 * s),
-        Offset(65 * s, 39 * s),
-        Offset(23 * s, 57 * s),
-        Offset(77 * s, 57 * s),
-      ]) {
-        canvas.drawOval(
-            Rect.fromCenter(center: spot, width: 4.4 * s, height: 3.2 * s),
-            fill);
-      }
-    } else if (skinId == 'scottish_fold') {
-      // Pequenos vincos sugerem a orelha dobrada, sem alterar a silhueta-base.
-      stroke.color = markingColor;
-      stroke.strokeWidth = 2 * s;
-      final folds = Path()
-        ..moveTo(18 * s, 17 * s)
-        ..quadraticBezierTo(23 * s, 14 * s, 28 * s, 19 * s)
-        ..moveTo(82 * s, 17 * s)
-        ..quadraticBezierTo(77 * s, 14 * s, 72 * s, 19 * s);
-      canvas.drawPath(folds, stroke);
-    }
-
-    // Olhos, brilho, nariz, sorriso, bochechas e bigodes iguais ao mascote original.
-    fill.color = eyeColor;
-    canvas.drawOval(
-        Rect.fromCenter(
-            center: Offset(35 * s, 55 * s), width: 7 * s, height: 9 * s),
-        fill);
-    canvas.drawOval(
-        Rect.fromCenter(
-            center: Offset(65 * s, 55 * s), width: 7 * s, height: 9 * s),
-        fill);
-    fill.color = Colors.white;
-    canvas.drawCircle(Offset(36.3 * s, 53.2 * s), 1.3 * s, fill);
-    canvas.drawCircle(Offset(66.3 * s, 53.2 * s), 1.3 * s, fill);
-
-    fill.color = cheekColor;
-    canvas.drawOval(
-        Rect.fromCenter(
-            center: Offset(25 * s, 69 * s), width: 15 * s, height: 8 * s),
-        fill);
-    canvas.drawOval(
-        Rect.fromCenter(
-            center: Offset(75 * s, 69 * s), width: 15 * s, height: 8 * s),
-        fill);
-
-    stroke.color = whiskerColor;
-    stroke.strokeWidth = 1.5 * s;
-    final whiskers = Path()
-      ..moveTo(15 * s, 61 * s)
-      ..lineTo(5 * s, 58 * s)
-      ..moveTo(15 * s, 67 * s)
-      ..lineTo(4 * s, 68 * s)
-      ..moveTo(85 * s, 61 * s)
-      ..lineTo(95 * s, 58 * s)
-      ..moveTo(85 * s, 67 * s)
-      ..lineTo(96 * s, 68 * s);
-    canvas.drawPath(whiskers, stroke);
-
-    fill.color = noseColor;
-    final nose = Path()
-      ..moveTo(46 * s, 62 * s)
-      ..quadraticBezierTo(50 * s, 60 * s, 54 * s, 62 * s)
-      ..lineTo(50 * s, 67 * s)
-      ..close();
-    canvas.drawPath(nose, fill);
-    stroke.color = const Color(0xFF765164);
-    stroke.strokeWidth = 2.0 * s;
-    final mouth = Path()
-      ..moveTo(50 * s, 66 * s)
-      ..quadraticBezierTo(49 * s, 76 * s, 42 * s, 72 * s)
-      ..moveTo(50 * s, 66 * s)
-      ..quadraticBezierTo(51 * s, 76 * s, 58 * s, 72 * s);
-    canvas.drawPath(mouth, stroke);
-
-    // Acessórios que já podem ser comprados na lojinha.
-    if (accessoryId == 'pink_bow') {
-      fill.color = const Color(0xFFE878A5);
-      final bow = Path()
-        ..moveTo(29 * s, 23 * s)
-        ..quadraticBezierTo(19 * s, 13 * s, 18 * s, 25 * s)
-        ..quadraticBezierTo(22 * s, 33 * s, 30 * s, 27 * s)
-        ..moveTo(31 * s, 23 * s)
-        ..quadraticBezierTo(40 * s, 13 * s, 42 * s, 25 * s)
-        ..quadraticBezierTo(38 * s, 33 * s, 30 * s, 27 * s);
-      canvas.drawPath(bow, fill);
-      canvas.drawCircle(Offset(30 * s, 25 * s), 3 * s,
-          Paint()..color = const Color(0xFFB94779));
-    } else if (accessoryId == 'flower_crown') {
-      stroke.color = const Color(0xFF78A66B);
-      stroke.strokeWidth = 2 * s;
-      final stem = Path()
-        ..moveTo(25 * s, 34 * s)
-        ..quadraticBezierTo(50 * s, 12 * s, 75 * s, 34 * s);
-      canvas.drawPath(stem, stroke);
-      for (final center in <Offset>[
-        Offset(31 * s, 27 * s),
-        Offset(42 * s, 20 * s),
-        Offset(55 * s, 20 * s),
-        Offset(68 * s, 27 * s)
-      ]) {
-        fill.color = const Color(0xFFFFD5E3);
-        for (var i = 0; i < 5; i++) {
-          final angle = i * 6.283185307179586 / 5;
-          canvas.drawCircle(
-              Offset(center.dx + 3 * s * math.cos(angle),
-                  center.dy + 3 * s * math.sin(angle)),
-              2.2 * s,
-              fill);
-        }
-        fill.color = const Color(0xFFE8B64F);
-        canvas.drawCircle(center, 1.6 * s, fill);
-      }
-    } else if (accessoryId == 'starry_theme') {
-      stroke.color = const Color(0xFFE6B95C);
-      stroke.strokeWidth = 1.8 * s;
-      for (final point in <Offset>[
-        Offset(10 * s, 42 * s),
-        Offset(90 * s, 42 * s),
-        Offset(50 * s, 8 * s)
-      ]) {
-        canvas.drawLine(Offset(point.dx - 3 * s, point.dy),
-            Offset(point.dx + 3 * s, point.dy), stroke);
-        canvas.drawLine(Offset(point.dx, point.dy - 3 * s),
-            Offset(point.dx, point.dy + 3 * s), stroke);
-      }
-    }
+    return Semantics(
+      image: true,
+      label: accessory == null
+          ? 'Gatinho ${skin.title}'
+          : 'Gatinho ${skin.title} com ${accessory.title}',
+      child: ExcludeSemantics(
+        child: SizedBox(
+          width: size,
+          height: size,
+          child: Stack(clipBehavior: Clip.none, children: children),
+        ),
+      ),
+    );
   }
-
-  @override
-  bool shouldRepaint(covariant CatPainter oldDelegate) =>
-      oldDelegate.skinId != skinId || oldDelegate.accessoryId != accessoryId;
 }
 
 class EmptyState extends StatelessWidget {

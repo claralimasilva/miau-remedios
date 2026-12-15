@@ -55,10 +55,13 @@ class MedicationStore extends ChangeNotifier {
       themePreference = prefs.getString(_themeKey) ?? 'system';
       coins = prefs.getInt(_coinsKey) ?? 0;
       ownedItems = (prefs.getStringList(_ownedKey) ?? ['default']).toSet();
-      equippedItem = prefs.getString(_equippedKey) ?? 'default';
       ownedSkins = (prefs.getStringList(_ownedSkinsKey) ?? ['default']).toSet();
-      equippedSkin = prefs.getString(_equippedSkinKey) ?? 'default';
-      if (!ownedSkins.contains(equippedSkin)) equippedSkin = 'default';
+      // IDs desconhecidos ou não comprados voltam ao padrão para exibição;
+      // as compras em ownedItems/ownedSkins são mantidas.
+      equippedItem =
+          displayableAccessory(prefs.getString(_equippedKey), ownedItems);
+      equippedSkin =
+          displayableSkin(prefs.getString(_equippedSkinKey), ownedSkins);
       var historyNeedsPersistence = false;
       final rawHistory = prefs.getString(_historyKey);
       if (rawHistory != null) {
@@ -605,11 +608,9 @@ class MedicationStore extends ChangeNotifier {
     themePreference = restoredTheme;
     coins = restoredCoins;
     ownedItems = restoredOwnedItems;
-    equippedItem = restoredEquippedItem;
+    equippedItem = displayableAccessory(restoredEquippedItem, ownedItems);
     ownedSkins = restoredOwnedSkins;
-    equippedSkin = ownedSkins.contains(restoredEquippedSkin)
-        ? restoredEquippedSkin
-        : 'default';
+    equippedSkin = displayableSkin(restoredEquippedSkin, ownedSkins);
     try {
       await _save(strict: true);
     } catch (_) {

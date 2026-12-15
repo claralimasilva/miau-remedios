@@ -39,3 +39,7 @@ dev_dependencies:
 
 flutter:
   uses-material-design: true
+  # Só as cópias derivadas (scripts/gerar_imagens.py); os originais em
+  # assets/images/ não entram no APK.
+  assets:
+    - assets/miau/
