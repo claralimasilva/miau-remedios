@@ -318,8 +318,12 @@ void main() {
           home: const Scaffold(body: CoinShopContent()),
         ));
         await tester.pumpAndSettle();
-        expect(find.textContaining('acessório equipado está guardado'),
-            findsOneWidget);
+        expect(tester.takeException(), isNull);
+        // ListView builds children lazily. At 200% text scale the current
+        // look may fill the initial viewport, so scroll to the notice.
+        final notice = find.textContaining('acessório equipado está guardado');
+        await reveal(tester, notice);
+        expect(notice, findsOneWidget);
         expect(tester.takeException(), isNull);
         await reveal(tester, find.text('Siamês'));
         await tester.tap(find.text('Siamês'));
