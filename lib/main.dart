@@ -201,37 +201,37 @@ class RemediosApp extends StatelessWidget {
   const RemediosApp({super.key});
 
   static final _lightTheme = ThemeData(
-  useMaterial3: true,
-  brightness: Brightness.light,
-  scaffoldBackgroundColor: const Color(0xFFFFF3F7),
-  colorScheme: ColorScheme.fromSeed(
-      seedColor: const Color(0xFFC0447B),
-      brightness: Brightness.light,
-      surface: const Color(0xFFFFF3F7)),
-  fontFamily: 'Nunito',
-  textTheme: _miauTypography,
-  appBarTheme: AppBarTheme(
-      backgroundColor: Color(0xFFFFF3F7),
-      foregroundColor: Color(0xFF34232D),
-      elevation: 0),
-  cardTheme: const CardThemeData(color: Colors.white),
-);
+    useMaterial3: true,
+    brightness: Brightness.light,
+    scaffoldBackgroundColor: const Color(0xFFFFF3F7),
+    colorScheme: ColorScheme.fromSeed(
+        seedColor: const Color(0xFFC0447B),
+        brightness: Brightness.light,
+        surface: const Color(0xFFFFF3F7)),
+    fontFamily: 'Nunito',
+    textTheme: _miauTypography,
+    appBarTheme: AppBarTheme(
+        backgroundColor: Color(0xFFFFF3F7),
+        foregroundColor: Color(0xFF34232D),
+        elevation: 0),
+    cardTheme: const CardThemeData(color: Colors.white),
+  );
   static final _darkTheme = ThemeData(
-  useMaterial3: true,
-  brightness: Brightness.dark,
-  scaffoldBackgroundColor: const Color(0xFF191419),
-  colorScheme: ColorScheme.fromSeed(
-      seedColor: const Color(0xFFE58AB2),
-      brightness: Brightness.dark,
-      surface: const Color(0xFF29212A)),
-  fontFamily: 'Nunito',
-  textTheme: _miauTypography,
-  appBarTheme: AppBarTheme(
-      backgroundColor: Color(0xFF191419),
-      foregroundColor: Color(0xFFF7EAF0),
-      elevation: 0),
-  cardTheme: const CardThemeData(color: Color(0xFF29212A)),
-);
+    useMaterial3: true,
+    brightness: Brightness.dark,
+    scaffoldBackgroundColor: const Color(0xFF191419),
+    colorScheme: ColorScheme.fromSeed(
+        seedColor: const Color(0xFFE58AB2),
+        brightness: Brightness.dark,
+        surface: const Color(0xFF29212A)),
+    fontFamily: 'Nunito',
+    textTheme: _miauTypography,
+    appBarTheme: AppBarTheme(
+        backgroundColor: Color(0xFF191419),
+        foregroundColor: Color(0xFFF7EAF0),
+        elevation: 0),
+    cardTheme: const CardThemeData(color: Color(0xFF29212A)),
+  );
 
   @override
   Widget build(BuildContext context) => AnimatedBuilder(
