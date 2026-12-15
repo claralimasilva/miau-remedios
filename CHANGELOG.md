@@ -2,6 +2,9 @@
 
 ## [Não lançado]
 
+- Reforço das verificações de sessão e consentimento da Conta Miau; proteção contra respostas atrasadas e troca de conta.
+- Infraestrutura experimental e testes isolados para segurança do backup cifrado. O envio de dados de saúde continua desativado nas versões publicadas.
+
 - Recuperação de senha preparada para concluir a troca antes de guardar a nova sessão; ativação depende do modelo de e-mail compartilhado.
 - Respostas atrasadas de renovação não desconectam uma conta recém-conectada.
 

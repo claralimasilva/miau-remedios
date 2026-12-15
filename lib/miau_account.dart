@@ -6,6 +6,7 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
 import 'health_cloud_repository.dart';
 import 'health_consent.dart';
+import 'health_gateway_repository.dart';
 import 'health_vault.dart';
 import 'miau_http.dart';
 
@@ -56,12 +57,32 @@ class MiauAccount {
   /// Release approval. Stays false until Clara explicitly approves.
   static const healthCloudEnabled = false;
 
-  /// True for an approved release, or for a debug build started with
-  /// `--dart-define=MIAU_HEALTH_CLOUD_DEBUG=true`. Never true in release or
-  /// profile builds while [healthCloudEnabled] is false.
+  /// Debug health transfers require an explicitly separate test project.
+  /// An incomplete debug configuration must never fall back to production.
+  static const _testOrigin =
+      String.fromEnvironment('MIAU_HEALTH_TEST_ORIGIN');
+  static const _testKey = String.fromEnvironment('MIAU_HEALTH_TEST_KEY');
+
+  static bool get _stagingRequested => kDebugMode && healthCloudDebugDefine;
+
+  static bool get stagingConfigured {
+    final uri = Uri.tryParse(_testOrigin);
+    return _stagingRequested &&
+        uri != null &&
+        uri.scheme == 'https' &&
+        uri.host.endsWith('.supabase.co') &&
+        uri.host != Uri.parse(origin).host &&
+        uri.userInfo.isEmpty &&
+        !uri.hasPort &&
+        (uri.path.isEmpty || uri.path == '/') &&
+        !uri.hasQuery &&
+        !uri.hasFragment &&
+        _testKey.startsWith('sb_publishable_');
+  }
+
   static bool get healthProtectionsValidated => healthProtectionsValidatedFor(
         releaseApproved: healthCloudEnabled,
-        debugDefine: healthCloudDebugDefine,
+        debugDefine: stagingConfigured,
         debugMode: kDebugMode,
         releaseMode: kReleaseMode,
         profileMode: kProfileMode,
@@ -69,8 +90,14 @@ class MiauAccount {
 
   static const origin = 'https://gpdlrimrskohvgcanuod.supabase.co';
   static const _key = 'sb_publishable_s_rss8MaInl5RhnhbaltRQ_ey0oqBMM';
-  static const _sessionKey = 'miau_remedios_account_v1';
-  static const _pendingKey = 'miau_remedios_pending_email_v1';
+  static String get _storageSuffix => _stagingRequested
+      ? '_test_${stagingConfigured ? Uri.parse(_testOrigin).host : 'invalid'}'
+      : '';
+  static String get _sessionKey => 'miau_remedios_account_v1$_storageSuffix';
+  static String get _pendingKey => 'miau_remedios_pending_email_v1$_storageSuffix';
+  static String get _activeOrigin => stagingConfigured
+      ? 'https://${Uri.parse(_testOrigin).host}'
+      : origin;
 
   /// Refresh this long before the access token expires.
   static const refreshMargin = Duration(seconds: 60);
@@ -129,7 +156,7 @@ class MiauAccount {
       (data['user'] as Map)['id'] is String;
 
   Map<String, String> _headers([String? token]) => {
-        'apikey': _key,
+        'apikey': stagingConfigured ? _testKey : _key,
         'Content-Type': 'application/json',
         if (token != null) 'Authorization': 'Bearer $token',
       };
@@ -139,10 +166,13 @@ class MiauAccount {
       Map<String, dynamic>? body,
       String? token,
       Map<String, String> extraHeaders = const {}}) async {
+    if (_stagingRequested && !stagingConfigured) {
+      throw const MiauAuthFailure('Configure um projeto Supabase de teste separado.');
+    }
     try {
       return await http(MiauHttpRequest(
         method: method,
-        uri: Uri.parse('$origin$path')
+        uri: Uri.parse('$_activeOrigin$path')
             .replace(queryParameters: query?.isEmpty ?? true ? null : query),
         headers: {..._headers(token), ...extraHeaders},
         body: body == null ? null : jsonEncode(body),
@@ -416,16 +446,86 @@ class MiauAccount {
     return retry;
   }
 
-  /// Production use remains gated until the restore and server protections
-  /// are validated. Consent is checked again before every network operation.
-  Future<HealthCloudRepository> healthRepository() async {
+  Future<Map<String, dynamic>> _gatewayRequest(
+      Map<String, dynamic> body, {
+      required Future<void> Function() checkAccess,
+  }) async {
+    if (!healthProtectionsValidated) {
+      throw StateError('Backup indisponível nesta versão.');
+    }
+    await checkAccess();
+    final response = await authorizedRequest(
+        'POST', '/functions/v1/miau-health',
+        body: body, checkAccess: checkAccess);
+    if (response.statusCode == 409) throw const HealthCloudConflict();
+    if (!response.ok) {
+      throw const MiauAuthFailure('Operação de backup não autorizada ou indisponível.');
+    }
+    return response.jsonObject();
+  }
+
+  /// Explicit password reauthentication, after local consent was accepted.
+  Future<void> enrollHealthDevice(String password) async {
     final id = userId;
-    if (id == null) throw StateError('Conta indisponível.');
+    if (id == null) throw const MiauSessionExpired();
     final healthVault = HealthVault(id, storage: storage);
-    final key = await healthVault.readKey();
+    if (await healthVault.readGatewayCredential() != null) {
+      throw StateError('Este aparelho já possui uma autorização.');
+    }
     Future<void> checkAccess() async {
       final consent = await healthVault.readConsent();
+      if (userId != id || consent?.appliesTo(id) != true) {
+        throw StateError('Autorize o backup neste aparelho.');
+      }
+    }
+    final result = await _gatewayRequest({
+      'action': 'enroll',
+      'password': password,
+      'consentVersion': HealthConsent.currentPolicyVersion,
+      'confirmed': true,
+    }, checkAccess: checkAccess);
+    await checkAccess();
+    await healthVault.saveGatewayCredential(
+        HealthGatewayCredential.fromJson(result));
+  }
+
+  /// Local revocation is immediate, even if the server cannot be reached.
+  /// Keep the device capability until the server confirms global revocation,
+  /// allowing a deliberate retry without re-enrolling.
+  Future<void> revokeHealthGlobally() async {
+    final id = userId;
+    if (id == null) throw const MiauSessionExpired();
+    final healthVault = HealthVault(id, storage: storage);
+    await healthVault.revoke();
+    final credential = await healthVault.readGatewayCredential();
+    if (credential == null) throw StateError('Dispositivo não autorizado.');
+    final result = await _gatewayRequest({
+      'action': 'revoke',
+      ...credential.toJson(),
+      'confirmed': true,
+    }, checkAccess: () async {
+      if (userId != id) throw const MiauSessionExpired();
+    });
+    if (result['revoked'] != true) throw StateError('Revogação não confirmada.');
+    await healthVault.forgetGatewayCredential();
+  }
+
+  /// The old shared PostgREST row is never used by the active cloud path.
+  Future<HealthBackupRepository> healthRepository() async {
+    final id = userId;
+    if (id == null || !healthProtectionsValidated) {
+      throw StateError('Backup de saúde indisponível.');
+    }
+    final healthVault = HealthVault(id, storage: storage);
+    final key = await healthVault.readKey();
+    final credential = await healthVault.readGatewayCredential();
+    Future<void> checkAccess() async {
+      final consent = await healthVault.readConsent();
+      final current = await healthVault.readGatewayCredential();
       if (userId != id ||
+          credential == null ||
+          current?.deviceId != credential.deviceId ||
+          current?.deviceToken != credential.deviceToken ||
           !healthTransferAllowed(
             protectionsValidated: healthProtectionsValidated,
             keyUnlocked: key != null,
@@ -437,17 +537,20 @@ class MiauAccount {
     }
 
     await checkAccess();
-    if (key == null) throw StateError('Chave indisponível.');
-    return HealthCloudRepository(
+    if (key == null || credential == null) {
+      throw StateError('Chave ou dispositivo indisponível.');
+    }
+    return HealthGatewayRepository(
       accountId: id,
       key: key,
-      request: backupTransport(accountId: id, checkAccess: checkAccess),
+      credential: credential,
+      request: (body) => _gatewayRequest(body, checkAccess: checkAccess),
     );
   }
 
   /// Authenticated PostgREST transport for `public.miau_backups`, with the
-  /// access check repeated before every request. Exposed for tests; the app
-  /// only reaches it through the gated [healthRepository].
+  /// access check repeated before every request. Legacy tests only; the
+  /// active repository uses the dedicated gateway instead.
   @visibleForTesting
   HealthCloudRequest backupTransport({
     required String accountId,

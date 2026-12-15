@@ -46,7 +46,7 @@ class HealthSyncService {
     }
   }
 
-  final HealthCloudRepository repository;
+  final HealthBackupRepository repository;
   final HealthVault vault;
   final Map<String, dynamic> Function() readLocal;
   final Future<void> Function(Map<String, dynamic>) restoreLocal;

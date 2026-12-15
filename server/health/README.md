@@ -36,3 +36,7 @@ round-trip, stale revisions, tombstones, explicit recreation, consent
 withdrawal, account cascade and unrelated app sentinel. AES integrity
 is checked by the client, not by the database. CI also exercises two parallel CAS writes and mocked HTTP gateway contracts. Real gateway integration, real Supabase Auth, physical Android testing and
 independent review remain mandatory release gates.
+
+## Cliente Android experimental
+
+O transporte ativo passa pelo gateway dedicado. Em debug, o envio exige `MIAU_HEALTH_CLOUD_DEBUG=true`, `MIAU_HEALTH_TEST_ORIGIN=https://<projeto-de-teste>.supabase.co` e `MIAU_HEALTH_TEST_KEY=sb_publishable_...`. Nunca usar o projeto compartilhado de produção; configuração incompleta bloqueia requisições. O APK deve usar apenas conta e dados fictícios, de preferência instalação limpa. A sessão de teste usa namespace próprio. Preparar chave e consentimento, autorizar dispositivo com senha, fazer backup/restauração, revogar globalmente e testar falha de rede. O endpoint de teste deve ser montado como `miau-health`; usar role dedicada, secret de conexão e TLS. Ainda não implantado nem validado contra Supabase real. O gateway e seus contratos são testados separadamente. A política de revogação global é experimental e depende de aprovação para release.

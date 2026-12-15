@@ -13,6 +13,7 @@ CREATE TABLE miau_health_private.state (
   revision bigint NOT NULL DEFAULT 0 CHECK (revision >= 0),
   consent_version integer NOT NULL DEFAULT 0 CHECK (consent_version >= 0),
   deleted boolean NOT NULL DEFAULT true,
+  deleted_at timestamptz,
   payload jsonb,
   CHECK ((deleted AND payload IS NULL) OR (NOT deleted AND payload IS NOT NULL))
 );
@@ -100,12 +101,12 @@ BEGIN
     RAISE EXCEPTION 'consent required' USING ERRCODE='42501';
   END IF;
   IF action = 'read' THEN
-    RETURN jsonb_build_object('revision',st.revision,'deleted',st.deleted,'payload',st.payload);
+    RETURN jsonb_build_object('revision',st.revision,'deleted',st.deleted,'deleted_at',st.deleted_at,'payload',st.payload);
   ELSIF action = 'revoke' THEN
     -- Candidate policy: global revocation also removes cloud content and
     -- every device grant. A new explicit enrollment is necessary.
     UPDATE miau_health_private.state SET consent_version=0,
-      revision=revision+1,deleted=true,payload=NULL WHERE user_id=u;
+      revision=revision+1,deleted=true,deleted_at=clock_timestamp(),payload=NULL WHERE user_id=u;
     DELETE FROM miau_health_private.device WHERE user_id=u;
     RETURN jsonb_build_object('revoked',true);
   ELSIF action = 'disconnect_device' THEN
@@ -119,7 +120,7 @@ BEGIN
   END IF;
   IF action = 'delete' THEN
     IF envelope IS NOT NULL THEN RAISE EXCEPTION 'invalid deletion' USING ERRCODE='22023'; END IF;
-    UPDATE miau_health_private.state SET revision=revision+1,deleted=true,payload=NULL WHERE user_id=u;
+    UPDATE miau_health_private.state SET revision=revision+1,deleted=true,deleted_at=clock_timestamp(),payload=NULL WHERE user_id=u;
   ELSE
     IF (action = 'recreate' AND (NOT st.deleted OR st.revision=0))
       OR (action = 'write' AND st.deleted AND st.revision>0) THEN
@@ -128,7 +129,7 @@ BEGIN
     IF NOT miau_health_private.valid_envelope(envelope) THEN
       RAISE EXCEPTION 'invalid envelope' USING ERRCODE='22023';
     END IF;
-    UPDATE miau_health_private.state SET revision=revision+1,deleted=false,payload=envelope WHERE user_id=u;
+    UPDATE miau_health_private.state SET revision=revision+1,deleted=false,deleted_at=NULL,payload=envelope WHERE user_id=u;
   END IF;
   RETURN jsonb_build_object('revision',st.revision+1);
 END $$;

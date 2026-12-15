@@ -278,6 +278,31 @@ class _MiauAccountPanelState extends State<MiauAccountPanel> {
     });
   }
 
+  Future<void> _enrollTestDevice() => _run(() async {
+        final values = await _form(
+          'Autorizar dispositivo de teste',
+          intro: 'Use apenas uma conta e medicamentos fictícios. Confirme sua senha para registrar este dispositivo no servidor isolado.',
+          fields: const [_passwordField],
+        );
+        if (values == null) return '';
+        await account.enrollHealthDevice(values['password']!);
+        return 'Dispositivo de teste autorizado.';
+      });
+
+  Future<void> _revokeTestGlobally() => _run(() async {
+        if (!await _confirm(
+            'Revogar autorização global de teste?',
+            'O servidor de teste apagará o conteúdo do backup e revogará todos os dispositivos. Seus dados locais permanecem.')) {
+          return '';
+        }
+        try {
+          await account.revokeHealthGlobally();
+          return 'Autorização global revogada e backup de teste excluído.';
+        } catch (_) {
+          return 'Sincronização local desativada. Revogação no servidor não confirmada; tente novamente.';
+        }
+      });
+
   Future<void> _recovery({required bool importKey}) async {
     if (!account.signedIn) return;
     final vault = account.vault();
@@ -620,6 +645,15 @@ class _MiauAccountPanelState extends State<MiauAccountPanel> {
             TextButton(
                 onPressed: () => _recovery(importKey: true),
                 child: const Text('Recuperar chave')),
+            if (cloudAvailable && MiauAccount.stagingConfigured) ...[
+              const Text('Ambiente de teste: use somente dados fictícios.'),
+              TextButton(
+                  onPressed: _enrollTestDevice,
+                  child: const Text('Autorizar dispositivo de teste')),
+              TextButton(
+                  onPressed: _revokeTestGlobally,
+                  child: const Text('Revogar autorização global de teste')),
+            ],
             if (cloudAvailable) ..._cloud(),
             TextButton(
                 onPressed: () => _run(() async {
