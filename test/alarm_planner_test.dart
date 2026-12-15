@@ -30,6 +30,43 @@ void main() {
   late tz.Location saoPaulo;
   setUpAll(() => saoPaulo = resolveLocation('America/Sao_Paulo'));
 
+  test('high frequency planning resolves each medication/day once', () {
+    final calls = <String, int>{};
+    final now = tz.TZDateTime(saoPaulo, 2026, 12, 14, 7);
+    final medications = [
+      for (var id = 1; id <= 4; id++)
+        AlarmMedication(
+          id: id,
+          name: 'Sintético',
+          amount: '1',
+          timesOn: (_) => throw StateError('Unexpected civil slots'),
+          continuousOn: (day, location) {
+            final key = '$id:${civilDateKey(day)}:${location.name}';
+            calls.update(key, (value) => value + 1, ifAbsent: () => 1);
+            final midnight = tz.TZDateTime(location, day.year, day.month, day.day);
+            return [
+              for (var i = 0; i < 48; i++)
+                midnight.add(Duration(minutes: 30 * i)),
+            ];
+          },
+        ),
+    ];
+    final watch = Stopwatch()..start();
+    final plan = planAlarms(medications: medications, handled: {}, now: now);
+    watch.stop();
+    expect(plan.windowDays, minimumWindowDays);
+    expect(calls.values, everyElement(1));
+    expect(calls.length, 4 * (defaultWindowDays + 1));
+    final main = plan.alarms.where((a) => a.kind == AlarmKind.occurrence);
+    expect(main, isNotEmpty);
+    expect(main.every((a) => a.payload['occurrenceUtc'] ==
+        a.at.millisecondsSinceEpoch), isTrue);
+    // Timing is informational; the invocation count is the stable regression guard.
+    // ignore: avoid_print
+    print('Synthetic planner: ${calls.length} day resolutions; '
+        '${watch.elapsedMicroseconds} us');
+  });
+
   group('alarm ids', () {
     test('keep the ranges used by earlier versions', () {
       // Values computed by 1.0.35 for the same inputs.
