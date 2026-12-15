@@ -69,3 +69,10 @@ Todas as notificações usam visibilidade **privada** e título genérico ("Miau
 - **Widget:** o Flutter grava `widget_occurrences_v1` (7 dias de doses já calculadas e os IDs a cancelar). O Kotlin só lê esses dados, nunca calcula agenda.
 - **Segundo plano:** `AlarmReconcileReceiver.kt` sobe um `FlutterEngine` sem interface no ponto de entrada Dart `miauBackgroundReconcile`.
 - **Backup:** `schemaVersion` 3 exige clientes que entendem intervalos contínuos e guarda `schedules` em cada medicamento. Versões 1 e 2 continuam importáveis; a versão 1 é restaurada como agenda diária. A Conta Miau lê snapshots 2/3, mas grava somente 3. Clientes antigos rejeitam snapshots 3 e não devem sincronizar após a atualização. O formato não altera o consentimento de backup de saúde nem migra os IDs legados de doses.
+
+
+### Identidade e orçamento de alarmes
+
+- Agendas contínuas usam `occurrenceUtc` (milissegundos desde epoch UTC), combinado com o ID do medicamento, em vez de data e hora civil. Agendas fixas continuam com a chave civil. Dois instantes na hora repetida do horário de verão são doses distintas. O histórico antigo sem instante permanece com sua chave original, pois não há fuso histórico comprovado; não é migrado por adivinhação. Revise os registros antigos antes de confirmar novamente uma dose correspondente.
+- O planejador compartilha 400 posições do plugin entre todos os medicamentos, adiamentos, notificações de teste e avisos. Reserva conservadora de 100 para alarmes nativos e variações do Android. A janela de 14 dias pode encolher até 2; se não couber, a cobertura termina na primeira ocorrência não agendada e o app avisa. Não é garantia de renovação em todos os aparelhos. Em saturação, nenhum novo adiamento é confirmado silenciosamente; um lembrete alternativo é necessário.
+- A validação do limite e dos identificadores no Android real (inclusive DST e troca de fuso com app fechado) continua necessária. Chamadas de isolates diferentes e limites de fabricantes não são uma transação atômica do sistema operacional.

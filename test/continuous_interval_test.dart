@@ -1,8 +1,27 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:timezone/timezone.dart' as tz;
+import 'package:remedios_da_clara/notifications/timezone.dart';
 import 'package:remedios_da_clara/medication_schedule.dart';
 import 'package:remedios_da_clara/reminder_preferences.dart';
 
 void main() {
+  test('DST fold and gap keep elapsed intervals in explicit zone', () {
+    final zone = resolveLocation('America/New_York');
+    final first = DateTime.utc(2026, 11, 1, 4, 30);
+    final version = ScheduleVersion(
+        effectiveFrom: DateTime(2026, 10, 31),
+        schedule: MedicationSchedule.daily(DateTime(2026, 10, 31)),
+        times: ['00:30'], intervalMinutes: 60, intervalAnchor: first);
+    final doses = version.occurrencesOn(DateTime(2026, 11, 1), location: zone);
+    expect(doses, hasLength(25));
+    expect(doses.where((d) => d.hour == 1 && d.minute == 30), hasLength(2));
+    expect(doses[2].difference(doses[1]), const Duration(hours: 1));
+    final spring = version.occurrencesOn(DateTime(2027, 3, 14), location: zone);
+    expect(spring, hasLength(23));
+    expect(spring.where((d) => d.hour == 2), isEmpty);
+    expect(tz.TZDateTime.from(doses[1], zone).hour, 1);
+  });
+
   test('divisor of 24 hours is also anchored and never repeats by civil time',
       () {
     final first = DateTime(2026, 12, 15, 8);

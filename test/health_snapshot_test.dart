@@ -59,6 +59,22 @@ void main() {
         throwsFormatException);
   });
 
+  test('UTC identity survives zone changes and preserves repeated hours', () {
+    final backup = source();
+    final history = backup['history'] as List;
+    final first = {...history.single as Map<String, dynamic>, 'occurrenceUtc': 1793511000000};
+    final second = {...first, 'occurrenceUtc': 1793514600000};
+    history
+      ..clear()
+      ..addAll([first, second]);
+    final staged = HealthSnapshot.stageLegacy(backup);
+    expect(staged['history'], hasLength(2));
+    expect(HealthSnapshot.occurrenceId(first), HealthSnapshot.occurrenceId({
+      ...first, 'dateKey': '2026-12-13', 'scheduledTime': '23:00'
+    }));
+    expect(HealthSnapshot.restoreCandidate(staged)['history'], history);
+  });
+
   test('conflicting duplicate requires local review', () {
     final legacy = source();
     (legacy['history'] as List).add({
