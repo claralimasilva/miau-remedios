@@ -602,12 +602,20 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     // Only doses expected today per each schedule (pauses and other days
     // do not appear and never become pending).
     final scheduleDay = DateTime.now();
+    final dayKey = doseDateKey(scheduleDay);
+    final historyIndex = DoseHistoryIndex(store.history);
     final scheduleEntries = store.dosesOn(scheduleDay)
       ..sort((a, b) => scheduledInstant(scheduleDay, a.time, a.occurrenceUtc)
           .compareTo(scheduledInstant(scheduleDay, b.time, b.occurrenceUtc)));
+    final takenToday = scheduleEntries
+        .where((entry) => historyIndex.isTaken(
+            entry.medication.id, dayKey, entry.time,
+            occurrenceUtc: entry.occurrenceUtc))
+        .length;
+    final totalToday = scheduleEntries.length;
     final next = scheduleEntries
         .where((entry) =>
-            store.recordFor(entry.medication, DateTime.now(), entry.time,
+            historyIndex.recordFor(entry.medication.id, dayKey, entry.time,
                 occurrenceUtc: entry.occurrenceUtc) ==
             null)
         .firstOrNull;
@@ -652,7 +660,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
           child:
               Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Text(
-                '${store.takenCount} de ${store.totalDoseCount} doses tomadas hoje',
+                '${takenToday} de ${totalToday} doses tomadas hoje',
                 style: TextStyle(
                     fontSize: 17, fontWeight: FontWeight.w700, color: ink)),
             const SizedBox(height: 14),
@@ -660,9 +668,9 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                 borderRadius: BorderRadius.circular(20),
                 child: LinearProgressIndicator(
                   minHeight: 11,
-                  value: store.totalDoseCount == 0
+                  value: totalToday == 0
                       ? 0
-                      : (store.takenCount / store.totalDoseCount)
+                      : (takenToday / totalToday)
                           .clamp(0.0, 1.0),
                   backgroundColor: progressTrack,
                   color: pink,
@@ -695,7 +703,10 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         else
           ...scheduleEntries.map((entry) => _doseTile(
               entry.medication, entry.time,
-              occurrenceUtc: entry.occurrenceUtc)),
+              occurrenceUtc: entry.occurrenceUtc,
+              record: historyIndex.recordFor(
+                  entry.medication.id, dayKey, entry.time,
+                  occurrenceUtc: entry.occurrenceUtc))),
       ],
     );
   }
@@ -804,9 +815,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         ]),
       );
 
-  Widget _doseTile(Medication m, String scheduledTime, {int? occurrenceUtc}) {
-    final record = store.recordFor(m, DateTime.now(), scheduledTime,
-        occurrenceUtc: occurrenceUtc);
+  Widget _doseTile(Medication m, String scheduledTime,
+      {int? occurrenceUtc, required DoseRecord? record}) {
     final isTaken = record?.status == 'taken';
     return Container(
       margin: const EdgeInsets.only(bottom: 10),
@@ -1247,17 +1257,13 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
           ifAbsent: () => 1);
     }
 
+    final historyIndex = DoseHistoryIndex(store.history);
     // Estima doses vencidas sem registro apenas a partir do primeiro registro
     // conhecido de cada medicamento, para evitar presumir horários anteriores.
     for (final medication in store.items) {
-      final medicationDates = store.history
-          .where((record) => record.medicationId == medication.id)
-          .map((record) => record.dateKey)
-          .toList()
-        ..sort();
-      final trackingStart = medicationDates.isEmpty
-          ? todayDate
-          : DateTime.parse(medicationDates.first);
+      final firstDate = historyIndex.firstDateFor(medication.id);
+      final trackingStart =
+          firstDate == null ? todayDate : DateTime.parse(firstDate);
       final start =
           trackingStart.isAfter(periodStart) ? trackingStart : periodStart;
       for (var day = start;
@@ -1266,7 +1272,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         final key = doseDateKey(day);
         if (hasHistoricalScheduleMismatchForDay(
           medication: medication,
-          records: store.history,
+          records: historyIndex.recordsOn(medication.id, key),
           dateKey: key,
         )) {
           // Há registros feitos na agenda antiga; não inventamos pendências
@@ -1284,7 +1290,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
               : DateTime.fromMillisecondsSinceEpoch(slot.occurrenceUtc!,
                   isUtc: true);
           if (!due.isBefore(today)) continue;
-          final record = store.recordFor(medication, day, slot.time,
+          final record = historyIndex.recordFor(medication.id, key, slot.time,
               occurrenceUtc: slot.occurrenceUtc);
           if (record != null) continue;
           byMedicationUnrecorded.update(medication.name, (value) => value + 1,
@@ -2739,7 +2745,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
               allPermissions ? 'Alarmes autorizados' : 'Falta uma autorização'),
           content: Text(
             allPermissions
-                ? 'Permissões liberadas. $scheduledCount de ${store.totalDoseCount} horários foram programados. Teste cada modo de lembrete pelo botão de teste.'
+                ? 'Permissões liberadas. $scheduledCount de ${totalToday} horários foram programados. Teste cada modo de lembrete pelo botão de teste.'
                 : 'Para os lembretes funcionarem pontualmente, habilite as duas permissões: notificações e “Alarmes e lembretes”. Se o Android abriu a tela especial, ative o acesso, volte ao Miau Remédios e toque novamente em “Ativar notificações e alarmes” para reprogramar os horários.',
             style: TextStyle(color: ink),
           ),

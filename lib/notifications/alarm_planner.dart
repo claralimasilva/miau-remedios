@@ -400,6 +400,8 @@ AlarmPlan planAlarms({
           'Já se passaram 6 horas do horário de ${m.name}. Você tomou essa dose?',
         _ => 'Você esqueceu de tomar ${m.name} no horário $time?',
       };
+  final followRoom = (budget - used).clamp(0, budget);
+  var eligibleFollowUps = 0;
   final followUps = <PlannedAlarm>[];
   final followOccurrences = [
     ...occurrencesFor(0, fromOffset: -1),
@@ -410,6 +412,8 @@ AlarmPlan planAlarms({
     for (final s in stages) {
       final at = o.at.add(s.delay);
       if (!at.isAfter(now)) continue;
+      eligibleFollowUps++;
+      if (followRoom == 0) continue;
       followUps.add(PlannedAlarm(
         id: followUpAlarmId(o.medication.id, o.time, o.dateKey, s.stage,
             occurrenceUtc: o.occurrenceUtc),
@@ -430,7 +434,6 @@ AlarmPlan planAlarms({
     }
   }
   followUps.sort((a, b) => a.at.compareTo(b.at));
-  final followRoom = (budget - used).clamp(0, budget);
   var addedFollowUps = 0;
   for (final alarm in followUps) {
     if (addedFollowUps >= followRoom) break;
@@ -438,7 +441,7 @@ AlarmPlan planAlarms({
     alarms.add(alarm);
     addedFollowUps++;
   }
-  final droppedFollowUps = followUps.length - addedFollowUps;
+  final droppedFollowUps = eligibleFollowUps - addedFollowUps;
 
   return AlarmPlan(
     alarms: alarms,

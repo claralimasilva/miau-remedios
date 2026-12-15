@@ -114,8 +114,9 @@ class MedicationStore extends ChangeNotifier {
           }
         }
 
+        final index = DoseHistoryIndex(history);
         for (final medication in items) {
-          _refreshTakenToday(medication);
+          _refreshTakenToday(medication, index: index);
         }
       }
       if (historyNeedsPersistence) {
@@ -485,21 +486,15 @@ class MedicationStore extends ChangeNotifier {
     await reconcileAlarms();
   }
 
-  bool _isTaken(int medicationId, String dateKey, String time,
-          {int? occurrenceUtc}) =>
-      history.any((record) =>
-          record.identity ==
-              doseIdentity(medicationId, dateKey, time, occurrenceUtc) &&
-          record.status == 'taken');
-
   /// `taken` means every dose expected today was taken; a day without
   /// expected doses (pause, other weekday, as-needed) is never "taken".
-  void _refreshTakenToday(Medication medication) {
+  void _refreshTakenToday(Medication medication, {DoseHistoryIndex? index}) {
     final now = DateTime.now();
     final today = doseDateKey(now);
     final slots = medication.slotsOn(now);
+    final lookup = index ?? DoseHistoryIndex(history);
     final all = slots.isNotEmpty &&
-        slots.every((slot) => _isTaken(medication.id, today, slot.time,
+        slots.every((slot) => lookup.isTaken(medication.id, today, slot.time,
             occurrenceUtc: slot.occurrenceUtc));
     medication.taken = all;
     medication.takenDate = all ? today : null;
@@ -594,8 +589,9 @@ class MedicationStore extends ChangeNotifier {
   int get takenCount {
     final now = DateTime.now();
     final today = doseDateKey(now);
+    final index = DoseHistoryIndex(history);
     return dosesOn(now)
-        .where((dose) => _isTaken(dose.medication.id, today, dose.time,
+        .where((dose) => index.isTaken(dose.medication.id, today, dose.time,
             occurrenceUtc: dose.occurrenceUtc))
         .length;
   }
