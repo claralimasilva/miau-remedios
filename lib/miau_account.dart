@@ -13,7 +13,8 @@ import 'miau_http.dart';
 /// e-mail template containing `{{ .Token }}`. That template is shared with
 /// other Miau apps and must not be changed from here: keep the entry point
 /// hidden until Clara confirms the template.
-const passwordRecoveryByCodeEnabled = false;
+const passwordRecoveryByCodeEnabled =
+    bool.fromEnvironment('MIAU_PASSWORD_RECOVERY_CODE', defaultValue: false);
 
 /// A user-facing, data-free failure. [message] is safe to show and never
 /// contains e-mails, tokens or server text.
@@ -157,7 +158,7 @@ class MiauAccount {
 
   static MiauAuthFailure _failure(MiauHttpResponse response) {
     final data = response.jsonObject();
-    final code = (data['error_code'] ?? data['error'])?.toString();
+    final code = (data['error_code'] ?? data['code'] ?? data['error'])?.toString();
     final message = switch (code) {
       'email_not_confirmed' => null,
       'invalid_credentials' || 'invalid_grant' => 'E-mail ou senha incorretos.',
@@ -283,6 +284,39 @@ class MiauAccount {
         'verify', {'type': 'recovery', 'email': email.trim(), 'token': token}));
   }
 
+  /// Complete recovery before persisting a normal session. If verification or
+  /// the password update fails, the previously stored session is untouched.
+  Future<void> recoverPassword(
+      String email, String code, String password) async {
+    final address = email.trim();
+    final token = code.trim();
+    if (password.length < 6) {
+      throw const MiauAuthFailure('Escolha uma senha mais forte.');
+    }
+    if (!_codePattern.hasMatch(token)) {
+      throw const MiauAuthFailure('Informe o código numérico do e-mail.');
+    }
+    final recovery = await _auth('verify',
+        {'type': 'recovery', 'email': address, 'token': token});
+    if (!_validSession(recovery) ||
+        (recovery['user'] as Map)['email']?.toString().toLowerCase() !=
+            address.toLowerCase()) {
+      throw const MiauAuthFailure('Sessão de recuperação inválida.');
+    }
+    final response = await _send('PUT', '/auth/v1/user',
+        token: recovery['access_token'] as String,
+        body: {'password': password});
+    if (!response.ok) throw _failure(response);
+    final updated = response.jsonObject();
+    if (updated['id'] != (recovery['user'] as Map)['id']) {
+      throw const MiauAuthFailure(
+          'Não foi possível confirmar a alteração. Entre com a nova senha.');
+    }
+    // A password change may revoke sessions on the server. Authenticate with
+    // the new password rather than retaining the temporary recovery token.
+    await signIn(address, password);
+  }
+
   Future<void> updatePassword(String password) async {
     if (password.length < 6) {
       throw const MiauAuthFailure('Escolha uma senha mais forte.');
@@ -310,6 +344,8 @@ class MiauAccount {
     final response = await _send('POST', '/auth/v1/token',
         query: {'grant_type': 'refresh_token'},
         body: {'refresh_token': refreshToken});
+    // A delayed response must never sign out a newer account.
+    if (!identical(_session, session)) return;
     if (response.statusCode == 400 ||
         response.statusCode == 401 ||
         response.statusCode == 403) {
