@@ -2,8 +2,17 @@
 
 ## [Não lançado]
 
+- Reforço das verificações de sessão e consentimento da Conta Miau; proteção contra respostas atrasadas e troca de conta.
+- Infraestrutura experimental e testes isolados para segurança do backup cifrado. O envio de dados de saúde continua desativado nas versões publicadas.
+
+## [1.0.41] - 2026-12-15
+
 - Recuperação de senha preparada para concluir a troca antes de guardar a nova sessão; ativação depende do modelo de e-mail compartilhado.
 - Respostas atrasadas de renovação não desconectam uma conta recém-conectada.
+
+[Comparação completa](https://github.com/claralimasilva/miau-remedios/compare/v1.0.40...cb4f6a8743c42fe199b5ab8c2c9fd13620f8363f)
+
+## [1.0.40] - 2026-12-15
 
 - Edição das datas de tratamentos por intervalo sem perder a âncora original.
 - Prévia e sugestões respeitam o término e preservam os horários fixos ao alternar modos.
@@ -15,6 +24,8 @@
 - Ações de notificações de outras doses não aguardam o fechamento do despertador.
 - O som contínuo é interrompido quando o despertador deixa de estar visível.
 - Erros de adiamento informam se a dose deixou de estar pendente, se faltam permissões ou se houve falha no agendamento.
+
+[Comparação completa](https://github.com/claralimasilva/miau-remedios/compare/v1.0.39...bd8800dbbcb450bc04a9c143f8e32f89696f2b71)
 
 ## [1.0.39] - 2026-12-15
 
