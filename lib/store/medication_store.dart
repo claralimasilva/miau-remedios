@@ -200,7 +200,10 @@ class MedicationStore extends ChangeNotifier {
     // Toda tomada confirmada pelo usuário, inclusive quando registrada
     // depois da meia-noite, recebe moedas. O histórico impede duplicidade.
     // Uso eventual não rende moedas: sem agenda, viraria moeda ilimitada.
-    final awardedCoins = !medication.isAsNeeded;
+    final historicalSchedule =
+        medication.schedules.versionOn(DateTime.parse(date))?.schedule;
+    final awardedCoins =
+        !(historicalSchedule?.isAsNeeded ?? medication.isAsNeeded);
     final today = doseDateKey(DateTime.now());
     // Registros retroativos documentam uma tomada passada, mas não podem
     // descontar do estoque atual do aparelho.

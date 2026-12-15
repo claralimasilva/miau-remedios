@@ -969,7 +969,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
 
   Future<void> _handleDoseAction(
       Medication medication, String scheduledTime) async {
-    final existing = store.recordFor(medication, DateTime.now(), scheduledTime);
+    final scheduledDay = DateTime.now();
+    final existing = store.recordFor(medication, scheduledDay, scheduledTime);
     if (existing?.status == 'taken') {
       await store.removeDoseRecord(existing!);
       return;
@@ -978,8 +979,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     if (takenAt == null || !mounted) return;
     final recorded = await store.recordDose(medication, takenAt,
         scheduledTime: scheduledTime,
-        scheduledDateKey:
-            historicalAsNeeded ? null : doseDateKey(scheduledDay));
+        scheduledDateKey: doseDateKey(scheduledDay));
     if (!recorded && mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
@@ -1067,7 +1067,9 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
           );
     if ((scheduledTime == null && !historicalAsNeeded) || !mounted) return;
     final recorded = await store.recordDose(medication, takenAt,
-        scheduledTime: scheduledTime);
+        scheduledTime: scheduledTime,
+        scheduledDateKey:
+            historicalAsNeeded ? null : doseDateKey(scheduledDay));
     if (!recorded && mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
@@ -1075,7 +1077,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                 Text('Esta dose deste horário já foi registrada nesta data.')),
       );
     } else if (mounted) {
-      setState(() => _historyDate = takenAt);
+      setState(() => _historyDate = scheduledDay);
     }
   }
 
@@ -1090,7 +1092,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       cancelText: 'Cancelar',
     );
     if (picked == null || !mounted) return;
-    final updated = DateTime(parsedDate.year, parsedDate.month, parsedDate.day,
+    final updated = DateTime(baseline.year, baseline.month, baseline.day,
         picked.hour, picked.minute);
     if (updated.isAfter(DateTime.now())) {
       ScaffoldMessenger.of(context).showSnackBar(
