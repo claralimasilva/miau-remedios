@@ -8,6 +8,7 @@ import 'dart:math' as math;
 import 'dart:typed_data';
 import 'dart:ui' show DartPluginRegistrant;
 import 'notifications/alarm_planner.dart';
+import 'medication_schedule.dart';
 import 'notifications/timezone.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:package_info_plus/package_info_plus.dart';
@@ -30,6 +31,7 @@ part 'app_update_service.dart';
 part 'models/medication.dart';
 part 'store/medication_store.dart';
 part 'screens/medication_dialog.dart';
+part 'screens/schedule_editor.dart';
 part 'mascot/cat_painter.dart';
 part 'mascot/shop.dart';
 
@@ -577,11 +579,10 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     final today =
         DateFormat("EEEE, d 'de' MMMM", 'pt_BR').format(DateTime.now());
     final sorted = [...store.items]..sort((a, b) => a.time.compareTo(b.time));
-    final scheduleEntries = [
-      for (final medication in sorted)
-        for (final time in medication.times)
-          (medication: medication, time: time),
-    ]..sort((a, b) => a.time.compareTo(b.time));
+    // Only doses expected today per each schedule (pauses and other days
+    // do not appear and never become pending).
+    final scheduleEntries = store.dosesOn(DateTime.now())
+      ..sort((a, b) => a.time.compareTo(b.time));
     final next = scheduleEntries
         .where((entry) =>
             store.recordFor(entry.medication, DateTime.now(), entry.time) ==
@@ -653,7 +654,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         if (next != null)
           _nextCard(next.medication, next.time)
         else
-          _emptyNext(),
+          _emptyNext(store.nextOccurrence(DateTime.now())),
         const SizedBox(height: 24),
         Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
           Text('Doses de hoje 🐾',
@@ -665,6 +666,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         ]),
         if (sorted.isEmpty)
           const EmptyState(text: 'Nenhum medicamento cadastrado ainda.')
+        else if (scheduleEntries.isEmpty)
+          const EmptyState(text: 'Nenhuma dose prevista para hoje.')
         else
           ...scheduleEntries
               .map((entry) => _doseTile(entry.medication, entry.time)),
@@ -752,22 +755,26 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         ]),
       );
 
-  Widget _emptyNext() => Container(
+  Widget _emptyNext(
+          ({Medication medication, DateTime day, String time})? upcoming) =>
+      Container(
         padding: const EdgeInsets.all(22),
         decoration:
             BoxDecoration(color: pink, borderRadius: BorderRadius.circular(30)),
-        child: const Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text('Tudo em dia! 🌷',
-                  style: TextStyle(
-                      color: Colors.white,
-                      fontSize: 25,
-                      fontWeight: FontWeight.w800)),
-              SizedBox(height: 6),
-              Text('Cadastre um medicamento ou aproveite seu descanso.',
-                  style: TextStyle(color: Colors.white)),
-            ]),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          const Text('Tudo em dia! 🌷',
+              style: TextStyle(
+                  color: Colors.white,
+                  fontSize: 25,
+                  fontWeight: FontWeight.w800)),
+          const SizedBox(height: 6),
+          Text(
+              upcoming == null
+                  ? 'Cadastre um medicamento ou aproveite seu descanso.'
+                  : 'Próxima dose: ${upcoming.medication.name}, '
+                      '${DateFormat("EEE, d/MM", 'pt_BR').format(upcoming.day)} às ${upcoming.time}.',
+              style: const TextStyle(color: Colors.white)),
+        ]),
       );
 
   Widget _doseTile(Medication m, String scheduledTime) {
@@ -992,8 +999,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                 .map((item) => ListTile(
                       leading: Icon(Icons.medication_outlined, color: pink),
                       title: Text(item.name),
-                      subtitle:
-                          Text('${item.amount} · ${item.times.join(' / ')}'),
+                      subtitle: Text(
+                          '${item.amount} · ${item.isAsNeeded ? 'uso eventual' : item.times.join(' / ')}'),
                       onTap: () => Navigator.pop(dialogContext, item),
                     ))
                 .toList(),
@@ -1007,19 +1014,22 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       ),
     );
     if (medication == null || !mounted) return;
-    final scheduledTime = await showMiauDialog<String>(
-      context: context,
-      builder: (dialogContext) => SimpleDialog(
-        title: Text('Qual horário da dose?'),
-        children: medication.times
-            .map((time) => SimpleDialogOption(
-                  onPressed: () => Navigator.pop(dialogContext, time),
-                  child: Text(time),
-                ))
-            .toList(),
-      ),
-    );
-    if (scheduledTime == null || !mounted) return;
+    // As-needed use has no schedule: the record uses the actual time.
+    final scheduledTime = medication.isAsNeeded
+        ? null
+        : await showMiauDialog<String>(
+            context: context,
+            builder: (dialogContext) => SimpleDialog(
+              title: Text('Qual horário da dose?'),
+              children: medication.times
+                  .map((time) => SimpleDialogOption(
+                        onPressed: () => Navigator.pop(dialogContext, time),
+                        child: Text(time),
+                      ))
+                  .toList(),
+            ),
+          );
+    if ((scheduledTime == null && !medication.isAsNeeded) || !mounted) return;
     final takenAt = await _chooseTakenDateTime(initial: _historyDate);
     if (takenAt == null || !mounted) return;
     final recorded = await store.recordDose(medication, takenAt,
@@ -1192,7 +1202,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
           // usando os horários atuais para esse dia.
           continue;
         }
-        for (final time in medication.times) {
+        // Pauses, days off and as-needed use never become pending doses.
+        for (final time in medication.countedTimesOn(day)) {
           final parts = time.split(':');
           final due = DateTime(day.year, day.month, day.day,
               int.parse(parts[0]), int.parse(parts[1]));
@@ -1278,9 +1289,16 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     final totalMissed = missedRecords.length;
     final totalUnrecorded =
         byDayUnrecorded.values.fold<int>(0, (sum, value) => sum + value);
-    final totalDue =
-        takenRecords.length + totalSkipped + totalMissed + totalUnrecorded;
-    final adherence = totalDue == 0 ? 0.0 : takenRecords.length / totalDue;
+    // Adherence counts only doses expected by the schedule in force that
+    // day: as-needed use and cycle pauses neither help nor hurt it.
+    int counted(List<DoseRecord> records) =>
+        records.where(store.countsForAdherence).length;
+    final countedTaken = counted(takenRecords);
+    final totalDue = countedTaken +
+        counted(skippedRecords) +
+        counted(missedRecords) +
+        totalUnrecorded;
+    final adherence = totalDue == 0 ? 0.0 : countedTaken / totalDue;
     final timeSuggestions = buildDoseTimeSuggestions(
       medications: store.items,
       records: takenRecords,
@@ -1527,20 +1545,19 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                                                 ? suggestion.averageTakenTime
                                                 : time)
                                         .toList();
-                                    final updated = Medication(
-                                      id: medication.id,
-                                      name: medication.name,
-                                      amount: medication.amount,
-                                      time: newTimes.first,
-                                      times: newTimes,
-                                      note: medication.note,
-                                      taken: medication.taken,
-                                      takenDate: medication.takenDate,
-                                      stockRemaining: medication.stockRemaining,
-                                      stockUnit: medication.stockUnit,
-                                      stockAlertAt: medication.stockAlertAt,
-                                      unitsPerDose: medication.unitsPerDose,
-                                      form: medication.form,
+                                    // A new version from today keeps the
+                                    // schedule and the past untouched.
+                                    final now = DateTime.now();
+                                    final updated = medication.withSchedules(
+                                      medication.schedules.withVersion(
+                                        ScheduleVersion(
+                                          effectiveFrom: DateTime(
+                                              now.year, now.month, now.day),
+                                          schedule: medication.schedule,
+                                          times: _normalizeMedicationTimes(
+                                              newTimes),
+                                        ),
+                                      ),
                                     );
                                     await store.update(updated);
                                     if (mounted) {
@@ -1746,8 +1763,12 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     final taken = periodRecords.where((r) => r.status == 'taken').length;
     final skipped = periodRecords.where((r) => r.status == 'skipped').length;
     final missed = periodRecords.where((r) => r.status == 'missed').length;
-    final total = periodRecords.length;
-    final adherence = total == 0 ? 0.0 : taken / total * 100;
+    // Same rule as the screen: as-needed use and pauses do not count.
+    final counted = periodRecords.where(store.countsForAdherence).toList();
+    final total = counted.length;
+    final adherence = total == 0
+        ? 0.0
+        : counted.where((r) => r.status == 'taken').length / total * 100;
     final suggestions = buildDoseTimeSuggestions(
       medications: store.items,
       records: periodRecords.where((r) => r.status == 'taken'),

@@ -62,31 +62,32 @@ String civilDateKey(DateTime day) => '${day.year.toString().padLeft(4, '0')}-'
     '${day.month.toString().padLeft(2, '0')}-'
     '${day.day.toString().padLeft(2, '0')}';
 
-/// One medication as the planner needs it. `occursOn` receives a civil date
-/// (year/month/day only) and is the single source of schedule truth.
+/// One medication as the planner needs it. `timesOn` receives a local civil
+/// date and is the single source of schedule truth (it comes from
+/// `ScheduleHistory`, never reimplemented here or in Kotlin).
 class AlarmMedication {
   const AlarmMedication({
     required this.id,
     required this.name,
     required this.amount,
-    required this.times,
-    required this.occursOn,
-    this.repeatsDaily = false,
+    required this.timesOn,
+    this.dailyTimes = const [],
     this.silent = false,
   });
 
   final int id;
   final String name;
   final String amount;
-  final List<String> times;
-  final bool Function(DateTime day) occursOn;
+  final List<String> Function(DateTime day) timesOn;
 
-  /// Daily with no end date and no future change: one repeating alarm per
-  /// time survives indefinitely, even if the app is never opened again.
-  final bool repeatsDaily;
+  /// Set when the schedule is daily with no end date and no future change:
+  /// one repeating alarm per time survives even if the app is never opened.
+  final List<String> dailyTimes;
 
   /// As-needed use: no alarms at all.
   final bool silent;
+
+  bool get repeatsDaily => dailyTimes.isNotEmpty;
 }
 
 enum AlarmKind { daily, occurrence, followUp, windowEnd }
@@ -174,7 +175,7 @@ AlarmPlan planAlarms({
 
   // 1. Repeating daily alarms: one per time, regardless of the window.
   for (final medication in active.where((m) => m.repeatsDaily)) {
-    for (final time in medication.times) {
+    for (final time in medication.dailyTimes) {
       var first = _at(location, today, time);
       if (!first.isAfter(now) ||
           isHandled(medication, civilDateKey(today), time)) {
@@ -210,8 +211,7 @@ AlarmPlan planAlarms({
       final day = dayAt(offset);
       final dateKey = civilDateKey(day);
       for (final medication in active) {
-        if (!medication.occursOn(day)) continue;
-        for (final time in medication.times) {
+        for (final time in medication.timesOn(day)) {
           result.add(
               _Occurrence(medication, time, dateKey, _at(location, day, time)));
         }
@@ -227,7 +227,17 @@ AlarmPlan planAlarms({
       !isHandled(o.medication, o.dateKey, o.time);
 
   var window = windowDays;
-  final noticeCost = oneShot.isEmpty ? 0 : 1;
+  // The "open the app" notice is needed only if some one-shot schedule still
+  // has doses ahead (inside or beyond the window), up to a year away.
+  bool hasDosesAhead(AlarmMedication m) {
+    for (var offset = 0; offset <= 366; offset++) {
+      if (m.timesOn(dayAt(offset)).isNotEmpty) return true;
+    }
+    return false;
+  }
+
+  final needsNotice = oneShot.any(hasDosesAhead);
+  final noticeCost = needsNotice ? 1 : 0;
   var mains = occurrencesFor(window).where(needsMain).toList();
   while (
       window > minimumWindowDays && used + mains.length + noticeCost > budget) {
@@ -258,7 +268,7 @@ AlarmPlan planAlarms({
   }
 
   DateTime? coveredUntil;
-  if (oneShot.isNotEmpty) {
+  if (needsNotice) {
     coveredUntil = dayAt(window);
     final noticeDay = dayAt(window - 1);
     var at = tz.TZDateTime(

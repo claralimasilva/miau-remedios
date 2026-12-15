@@ -243,7 +243,9 @@ class NotificationService {
         '${record.medicationId}:${record.dateKey}:${record.scheduledTime}'
     };
     final plan = planAlarms(
-      medications: [for (final m in medications) m.toAlarmMedication()],
+      medications: [
+        for (final m in medications) m.toAlarmMedication(DateTime.now())
+      ],
       handled: handled,
       now: tz.TZDateTime.now(tz.local),
     );

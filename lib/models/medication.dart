@@ -51,16 +51,41 @@ class Medication {
     this.stockAlertAt = 5.0,
     this.unitsPerDose = 1.0,
     this.form = MedicationForm.unspecified,
-  }) : times = _normalizeMedicationTimes(times ?? [time]);
+    ScheduleHistory? schedules,
+  }) : schedules = schedules ??
+            ScheduleHistory([
+              ScheduleVersion(
+                effectiveFrom: ScheduleVersion.legacyStart,
+                schedule: MedicationSchedule.daily(ScheduleVersion.legacyStart),
+                times: _normalizeMedicationTimes(times ?? [time]),
+              ),
+            ]);
 
   final int id;
   final String name;
   final String amount;
 
-  /// Daily schedule slots, stored as HH:mm. `time` preserves compatibility
-  /// with older project code and saved medication records.
-  final List<String> times;
+  /// Every schedule version. Medications saved before frequencies existed
+  /// become a single daily version with their times, so nothing is lost.
+  final ScheduleHistory schedules;
+
+  /// Version in force today (or the first one, if it starts later).
+  ScheduleVersion get currentVersion => schedules.current(DateTime.now());
+  MedicationSchedule get schedule => currentVersion.schedule;
+  bool get isAsNeeded => schedule.isAsNeeded;
+
+  /// Time slots of the current version, stored as HH:mm. `time` preserves
+  /// compatibility with older project code and saved medication records.
+  List<String> get times => currentVersion.times;
   String get time => times.first;
+
+  /// Slots with a reminder on [day] (local civil date), per the version
+  /// that was in force on that day.
+  List<String> timesOn(DateTime day) => schedules.timesOn(day);
+
+  /// Slots of [day] that count for adherence; pauses and as-needed never do.
+  List<String> countedTimesOn(DateTime day) =>
+      schedules.countsOn(day) ? schedules.timesOn(day) : const [];
   final String note;
   bool taken;
   String? takenDate;
@@ -78,8 +103,8 @@ class Medication {
       : '${formatQuantity(stockRemaining!)} $stockUnit';
 
   double? get estimatedStockDays {
-    if (stockRemaining == null) return null;
-    final dailyUse = unitsPerDose * times.length;
+    if (stockRemaining == null || isAsNeeded) return null;
+    final dailyUse = unitsPerDose * times.length * schedule.averageDaysPerDay;
     if (dailyUse <= 0) return null;
     return stockRemaining! / dailyUse;
   }
@@ -91,14 +116,32 @@ class Medication {
     return 'aprox. ${days.floor()} dia(s)';
   }
 
-  /// What the alarm planner needs. Every medication is daily for now.
-  AlarmMedication toAlarmMedication() => AlarmMedication(
+  /// What the alarm planner needs. The planner never computes schedules.
+  AlarmMedication toAlarmMedication(DateTime today) => AlarmMedication(
         id: id,
         name: name,
         amount: amount,
-        times: times,
-        occursOn: (_) => true,
-        repeatsDaily: true,
+        timesOn: timesOn,
+        dailyTimes: schedules.repeatsDailyFrom(today)
+            ? schedules.versionOn(today)!.times
+            : const [],
+      );
+
+  /// Same medication with another schedule history (edits keep the rest).
+  Medication withSchedules(ScheduleHistory next) => Medication(
+        id: id,
+        name: name,
+        amount: amount,
+        time: next.current(DateTime.now()).times.first,
+        note: note,
+        taken: taken,
+        takenDate: takenDate,
+        stockRemaining: stockRemaining,
+        stockUnit: stockUnit,
+        stockAlertAt: stockAlertAt,
+        unitsPerDose: unitsPerDose,
+        form: form,
+        schedules: next,
       );
 
   Map<String, dynamic> toJson() => {
@@ -115,6 +158,7 @@ class Medication {
         'stockAlertAt': stockAlertAt,
         'unitsPerDose': unitsPerDose,
         'form': form.name,
+        'schedules': schedules.toJson(),
       };
 
   factory Medication.fromJson(Map<String, dynamic> json) => Medication(
@@ -133,7 +177,21 @@ class Medication {
         stockAlertAt: (json['stockAlertAt'] as num?)?.toDouble() ?? 5.0,
         unitsPerDose: (json['unitsPerDose'] as num?)?.toDouble() ?? 1.0,
         form: MedicationForm.fromStorage(json['form']),
+        schedules: _schedulesFromJson(json['schedules']),
       );
+
+  /// Invalid or missing schedules fall back to the legacy daily schedule
+  /// built from `times`, so an unexpected file never hides a medication.
+  static ScheduleHistory? _schedulesFromJson(Object? raw) {
+    if (raw is! List || raw.isEmpty) return null;
+    try {
+      return ScheduleHistory(raw.map((entry) =>
+          ScheduleVersion.fromJson(Map<String, dynamic>.from(entry as Map))));
+    } catch (_) {
+      debugPrint('Agenda salva inválida; usando horários diários.');
+      return null;
+    }
+  }
 }
 
 class DoseRecord {
@@ -194,10 +252,11 @@ bool hasHistoricalScheduleMismatchForDay({
   required Iterable<DoseRecord> records,
   required String dateKey,
 }) {
+  final times = medication.timesOn(DateTime.parse(dateKey));
   return records.any((record) =>
       record.medicationId == medication.id &&
       record.dateKey == dateKey &&
-      !medication.times.contains(record.scheduledTime));
+      !times.contains(record.scheduledTime));
 }
 
 /// Mantém um único registro por dose programada. Em caso de conflito, uma
@@ -266,6 +325,7 @@ List<DoseTimeSuggestion> buildDoseTimeSuggestions({
 }) {
   final suggestions = <DoseTimeSuggestion>[];
   for (final medication in medications) {
+    if (medication.isAsNeeded) continue; // No schedule to suggest.
     for (final scheduledTime in medication.times) {
       final parts = scheduledTime.split(':');
       if (parts.length != 2) continue;

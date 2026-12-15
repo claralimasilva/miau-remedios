@@ -32,7 +32,9 @@ class MedicationList extends StatelessWidget {
                           TextStyle(fontWeight: FontWeight.w800, color: ink)),
                   subtitle: Text(
                     '${m.form == MedicationForm.unspecified ? '' : '${m.form.label} · '}'
-                    '${m.amount} · ${m.times.join(' / ')}'
+                    '${m.amount} · ${m.isAsNeeded ? 'uso eventual' : m.times.join(' / ')}'
+                    '\n${describeSchedule(m.schedule)}'
+                    '${cycleStatus(m.schedule, DateTime.now()) == null ? '' : '\n${cycleStatus(m.schedule, DateTime.now())}'}'
                     '${m.note.isEmpty ? '' : '\n${m.note}'}'
                     '${m.stockRemaining == null ? '\nEstoque não cadastrado' : '\nEstoque: ${m.stockLabel}'}'
                     '${m.estimatedStockDays == null ? '' : '\nDuração estimada: ${m.stockForecastLabel}'}'
@@ -41,6 +43,18 @@ class MedicationList extends StatelessWidget {
                   ),
                   isThreeLine: true,
                   trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+                    if (m.isAsNeeded)
+                      IconButton(
+                        tooltip: 'Registrar uso agora',
+                        icon: Icon(Icons.add_task, color: pink),
+                        onPressed: () async {
+                          await store.recordDose(m, DateTime.now());
+                          if (context.mounted) {
+                            ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+                                content: Text('Uso de ${m.name} registrado.')));
+                          }
+                        },
+                      ),
                     IconButton(
                       tooltip: 'Editar medicamento',
                       icon: Icon(Icons.edit_outlined, color: pink),
@@ -106,6 +120,9 @@ class _MedicationDialogState extends State<MedicationDialog> {
   late List<TimeOfDay> times;
   late MedicationForm form;
   String? validationError;
+  MedicationSchedule? schedule;
+  String? scheduleError;
+  late final MedicationSchedule initialSchedule;
 
   @override
   void initState() {
@@ -128,6 +145,10 @@ class _MedicationDialogState extends State<MedicationDialog> {
     unitsPerDose = TextEditingController(
       text: formatQuantity(medication?.unitsPerDose ?? 1.0),
     );
+    final now = DateTime.now();
+    initialSchedule = medication?.schedule ??
+        MedicationSchedule.daily(DateTime(now.year, now.month, now.day));
+    schedule = initialSchedule;
     final storedTimes = medication?.times ?? ['07:00'];
     times = storedTimes.map((value) {
       final parts = value.split(':');
@@ -244,75 +265,93 @@ class _MedicationDialogState extends State<MedicationDialog> {
                 style: TextStyle(color: muted, fontSize: 12),
               )),
           const SizedBox(height: 12),
-          Align(
-              alignment: Alignment.centerLeft,
-              child: Text('Horários diários',
-                  style:
-                      TextStyle(color: deepPink, fontWeight: FontWeight.w800))),
-          const SizedBox(height: 7),
-          Wrap(spacing: 8, runSpacing: 6, children: [
-            ...times.map((scheduled) => InputChip(
-                  avatar: Icon(Icons.alarm, size: 16, color: deepPink),
-                  label: Text(formatTimeOfDay(scheduled)),
-                  tooltip: 'Toque para alterar este horário',
-                  onPressed: () async {
-                    final selected = await showTimePicker(
-                      context: context,
-                      initialTime: scheduled,
-                    );
-                    if (selected == null) return;
-                    final formatted = formatTimeOfDay(selected);
-                    final duplicate = times.any((existing) =>
-                        existing != scheduled &&
-                        formatTimeOfDay(existing) == formatted);
-                    if (duplicate) {
-                      setState(() =>
-                          validationError = 'Esse horário já foi adicionado.');
-                      return;
-                    }
-                    setState(() {
-                      final index = times.indexOf(scheduled);
-                      if (index >= 0) times[index] = selected;
-                      times.sort((a, b) =>
-                          formatTimeOfDay(a).compareTo(formatTimeOfDay(b)));
-                      validationError = null;
-                    });
-                  },
-                  onDeleted: times.length > 1
-                      ? () => setState(() => times.remove(scheduled))
-                      : null,
-                )),
-            ActionChip(
-              avatar: Icon(Icons.add, color: pink),
-              label: const Text('Adicionar horário'),
-              onPressed: () async {
-                final selected = await showTimePicker(
-                  context: context,
-                  initialTime: times.isEmpty
-                      ? const TimeOfDay(hour: 7, minute: 0)
-                      : times.last,
-                );
-                if (selected == null) return;
-                final formatted = formatTimeOfDay(selected);
-                if (times.any(
-                    (existing) => formatTimeOfDay(existing) == formatted)) {
-                  setState(() =>
-                      validationError = 'Esse horário já foi adicionado.');
-                  return;
-                }
-                setState(() {
-                  times.add(selected);
-                  times.sort((a, b) =>
-                      formatTimeOfDay(a).compareTo(formatTimeOfDay(b)));
-                  validationError = null;
-                });
-              },
+          ScheduleEditor(
+            initial: initialSchedule,
+            times: times.map(formatTimeOfDay).toList(),
+            onChanged: (value, error) => setState(() {
+              schedule = value;
+              scheduleError = error;
+            }),
+          ),
+          if (widget.medication != null)
+            Padding(
+              padding: const EdgeInsets.only(top: 6),
+              child: Text(
+                  'Mudanças na frequência ou nos horários valem a partir de hoje; o histórico anterior não muda.',
+                  style: TextStyle(color: muted, fontSize: 12)),
             ),
-          ]),
-          const SizedBox(height: 4),
-          Text(
-              'Toque em um horário para alterá-lo ou use “Adicionar horário” para incluir outros.',
-              style: TextStyle(color: muted, fontSize: 12)),
+          if (schedule?.isAsNeeded != true) ...[
+            const SizedBox(height: 12),
+            Align(
+                alignment: Alignment.centerLeft,
+                child: Text('Horários',
+                    style: TextStyle(
+                        color: deepPink, fontWeight: FontWeight.w800))),
+            const SizedBox(height: 7),
+            Wrap(spacing: 8, runSpacing: 6, children: [
+              ...times.map((scheduled) => InputChip(
+                    avatar: Icon(Icons.alarm, size: 16, color: deepPink),
+                    label: Text(formatTimeOfDay(scheduled)),
+                    tooltip: 'Toque para alterar este horário',
+                    onPressed: () async {
+                      final selected = await showTimePicker(
+                        context: context,
+                        initialTime: scheduled,
+                      );
+                      if (selected == null) return;
+                      final formatted = formatTimeOfDay(selected);
+                      final duplicate = times.any((existing) =>
+                          existing != scheduled &&
+                          formatTimeOfDay(existing) == formatted);
+                      if (duplicate) {
+                        setState(() => validationError =
+                            'Esse horário já foi adicionado.');
+                        return;
+                      }
+                      setState(() {
+                        final index = times.indexOf(scheduled);
+                        if (index >= 0) times[index] = selected;
+                        times.sort((a, b) =>
+                            formatTimeOfDay(a).compareTo(formatTimeOfDay(b)));
+                        validationError = null;
+                      });
+                    },
+                    onDeleted: times.length > 1
+                        ? () => setState(() => times.remove(scheduled))
+                        : null,
+                  )),
+              ActionChip(
+                avatar: Icon(Icons.add, color: pink),
+                label: const Text('Adicionar horário'),
+                onPressed: () async {
+                  final selected = await showTimePicker(
+                    context: context,
+                    initialTime: times.isEmpty
+                        ? const TimeOfDay(hour: 7, minute: 0)
+                        : times.last,
+                  );
+                  if (selected == null) return;
+                  final formatted = formatTimeOfDay(selected);
+                  if (times.any(
+                      (existing) => formatTimeOfDay(existing) == formatted)) {
+                    setState(() =>
+                        validationError = 'Esse horário já foi adicionado.');
+                    return;
+                  }
+                  setState(() {
+                    times.add(selected);
+                    times.sort((a, b) =>
+                        formatTimeOfDay(a).compareTo(formatTimeOfDay(b)));
+                    validationError = null;
+                  });
+                },
+              ),
+            ]),
+            const SizedBox(height: 4),
+            Text(
+                'Toque em um horário para alterá-lo ou use “Adicionar horário” para incluir outros.',
+                style: TextStyle(color: muted, fontSize: 12)),
+          ],
           if (validationError != null)
             Align(
                 alignment: Alignment.centerLeft,
@@ -351,9 +390,36 @@ class _MedicationDialogState extends State<MedicationDialog> {
                     'Confira os valores do estoque e informe uma unidade válida.');
                 return;
               }
+              final rules = schedule;
+              if (rules == null) {
+                setState(() =>
+                    validationError = scheduleError ?? 'Confira a frequência.');
+                return;
+              }
               final previous = widget.medication;
               final id = previous?.id ??
                   DateTime.now().microsecondsSinceEpoch.remainder(2147483647);
+              final now = DateTime.now();
+              final today = DateTime(now.year, now.month, now.day);
+              final newTimes = times.map(formatTimeOfDay).toList();
+              // New medications start today at the earliest, so days before
+              // registration never become pending; a cycle keeps its anchor.
+              final version = ScheduleVersion(
+                effectiveFrom:
+                    previous == null && rules.start.isAfter(civilDay(today))
+                        ? rules.start
+                        : today,
+                schedule: rules,
+                times: newTimes,
+              );
+              final unchanged = previous != null &&
+                  previous.schedule.sameRulesAs(rules) &&
+                  previous.times.join() == newTimes.join();
+              final schedules = previous == null
+                  ? ScheduleHistory([version])
+                  : unchanged
+                      ? previous.schedules
+                      : previous.schedules.withVersion(version);
               Navigator.pop(
                   context,
                   Medication(
@@ -370,6 +436,7 @@ class _MedicationDialogState extends State<MedicationDialog> {
                     stockAlertAt: alert,
                     unitsPerDose: doseUnits,
                     form: form,
+                    schedules: schedules,
                   ));
             },
             child: Text('Salvar'),

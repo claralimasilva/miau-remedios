@@ -4,6 +4,11 @@ class MedicationStore extends ChangeNotifier {
   static const medicationsKey = 'medications_v1';
   static const _key = medicationsKey;
   static const _historyKey = 'dose_history_v1';
+
+  /// Next days' doses, already computed, for the home-screen widget. The
+  /// widget only reads this: it never recomputes schedules in Kotlin.
+  static const widgetOccurrencesKey = 'widget_occurrences_v1';
+  static const widgetDays = 7;
   static const _profileKey = 'profile_name_v1';
   static const _themeKey = 'theme_preference_v1';
   static const _coinsKey = 'miau_coins_v1';
@@ -104,16 +109,8 @@ class MedicationStore extends ChangeNotifier {
           }
         }
 
-        final today = doseDateKey(DateTime.now());
         for (final medication in items) {
-          final hasAllToday = medication.times.every((time) => history.any(
-              (record) =>
-                  record.medicationId == medication.id &&
-                  record.dateKey == today &&
-                  record.scheduledTime == time &&
-                  record.status == 'taken'));
-          medication.taken = hasAllToday;
-          medication.takenDate = hasAllToday ? today : null;
+          _refreshTakenToday(medication);
         }
       }
       if (historyNeedsPersistence) {
@@ -129,6 +126,13 @@ class MedicationStore extends ChangeNotifier {
     // Recria os alarmes ao abrir o app, inclusive após reinicialização do aparelho.
     await reconcileAlarms();
     isLoaded = true;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(
+          widgetOccurrencesKey, widgetOccurrencesJson(DateTime.now()));
+    } catch (_) {
+      debugPrint('Não foi possível atualizar os dados do widget.');
+    }
     await _refreshMedicationWidget();
     await NotificationService.processPendingResponse();
   }
@@ -156,6 +160,8 @@ class MedicationStore extends ChangeNotifier {
     await persist(prefs.setString(_equippedKey, equippedItem));
     await persist(prefs.setStringList(_ownedSkinsKey, ownedSkins.toList()));
     await persist(prefs.setString(_equippedSkinKey, equippedSkin));
+    await persist(prefs.setString(
+        widgetOccurrencesKey, widgetOccurrencesJson(DateTime.now())));
     notifyListeners();
     await _refreshMedicationWidget();
   }
@@ -188,7 +194,8 @@ class MedicationStore extends ChangeNotifier {
 
     // Toda tomada confirmada pelo usuário, inclusive quando registrada
     // depois da meia-noite, recebe moedas. O histórico impede duplicidade.
-    const awardedCoins = true;
+    // Uso eventual não rende moedas: sem agenda, viraria moeda ilimitada.
+    final awardedCoins = !medication.isAsNeeded;
     final today = doseDateKey(DateTime.now());
     // Registros retroativos documentam uma tomada passada, mas não podem
     // descontar do estoque atual do aparelho.
@@ -219,15 +226,7 @@ class MedicationStore extends ChangeNotifier {
           .compareTo(a.takenAt ?? DateTime(1970));
     });
 
-    if (date == today) {
-      medication.taken = medication.times.every((time) => history.any(
-          (record) =>
-              record.medicationId == medication.id &&
-              record.dateKey == today &&
-              record.scheduledTime == time &&
-              record.status == 'taken'));
-      medication.takenDate = medication.taken ? date : null;
-    }
+    if (date == today) _refreshTakenToday(medication);
     await _save();
     await reconcileAlarms();
     return true;
@@ -327,15 +326,8 @@ class MedicationStore extends ChangeNotifier {
     }
     if (removed.coinsAwarded) coins = (coins - 5).clamp(0, 1 << 30).toInt();
 
-    final today = doseDateKey(DateTime.now());
-    if (medication != null && removed.dateKey == today) {
-      final allToday = medication.times.every((time) => history.any((item) =>
-          item.medicationId == medication.id &&
-          item.dateKey == today &&
-          item.scheduledTime == time &&
-          item.status == 'taken'));
-      medication.taken = allToday;
-      medication.takenDate = allToday ? today : null;
+    if (medication != null && removed.dateKey == doseDateKey(DateTime.now())) {
+      _refreshTakenToday(medication);
     }
     await _save();
     await reconcileAlarms();
@@ -380,6 +372,7 @@ class MedicationStore extends ChangeNotifier {
     final index = items.indexWhere((item) => item.id == medication.id);
     if (index < 0) return;
     items[index] = medication;
+    _refreshTakenToday(medication);
     await _save();
     await reconcileAlarms(strict: true);
   }
@@ -447,27 +440,111 @@ class MedicationStore extends ChangeNotifier {
     await reconcileAlarms();
   }
 
-  int get takenCount {
-    final today = doseDateKey(DateTime.now());
-    return items.fold<int>(
-        0,
-        (count, medication) =>
-            count +
-            medication.times
-                .where((time) => history.any((record) =>
-                    record.medicationId == medication.id &&
-                    record.dateKey == today &&
-                    record.scheduledTime == time &&
-                    record.status == 'taken'))
-                .length);
+  bool _isTaken(int medicationId, String dateKey, String time) =>
+      history.any((record) =>
+          record.medicationId == medicationId &&
+          record.dateKey == dateKey &&
+          record.scheduledTime == time &&
+          record.status == 'taken');
+
+  /// `taken` means every dose expected today was taken; a day without
+  /// expected doses (pause, other weekday, as-needed) is never "taken".
+  void _refreshTakenToday(Medication medication) {
+    final now = DateTime.now();
+    final today = doseDateKey(now);
+    final times = medication.timesOn(now);
+    final all = times.isNotEmpty &&
+        times.every((time) => _isTaken(medication.id, today, time));
+    medication.taken = all;
+    medication.takenDate = all ? today : null;
   }
 
-  int get totalDoseCount =>
-      items.fold<int>(0, (sum, item) => sum + item.times.length);
+  /// Doses expected today, per each medication's schedule.
+  List<({Medication medication, String time})> dosesOn(DateTime day) => [
+        for (final medication in items)
+          for (final time in medication.timesOn(day))
+            (medication: medication, time: time),
+      ];
+
+  /// Doses of the next [widgetDays] days for the widget, with the alarm IDs
+  /// it must cancel when a dose is marked there.
+  String widgetOccurrencesJson(DateTime now) {
+    final days = <String, List<Map<String, Object?>>>{};
+    for (var offset = 0; offset < widgetDays; offset++) {
+      final day = DateTime(now.year, now.month, now.day + offset);
+      final key = doseDateKey(day);
+      final repeats = {
+        for (final m in items)
+          if (m.schedules.repeatsDailyFrom(day)) m.id
+      };
+      days[key] = [
+        for (final dose in dosesOn(day))
+          {
+            'medicationId': dose.medication.id,
+            'time': dose.time,
+            'name': dose.medication.name,
+            'amount': dose.medication.amount,
+            'counts': dose.medication.schedules.countsOn(day),
+            'cancelIds': [
+              for (final stage in const [1, 6, 24])
+                followUpAlarmId(dose.medication.id, dose.time, key, stage),
+              snoozeAlarmId(dose.medication.id, dose.time, key),
+              if (!repeats.contains(dose.medication.id))
+                occurrenceAlarmId(dose.medication.id, key, dose.time),
+            ],
+          }
+      ]..sort((a, b) => (a['time'] as String).compareTo(b['time'] as String));
+    }
+    return jsonEncode({
+      'version': 1,
+      'generatedAt': now.toIso8601String(),
+      'days': days,
+    });
+  }
+
+  /// Next expected dose strictly after [now], looking up to a year ahead.
+  ({Medication medication, DateTime day, String time})? nextOccurrence(
+      DateTime now) {
+    final nowTime = formatTimeOfDay(TimeOfDay.fromDateTime(now));
+    for (var offset = 0; offset <= 366; offset++) {
+      final day = DateTime(now.year, now.month, now.day + offset);
+      ({Medication medication, DateTime day, String time})? best;
+      for (final medication in items) {
+        for (final time in medication.timesOn(day)) {
+          if (offset == 0 && time.compareTo(nowTime) <= 0) continue;
+          if (best == null || time.compareTo(best.time) < 0) {
+            best = (medication: medication, day: day, time: time);
+          }
+        }
+      }
+      if (best != null) return best;
+    }
+    return null;
+  }
+
+  /// Whether a record counts for adherence: only days the schedule in force
+  /// expected doses. Records of deleted medications keep counting.
+  bool countsForAdherence(DoseRecord record) {
+    final medication =
+        items.where((item) => item.id == record.medicationId).firstOrNull;
+    if (medication == null) return true;
+    return medication.schedules.countsOn(DateTime.parse(record.dateKey));
+  }
+
+  int get takenCount {
+    final now = DateTime.now();
+    final today = doseDateKey(now);
+    return dosesOn(now)
+        .where((dose) => _isTaken(dose.medication.id, today, dose.time))
+        .length;
+  }
+
+  int get totalDoseCount => dosesOn(DateTime.now()).length;
 
   Map<String, dynamic> createBackupData() => {
         'format': 'miau-remedios-backup',
-        'schemaVersion': 1,
+        // 2: medications carry `schedules`. Version 1 files still restore.
+        'schemaVersion': 2,
         'exportedAt': DateTime.now().toIso8601String(),
         'medications': items.map((item) => item.toJson()).toList(),
         'history': history.map((record) => record.toJson()).toList(),
@@ -483,7 +560,7 @@ class MedicationStore extends ChangeNotifier {
   Future<void> restoreBackupData(Map<String, dynamic> data,
       {bool requireAlarmSuccess = false}) async {
     if (data['format'] != 'miau-remedios-backup' ||
-        data['schemaVersion'] != 1 ||
+        !const [1, 2].contains(data['schemaVersion']) ||
         data['medications'] is! List ||
         data['history'] is! List) {
       throw const FormatException(
