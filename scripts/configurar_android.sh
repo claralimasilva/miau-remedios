@@ -47,6 +47,14 @@ text = text[:m.start()] + tag + text[m.end():]
 # accepts the permissions but the AlarmManager broadcasts are not delivered
 # to the Flutter local notifications plugin.
 receivers = [
+    '''    <receiver android:name=".AlarmReconcileReceiver" android:exported="false">
+        <intent-filter>
+            <action android:name="android.intent.action.BOOT_COMPLETED" />
+            <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            <action android:name="android.intent.action.TIME_SET" />
+            <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+        </intent-filter>
+    </receiver>''',
     '''    <receiver android:exported="false" android:name="com.dexterous.flutterlocalnotifications.ScheduledNotificationReceiver" />''',
     '''    <receiver android:exported="false" android:name="com.dexterous.flutterlocalnotifications.ScheduledNotificationBootReceiver">
         <intent-filter>
@@ -60,7 +68,7 @@ receivers = [
 for receiver in receivers:
     match = re.search(r'android:name="([^"]+)"', receiver)
     receiver_name = match.group(1)
-    if receiver_name not in text:
+    if f'android:name="{receiver_name}"' not in text:
         text = re.sub(r'</application>', receiver + '\n</application>', text, count=1)
 
 path.write_text(text, encoding='utf-8')

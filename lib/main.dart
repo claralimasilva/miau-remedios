@@ -6,6 +6,9 @@ import 'health_vault.dart';
 import 'dart:io';
 import 'dart:math' as math;
 import 'dart:typed_data';
+import 'dart:ui' show DartPluginRegistrant;
+import 'notifications/alarm_planner.dart';
+import 'notifications/timezone.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:flutter/material.dart';
@@ -20,7 +23,6 @@ import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:flutter_ota_update/flutter_ota_update.dart';
 import 'package:intl/intl.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:timezone/data/latest.dart' as tzdata;
 import 'package:timezone/timezone.dart' as tz;
 
 part 'notifications/notification_service.dart';
@@ -109,6 +111,27 @@ Future<T?> showMiauDialog<T>({
     anchorPoint: anchorPoint,
     requestFocus: requestFocus,
   );
+}
+
+/// Headless entry point started by AlarmReconcileReceiver (Android) after a
+/// clock, zone, boot or update event and once a day: loads the saved data
+/// and reconciles alarms with the device zone, then reports back.
+@pragma('vm:entry-point')
+Future<void> miauBackgroundReconcile() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  DartPluginRegistrant.ensureInitialized();
+  const channel = MethodChannel('miau_remedios/background');
+  try {
+    await store.load();
+  } catch (_) {
+    debugPrint('Não foi possível atualizar os lembretes em segundo plano.');
+  } finally {
+    try {
+      await channel.invokeMethod<void>('done');
+    } catch (_) {
+      debugPrint('Fim da atualização em segundo plano não informado.');
+    }
+  }
 }
 
 Future<void> main() async {
@@ -208,7 +231,7 @@ class HomeScreen extends StatefulWidget {
   State<HomeScreen> createState() => _HomeScreenState();
 }
 
-class _HomeScreenState extends State<HomeScreen> {
+class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   int tab = 0;
   DateTime _historyDate = DateTime.now();
   int _reportDays = 7;
@@ -219,7 +242,30 @@ class _HomeScreenState extends State<HomeScreen> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _loadAndRequestName();
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  /// Date, time or zone may have changed while the app was in background:
+  /// re-read the zone and reconcile. Unchanged alarms are not rescheduled.
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state != AppLifecycleState.resumed || !store.isLoaded) return;
+    () async {
+      try {
+        await NotificationService.refreshTimezone();
+      } catch (_) {
+        debugPrint('Não foi possível reler o fuso horário.');
+      }
+      await store.reconcileAlarms();
+      if (mounted) setState(() {});
+    }();
   }
 
   Future<void> _loadAndRequestName() async {
@@ -404,6 +450,13 @@ class _HomeScreenState extends State<HomeScreen> {
             children: [
               if (!_notificationsEnabled || !_exactAlarmsEnabled)
                 _notificationWarningBanner(),
+              ValueListenableBuilder<AlarmPlan?>(
+                valueListenable: NotificationService.lastPlan,
+                builder: (context, plan, _) =>
+                    plan == null || plan.complete || !_exactAlarmsEnabled
+                        ? const SizedBox.shrink()
+                        : _alarmLimitBanner(plan),
+              ),
               Expanded(child: pages[tab]),
             ],
           )),
@@ -439,6 +492,33 @@ class _HomeScreenState extends State<HomeScreen> {
       },
     );
   }
+
+  /// Shown when Android's alarm limit kept some reminders from being
+  /// scheduled: they are never dropped silently.
+  Widget _alarmLimitBanner(AlarmPlan plan) => Container(
+        width: double.infinity,
+        margin: const EdgeInsets.fromLTRB(14, 10, 14, 6),
+        padding: const EdgeInsets.all(14),
+        decoration: BoxDecoration(
+          color: alertSurface,
+          border: Border.all(color: alertBorder),
+          borderRadius: BorderRadius.circular(18),
+        ),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Icon(Icons.alarm_off, color: deepPink),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Text(
+                '${plan.droppedMain} lembrete(s) dos próximos dias não couberam no limite de alarmes do Android. '
+                'Abra o app diariamente para que sejam agendados, ou reduza a quantidade de horários.',
+                style: TextStyle(color: ink, fontSize: 12),
+              ),
+            ),
+          ],
+        ),
+      );
 
   Widget _notificationWarningBanner() {
     final missingNotifications = !_notificationsEnabled;
@@ -2538,28 +2618,18 @@ class _HomeScreenState extends State<HomeScreen> {
 
       var scheduledCount = 0;
       if (notificationsGranted == true && exactGranted == true) {
-        for (final medication in store.items) {
-          for (final time in medication.times) {
-            try {
-              final parts = time.split(':');
-              await NotificationService.scheduleDaily(
-                id: medicationAlarmId(medication.id, time),
-                medicationId: medication.id,
-                scheduledTime: time,
-                name: medication.name,
-                amount: medication.amount,
-                time: TimeOfDay(
-                    hour: int.parse(parts[0]), minute: int.parse(parts[1])),
-              );
-              scheduledCount++;
-            } catch (_) {
-              debugPrint('Falha na operação de lembrete.');
-            }
-          }
+        try {
+          final plan =
+              await NotificationService.reconcile(store.items, store.history);
+          scheduledCount = plan?.alarms
+                  .where((alarm) =>
+                      alarm.kind == AlarmKind.daily ||
+                      alarm.kind == AlarmKind.occurrence)
+                  .length ??
+              0;
+        } catch (_) {
+          debugPrint('Falha na operação de lembrete.');
         }
-      }
-      if (notificationsGranted == true && exactGranted == true) {
-        await NotificationService.refreshFollowUps(store.items, store.history);
       }
       if (!mounted) return;
       final allPermissions =

@@ -91,6 +91,16 @@ class Medication {
     return 'aprox. ${days.floor()} dia(s)';
   }
 
+  /// What the alarm planner needs. Every medication is daily for now.
+  AlarmMedication toAlarmMedication() => AlarmMedication(
+        id: id,
+        name: name,
+        amount: amount,
+        times: times,
+        occursOn: (_) => true,
+        repeatsDaily: true,
+      );
+
   Map<String, dynamic> toJson() => {
         'id': id,
         'name': name,
@@ -317,16 +327,8 @@ List<DoseTimeSuggestion> buildDoseTimeSuggestions({
 String doseDateKey(DateTime date) => DateFormat('yyyy-MM-dd').format(date);
 
 /// Stable ID for each medication + daily time slot, so every alarm can coexist.
-int medicationAlarmId(int medicationId, String time) {
-  final value = '$medicationId:$time';
-  var hash = 0x811C9DC5;
-  for (final codeUnit in value.codeUnits) {
-    hash ^= codeUnit;
-    hash = (hash * 0x01000193) & 0x7fffffff;
-  }
-  // Mantém IDs diários abaixo da faixa reservada aos adiamentos (200M+).
-  return (hash % 199999999) + 1;
-}
+int medicationAlarmId(int medicationId, String time) =>
+    dailyAlarmId(medicationId, time);
 
 // IDs usados por versões anteriores, que ocupavam toda a faixa positiva
 // de int e podiam colidir com notificações de acompanhamento/adiamento.

@@ -13,53 +13,14 @@ Future<void> _refreshMedicationWidget() async {
   }
 }
 
-@pragma('vm:entry-point')
-void notificationBackgroundResponse(NotificationResponse response) async {
-  if (response.actionId != NotificationService._actionSnooze) return;
-  final raw = response.payload;
-  if (raw == null || raw.isEmpty) return;
-
-  try {
-    WidgetsFlutterBinding.ensureInitialized();
-    final data = jsonDecode(raw) as Map<String, dynamic>;
-    final medicationId = data['medicationId'] as int?;
-    final scheduledTime = data['scheduledTime'] as String?;
-    final medicationName = data['medicationName'] as String?;
-    final amount = data['amount'] as String?;
-    if (medicationId == null ||
-        scheduledTime == null ||
-        medicationName == null ||
-        amount == null) {
-      return;
-    }
-
-    var dateKey = data['dateKey'] as String?;
-    if (dateKey == null) {
-      final now = DateTime.now();
-      final parts = scheduledTime.split(':');
-      final scheduledMinutes = int.parse(parts[0]) * 60 + int.parse(parts[1]);
-      final currentMinutes = now.hour * 60 + now.minute;
-      final doseDate = currentMinutes < scheduledMinutes
-          ? now.subtract(const Duration(days: 1))
-          : now;
-      dateKey = '${doseDate.year.toString().padLeft(4, '0')}-'
-          '${doseDate.month.toString().padLeft(2, '0')}-'
-          '${doseDate.day.toString().padLeft(2, '0')}';
-    }
-
-    tzdata.initializeTimeZones();
-    tz.setLocalLocation(tz.getLocation('America/Fortaleza'));
-    final plugin = FlutterLocalNotificationsPlugin();
-    await plugin.initialize(const InitializationSettings(
-      android: AndroidInitializationSettings('@mipmap/ic_launcher'),
-    ));
-
-    final at = tz.TZDateTime.now(tz.local).add(const Duration(minutes: 15));
-    final details = NotificationDetails(
-        android: AndroidNotificationDetails(
+/// Every reminder shares these details. `private` keeps the content off the
+/// lock screen when Android is set to hide sensitive content: only the app
+/// name is shown there. The title and ticker never name the medication.
+AndroidNotificationDetails _alarmDetails({bool withActions = true}) =>
+    AndroidNotificationDetails(
       NotificationService.channelId,
       'Alarmes de medicamentos',
-      channelDescription: 'Lembretes diários com som Miau e vibração',
+      channelDescription: 'Lembretes com som Miau e vibração',
       importance: Importance.max,
       priority: Priority.high,
       playSound: true,
@@ -68,22 +29,83 @@ void notificationBackgroundResponse(NotificationResponse response) async {
       vibrationPattern: Int64List.fromList([0, 260, 140, 260]),
       audioAttributesUsage: AudioAttributesUsage.notification,
       category: AndroidNotificationCategory.reminder,
+      visibility: NotificationVisibility.private,
+      ticker: 'Miau Remédios · Lembrete',
       icon: 'ic_stat_miau',
-      actions: NotificationService._doseActions,
+      actions: withActions ? NotificationService._doseActions : null,
+    );
+
+/// Payload for a dose notification. It carries identifiers only: the name
+/// and amount are looked up locally when needed.
+String _dosePayload(int medicationId, String time, String dateKey,
+        {String kind = 'snooze'}) =>
+    jsonEncode({
+      'medicationId': medicationId,
+      'scheduledTime': time,
+      'dateKey': dateKey,
+      'kind': kind,
+    });
+
+String _inferDoseDateKey(String scheduledTime, DateTime now) {
+  final parts = scheduledTime.split(':');
+  final scheduledMinutes = int.parse(parts[0]) * 60 + int.parse(parts[1]);
+  final currentMinutes = now.hour * 60 + now.minute;
+  final doseDate = currentMinutes < scheduledMinutes
+      ? now.subtract(const Duration(days: 1))
+      : now;
+  return civilDateKey(doseDate);
+}
+
+/// Reads the medication label saved by the app, for notifications created
+/// while the app is closed. Returns null when it is not available.
+Future<String?> _savedMedicationLabel(int medicationId) async {
+  try {
+    final prefs = await SharedPreferences.getInstance();
+    final raw = prefs.getString(MedicationStore.medicationsKey);
+    if (raw == null) return null;
+    for (final entry in jsonDecode(raw) as List) {
+      final data = entry as Map<String, dynamic>;
+      if (data['id'] == medicationId) {
+        return '${data['name']} · ${data['amount']}';
+      }
+    }
+  } catch (_) {
+    debugPrint('Não foi possível ler o medicamento salvo.');
+  }
+  return null;
+}
+
+@pragma('vm:entry-point')
+void notificationBackgroundResponse(NotificationResponse response) async {
+  if (response.actionId != NotificationService._actionSnooze) return;
+  final raw = response.payload;
+  if (raw == null || raw.isEmpty) return;
+
+  try {
+    WidgetsFlutterBinding.ensureInitialized();
+    DartPluginRegistrant.ensureInitialized();
+    final data = jsonDecode(raw) as Map<String, dynamic>;
+    final medicationId = (data['medicationId'] as num?)?.toInt();
+    final scheduledTime = data['scheduledTime'] as String?;
+    if (medicationId == null || scheduledTime == null) return;
+    final dateKey = data['dateKey'] as String? ??
+        _inferDoseDateKey(scheduledTime, DateTime.now());
+
+    await configureLocalTimezone();
+    final plugin = FlutterLocalNotificationsPlugin();
+    await plugin.initialize(const InitializationSettings(
+      android: AndroidInitializationSettings('@mipmap/ic_launcher'),
     ));
+    final label = await _savedMedicationLabel(medicationId);
     await plugin.zonedSchedule(
-      NotificationService._snoozeId(medicationId, scheduledTime, dateKey),
+      snoozeAlarmId(medicationId, scheduledTime, dateKey),
       'Miau Remédios · Lembrete adiado',
-      '$medicationName · $amount · horário previsto $scheduledTime',
-      at,
-      details,
-      payload: jsonEncode({
-        'medicationId': medicationId,
-        'scheduledTime': scheduledTime,
-        'dateKey': dateKey,
-        'medicationName': medicationName,
-        'amount': amount,
-      }),
+      label == null
+          ? 'Dose prevista para $scheduledTime'
+          : '$label · horário previsto $scheduledTime',
+      tz.TZDateTime.now(tz.local).add(const Duration(minutes: 15)),
+      NotificationDetails(android: _alarmDetails()),
+      payload: _dosePayload(medicationId, scheduledTime, dateKey),
       androidScheduleMode: AndroidScheduleMode.exactAllowWhileIdle,
     );
   } catch (_) {
@@ -112,11 +134,19 @@ class NotificationAccess {
 
 class NotificationService {
   static Future<void>? _initializing;
+  static Future<AlarmPlan?>? _reconciling;
+  static bool _reconcileAgain = false;
   static NotificationResponse? _pendingResponse;
   static const channelId = 'medication_reminders_v6';
   static const _actionTaken = 'miau_dose_taken';
   static const _actionSkipped = 'miau_dose_skipped';
   static const _actionSnooze = 'miau_dose_snooze';
+
+  /// Result of the last reconciliation, for the warning on the home screen.
+  static final lastPlan = ValueNotifier<AlarmPlan?>(null);
+
+  /// Zone name used for the last plan.
+  static String timezoneName = 'UTC';
 
   static void handleNotificationResponse(NotificationResponse response) {
     if (response.actionId == null) return;
@@ -154,102 +184,6 @@ class NotificationService {
         ),
       ];
 
-  static int _followUpId(
-      int medicationId, String time, String dateKey, int stage) {
-    final value = '$medicationId:$time:$dateKey:$stage';
-    var hash = 0x811C9DC5;
-    for (final codeUnit in value.codeUnits) {
-      hash ^= codeUnit;
-      hash = (hash * 0x01000193) & 0x3fffffff;
-    }
-    return 1000000000 + hash;
-  }
-
-  static Future<void> cancelFollowUps(
-      int medicationId, String time, String dateKey) async {
-    for (final stage in [1, 6, 24]) {
-      await notifications
-          .cancel(_followUpId(medicationId, time, dateKey, stage));
-    }
-  }
-
-  static Future<void> cancelMedicationFollowUps(
-      int medicationId, List<String> times) async {
-    final now = DateTime.now();
-    for (final time in times) {
-      for (var offset = -1; offset <= 31; offset++) {
-        final date =
-            DateTime(now.year, now.month, now.day).add(Duration(days: offset));
-        await cancelFollowUps(medicationId, time, doseDateKey(date));
-      }
-    }
-  }
-
-  /// Remove lembretes pendentes de horários excluídos ou doses já registradas.
-  /// Isso também limpa alarmes órfãos deixados por versões anteriores após
-  /// uma alteração de horário.
-  static Future<void> cancelObsoleteFollowUps(
-    List<Medication> medications,
-    List<DoseRecord> history,
-  ) async {
-    final activeSlots = medications
-        .expand((medication) =>
-            medication.times.map((time) => '${medication.id}:$time'))
-        .toSet();
-    final handledSlots = history
-        .map((record) =>
-            '${record.medicationId}:${record.dateKey}:${record.scheduledTime}')
-        .toSet();
-
-    Future<void> cancelIfObsolete(int? id, String? payload) async {
-      // A faixa 1.000.000.000–2.073.741.823 é reservada aos follow-ups.
-      if (id == null || id < 1000000000 || id > 2073741823) return;
-      if (payload == null || payload.isEmpty) return;
-      try {
-        final data = jsonDecode(payload) as Map<String, dynamic>;
-        final medicationId = (data['medicationId'] as num?)?.toInt();
-        final time = data['scheduledTime'] as String?;
-        final dateKey = data['dateKey'] as String?;
-        if (medicationId == null || time == null || dateKey == null) return;
-
-        final slotKey = '$medicationId:$time';
-        final handledKey = '$medicationId:$dateKey:$time';
-        if (!activeSlots.contains(slotKey) ||
-            handledSlots.contains(handledKey)) {
-          await notifications.cancel(id);
-        }
-      } catch (_) {
-        debugPrint('Não foi possível verificar o lembrete.');
-      }
-    }
-
-    final pending = await notifications.pendingNotificationRequests();
-    for (final request in pending) {
-      await cancelIfObsolete(request.id, request.payload);
-    }
-
-    // Notificações que já apareceram na bandeja deixam de ser "pendentes".
-    // Limpa também um alerta antigo de horário excluído quando o app reabrir.
-    try {
-      final active = await notifications.getActiveNotifications();
-      for (final notification in active) {
-        await cancelIfObsolete(notification.id, notification.payload);
-      }
-    } catch (_) {
-      debugPrint('Não foi possível verificar notificações já exibidas.');
-    }
-  }
-
-  static int _snoozeId(int medicationId, String time, String dateKey) {
-    final value = 'snooze:$medicationId:$time:$dateKey';
-    var hash = 0x811C9DC5;
-    for (final codeUnit in value.codeUnits) {
-      hash ^= codeUnit;
-      hash = (hash * 0x01000193) & 0x3fffffff;
-    }
-    return 200000000 + (hash % 200000000);
-  }
-
   static Future<void> scheduleSnooze(
     Medication medication,
     String time,
@@ -257,161 +191,164 @@ class NotificationService {
     int minutes,
   ) async {
     await initialize();
-    final id = _snoozeId(medication.id, time, dateKey);
-    final at = tz.TZDateTime.now(tz.local).add(Duration(minutes: minutes));
-    final details = NotificationDetails(
-        android: AndroidNotificationDetails(
-      channelId,
-      'Alarmes de medicamentos',
-      channelDescription: 'Lembretes diários com som Miau e vibração',
-      importance: Importance.max,
-      priority: Priority.high,
-      playSound: true,
-      sound: const RawResourceAndroidNotificationSound('miau_alerta'),
-      enableVibration: true,
-      vibrationPattern: Int64List.fromList([0, 260, 140, 260]),
-      audioAttributesUsage: AudioAttributesUsage.notification,
-      category: AndroidNotificationCategory.reminder,
-      icon: 'ic_stat_miau',
-      actions: _doseActions,
-    ));
     await notifications.zonedSchedule(
-      id,
+      snoozeAlarmId(medication.id, time, dateKey),
       'Miau Remédios · Lembrete adiado',
       '${medication.name} · ${medication.amount} · horário previsto $time',
-      at,
-      details,
-      payload: jsonEncode({
-        'medicationId': medication.id,
-        'scheduledTime': time,
-        'dateKey': dateKey,
-        'medicationName': medication.name,
-        'amount': medication.amount,
-      }),
+      tz.TZDateTime.now(tz.local).add(Duration(minutes: minutes)),
+      NotificationDetails(android: _alarmDetails()),
+      payload: _dosePayload(medication.id, time, dateKey),
       androidScheduleMode: AndroidScheduleMode.exactAllowWhileIdle,
     );
   }
 
-  static Future<void> completeDose(
-      Medication medication, String time, String dateKey) async {
-    await cancelFollowUps(medication.id, time, dateKey);
-    await notifications.cancel(_snoozeId(medication.id, time, dateKey));
-    if (dateKey != doseDateKey(DateTime.now())) return;
-    final parts = time.split(':');
-    final alarmId = medicationAlarmId(medication.id, time);
-    await notifications.cancel(alarmId);
-    await scheduleDaily(
-      id: alarmId,
-      medicationId: medication.id,
-      scheduledTime: time,
-      name: medication.name,
-      amount: medication.amount,
-      time: TimeOfDay(hour: int.parse(parts[0]), minute: int.parse(parts[1])),
-      startTomorrow: true,
-    );
+  /// Makes the scheduled alarms match [medications] and [history]:
+  /// schedules what is missing or changed, then cancels what became
+  /// obsolete. Nothing is cancelled before the new alarms are in place, and
+  /// valid alarms are kept if scheduling fails. Concurrent calls are merged.
+  static Future<AlarmPlan?> reconcile(
+      List<Medication> medications, List<DoseRecord> history) async {
+    if (_reconciling != null) {
+      _reconcileAgain = true;
+      return _reconciling;
+    }
+    final run = () async {
+      AlarmPlan? plan;
+      do {
+        _reconcileAgain = false;
+        plan = await _reconcileOnce(medications, history);
+      } while (_reconcileAgain);
+      return plan;
+    }();
+    _reconciling = run;
+    try {
+      return await run;
+    } finally {
+      _reconciling = null;
+    }
   }
 
-  static Future<void> refreshFollowUps(
-    List<Medication> medications,
-    List<DoseRecord> history,
-  ) async {
+  static Future<AlarmPlan> _reconcileOnce(
+      List<Medication> medications, List<DoseRecord> history) async {
     await initialize();
-    await cancelObsoleteFollowUps(medications, history);
-    final now = tz.TZDateTime.now(tz.local);
-    final slotCount =
-        medications.fold<int>(0, (sum, item) => sum + item.times.length);
-    if (slotCount == 0) return;
-    if (slotCount > 125) return;
-    final daysToSchedule = (400 ~/ (slotCount * 3)).clamp(1, 30);
-    for (final medication in medications) {
-      for (final time in medication.times) {
-        for (var offset = -1; offset <= 3; offset++) {
-          final date = DateTime(now.year, now.month, now.day)
-              .add(Duration(days: offset));
-          await cancelFollowUps(medication.id, time, doseDateKey(date));
+    final androidPlugin = notifications.resolvePlatformSpecificImplementation<
+        AndroidFlutterLocalNotificationsPlugin>();
+    if (await androidPlugin?.canScheduleExactNotifications() != true) {
+      throw StateError(
+        'O Android ainda não autorizou alarmes exatos. Abra Configurações > Aplicativos > Miau Remédios > Alarmes e lembretes, habilite o acesso e tente novamente.',
+      );
+    }
+    final handled = {
+      for (final record in history)
+        '${record.medicationId}:${record.dateKey}:${record.scheduledTime}'
+    };
+    final plan = planAlarms(
+      medications: [for (final m in medications) m.toAlarmMedication()],
+      handled: handled,
+      now: tz.TZDateTime.now(tz.local),
+    );
+    final desired = {for (final alarm in plan.alarms) alarm.id: alarm};
+    final pending = await notifications.pendingNotificationRequests();
+    final pendingPayload = {for (final p in pending) p.id: p.payload};
+
+    var failures = 0;
+    for (final alarm in plan.alarms) {
+      if (pendingPayload[alarm.id] == alarm.payloadJson) continue;
+      try {
+        await notifications.zonedSchedule(
+          alarm.id,
+          alarm.title,
+          alarm.body,
+          alarm.at,
+          NotificationDetails(
+              android: _alarmDetails(
+                  withActions: alarm.kind != AlarmKind.windowEnd)),
+          payload: alarm.payloadJson,
+          androidScheduleMode: AndroidScheduleMode.exactAllowWhileIdle,
+          matchDateTimeComponents:
+              alarm.kind == AlarmKind.daily ? DateTimeComponents.time : null,
+        );
+      } catch (_) {
+        failures++;
+      }
+    }
+    if (failures > 0) {
+      // Keep whatever is still scheduled; a later reconciliation retries.
+      lastPlan.value = plan;
+      throw StateError('Não foi possível agendar $failures lembrete(s).');
+    }
+
+    final activeIds = {for (final m in medications) m.id};
+    bool obsolete(int id, String? payload) {
+      if (desired.containsKey(id)) return false;
+      Map<String, dynamic>? data;
+      try {
+        if (payload != null && payload.isNotEmpty) {
+          data = jsonDecode(payload) as Map<String, dynamic>;
         }
-        final parts = time.split(':');
-        for (var offset = 0; offset < daysToSchedule; offset++) {
-          final date = DateTime(now.year, now.month, now.day)
-              .add(Duration(days: offset));
-          final dateKey = doseDateKey(date);
-          final handled = history.any((record) =>
-              record.medicationId == medication.id &&
-              record.dateKey == dateKey &&
-              record.scheduledTime == time);
-          if (handled) continue;
-          final scheduled = tz.TZDateTime(
-            tz.local,
-            date.year,
-            date.month,
-            date.day,
-            int.parse(parts[0]),
-            int.parse(parts[1]),
-          );
-          final reminders =
-              <({int stage, Duration delay, String title, String body})>[
-            (
-              stage: 1,
-              delay: const Duration(hours: 1),
-              title: 'Miau Remédios · Lembrete',
-              body:
-                  'Você ainda não registrou ${medication.name} (${medication.amount}), previsto para $time.'
-            ),
-            (
-              stage: 6,
-              delay: const Duration(hours: 6),
-              title: 'Miau Remédios · Dose pendente',
-              body:
-                  'Já se passaram 6 horas do horário de ${medication.name}. Você tomou essa dose?'
-            ),
-            (
-              stage: 24,
-              delay: const Duration(hours: 24, minutes: 1),
-              title: 'Miau Remédios · Você esqueceu?',
-              body:
-                  'Você esqueceu de tomar ${medication.name} no horário $time?'
-            ),
-          ];
-          for (final reminder in reminders) {
-            final at = scheduled.add(reminder.delay);
-            if (!at.isAfter(now)) continue;
-            final details = NotificationDetails(
-                android: AndroidNotificationDetails(
-              channelId,
-              'Alarmes de medicamentos',
-              channelDescription: 'Lembretes diários com som Miau e vibração',
-              importance: Importance.max,
-              priority: Priority.high,
-              playSound: true,
-              sound: const RawResourceAndroidNotificationSound('miau_alerta'),
-              enableVibration: true,
-              vibrationPattern: Int64List.fromList([0, 260, 140, 260]),
-              audioAttributesUsage: AudioAttributesUsage.notification,
-              category: AndroidNotificationCategory.reminder,
-              visibility: NotificationVisibility.private,
-              ticker: 'Miau Remédios · Dose pendente',
-              icon: 'ic_stat_miau',
-              actions: _doseActions,
-            ));
-            await notifications.zonedSchedule(
-              _followUpId(medication.id, time, dateKey, reminder.stage),
-              reminder.title,
-              reminder.body,
-              at,
-              details,
-              payload: jsonEncode({
-                'medicationId': medication.id,
-                'scheduledTime': time,
-                'dateKey': dateKey,
-                'medicationName': medication.name,
-                'amount': medication.amount,
-              }),
-              androidScheduleMode: AndroidScheduleMode.exactAllowWhileIdle,
-            );
-          }
+      } catch (_) {
+        data = null;
+      }
+      final medicationId = (data?['medicationId'] as num?)?.toInt();
+      if (isSnoozeAlarmId(id)) {
+        // A snooze stays until its dose is handled or its medication removed.
+        if (medicationId == null) return false;
+        final key =
+            '$medicationId:${data?['dateKey']}:${data?['scheduledTime']}';
+        return !activeIds.contains(medicationId) || handled.contains(key);
+      }
+      // Managed ranges, plus alarms of older versions identified by payload.
+      return isManagedAlarmId(id) || medicationId != null;
+    }
+
+    for (final request in pending) {
+      if (obsolete(request.id, request.payload)) {
+        await notifications.cancel(request.id);
+      }
+    }
+    // Versions up to 1.0.13 used the medication ID itself for the alarm, and
+    // later ones a hash over the whole int range. Those may lack a payload.
+    for (final m in medications) {
+      final legacyIds = {
+        m.id,
+        for (final time in m.times) legacyMedicationAlarmId(m.id, time),
+      };
+      for (final id in legacyIds) {
+        if (pendingPayload.containsKey(id) && !desired.containsKey(id)) {
+          await notifications.cancel(id);
         }
       }
     }
+    // Notifications already in the tray leave it only when their dose was
+    // handled or their medication removed; a pending dose stays visible.
+    try {
+      final shown = await notifications.getActiveNotifications();
+      for (final notification in shown) {
+        final id = notification.id;
+        if (id == null || (!isManagedAlarmId(id) && !isSnoozeAlarmId(id))) {
+          continue;
+        }
+        Map<String, dynamic> data;
+        try {
+          data = jsonDecode(notification.payload ?? '') as Map<String, dynamic>;
+        } catch (_) {
+          continue;
+        }
+        final medicationId = (data['medicationId'] as num?)?.toInt();
+        final time = data['scheduledTime'] as String?;
+        if (medicationId == null || time == null) continue;
+        final dateKey = data['dateKey'] as String? ??
+            _inferDoseDateKey(time, DateTime.now());
+        if (!activeIds.contains(medicationId) ||
+            handled.contains('$medicationId:$dateKey:$time')) {
+          await notifications.cancel(id);
+        }
+      }
+    } catch (_) {
+      debugPrint('Não foi possível verificar notificações já exibidas.');
+    }
+    lastPlan.value = plan;
+    return plan;
   }
 
   static Future<void> initialize() async {
@@ -426,8 +363,7 @@ class NotificationService {
   }
 
   static Future<void> _initialize() async {
-    tzdata.initializeTimeZones();
-    tz.setLocalLocation(tz.getLocation('America/Fortaleza'));
+    timezoneName = await configureLocalTimezone();
     const android = AndroidInitializationSettings('@mipmap/ic_launcher');
     const settings = InitializationSettings(android: android);
     await notifications.initialize(
@@ -455,98 +391,21 @@ class NotificationService {
     // A permissão é solicitada pela interface após a primeira tela carregar.
   }
 
-  static Future<void> scheduleDaily({
-    required int id,
-    required int medicationId,
-    required String scheduledTime,
-    required String name,
-    required String amount,
-    required TimeOfDay time,
-    bool startTomorrow = false,
-  }) async {
-    await initialize();
-    final now = tz.TZDateTime.now(tz.local);
-    var scheduled = tz.TZDateTime(
-      tz.local,
-      now.year,
-      now.month,
-      now.day,
-      time.hour,
-      time.minute,
-    );
-    if (startTomorrow || !scheduled.isAfter(now)) {
-      scheduled = tz.TZDateTime(
-          tz.local, now.year, now.month, now.day + 1, time.hour, time.minute);
-    }
-    final androidPlugin = notifications.resolvePlatformSpecificImplementation<
-        AndroidFlutterLocalNotificationsPlugin>();
-    final exactAllowed = await androidPlugin?.canScheduleExactNotifications();
-    if (exactAllowed != true) {
-      throw StateError(
-        'O Android ainda não autorizou alarmes exatos. Abra Configurações > Aplicativos > Miau Remédios > Alarmes e lembretes, habilite o acesso e tente novamente.',
-      );
-    }
-    final details = NotificationDetails(
-      android: AndroidNotificationDetails(
-        channelId,
-        'Alarmes de medicamentos',
-        channelDescription: 'Lembretes diários com som Miau e vibração',
-        importance: Importance.max,
-        priority: Priority.high,
-        playSound: true,
-        sound: const RawResourceAndroidNotificationSound('miau_alerta'),
-        enableVibration: true,
-        vibrationPattern: Int64List.fromList([0, 260, 140, 260]),
-        audioAttributesUsage: AudioAttributesUsage.notification,
-        category: AndroidNotificationCategory.reminder,
-        visibility: NotificationVisibility.public,
-        ticker: 'Miau Remédios · Hora do medicamento',
-        icon: 'ic_stat_miau',
-        actions: _doseActions,
-      ),
-    );
-    // Não usar fallback inexact: para lembretes de medicamento, um atraso
-    // silencioso seria pior que informar claramente que falta permissão.
-    await notifications.zonedSchedule(
-      id,
-      'Miau Remédios · Hora do remédio',
-      '$name · $amount',
-      scheduled,
-      details,
-      payload: jsonEncode({
-        'medicationId': medicationId,
-        'scheduledTime': scheduledTime,
-        'medicationName': name,
-        'amount': amount,
-      }),
-      androidScheduleMode: AndroidScheduleMode.exactAllowWhileIdle,
-      matchDateTimeComponents: DateTimeComponents.time,
-    );
+  /// Re-reads the device zone. Returns true when it changed since the last
+  /// plan, so callers know alarms must be replanned.
+  static Future<bool> refreshTimezone() async {
+    final previous = timezoneName;
+    timezoneName = await configureLocalTimezone();
+    return previous != timezoneName;
   }
 
   static Future<void> showTestNotification() async {
     await initialize();
-    final details = NotificationDetails(
-      android: AndroidNotificationDetails(
-        channelId,
-        'Alarmes de medicamentos',
-        channelDescription: 'Lembretes diários com som Miau e vibração',
-        importance: Importance.max,
-        priority: Priority.high,
-        playSound: true,
-        sound: const RawResourceAndroidNotificationSound('miau_alerta'),
-        enableVibration: true,
-        vibrationPattern: Int64List.fromList([0, 260, 140, 260]),
-        icon: 'ic_stat_miau',
-        audioAttributesUsage: AudioAttributesUsage.notification,
-        category: AndroidNotificationCategory.reminder,
-      ),
-    );
     await notifications.show(
       0,
       'Miau Remédios · Teste',
       'As notificações estão funcionando neste aparelho.',
-      details,
+      NotificationDetails(android: _alarmDetails(withActions: false)),
     );
   }
 

@@ -25,6 +25,7 @@ dependencies:
   share_plus: ^12.0.1
   pdf: ^3.11.3
   printing: ^5.14.2
+  flutter_timezone: ^5.1.1
 
 dependency_overrides:
   # image 4.11.0 calls archive.ZLibDecoder.decodeLazy, only available in archive >=4.4.

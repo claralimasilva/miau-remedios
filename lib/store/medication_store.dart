@@ -1,7 +1,8 @@
 part of '../main.dart';
 
 class MedicationStore extends ChangeNotifier {
-  static const _key = 'medications_v1';
+  static const medicationsKey = 'medications_v1';
+  static const _key = medicationsKey;
   static const _historyKey = 'dose_history_v1';
   static const _profileKey = 'profile_name_v1';
   static const _themeKey = 'theme_preference_v1';
@@ -126,35 +127,7 @@ class MedicationStore extends ChangeNotifier {
     }
     notifyListeners();
     // Recria os alarmes ao abrir o app, inclusive após reinicialização do aparelho.
-    try {
-      await NotificationService.initialize();
-      for (final medication in items) {
-        // Versions up to 1.0.13 used the medication ID for its single alarm.
-        await NotificationService.cancel(medication.id);
-        for (final time in medication.times) {
-          try {
-            final parts = time.split(':');
-            // Cancela o ID antigo antes de migrar para a faixa sem colisões.
-            await NotificationService.cancel(
-                legacyMedicationAlarmId(medication.id, time));
-            await NotificationService.scheduleDaily(
-              id: medicationAlarmId(medication.id, time),
-              medicationId: medication.id,
-              scheduledTime: time,
-              name: medication.name,
-              amount: medication.amount,
-              time: TimeOfDay(
-                  hour: int.parse(parts[0]), minute: int.parse(parts[1])),
-            );
-          } catch (_) {
-            debugPrint('Falha na operação de lembrete.');
-          }
-        }
-      }
-      await NotificationService.refreshFollowUps(items, history);
-    } catch (_) {
-      debugPrint('Falha ao restaurar alarmes.');
-    }
+    await reconcileAlarms();
     isLoaded = true;
     await _refreshMedicationWidget();
     await NotificationService.processPendingResponse();
@@ -190,18 +163,7 @@ class MedicationStore extends ChangeNotifier {
   Future<void> add(Medication medication) async {
     items.add(medication);
     await _save();
-    for (final time in medication.times) {
-      final parts = time.split(':');
-      await NotificationService.scheduleDaily(
-        id: medicationAlarmId(medication.id, time),
-        medicationId: medication.id,
-        scheduledTime: time,
-        name: medication.name,
-        amount: medication.amount,
-        time: TimeOfDay(hour: int.parse(parts[0]), minute: int.parse(parts[1])),
-      );
-    }
-    await NotificationService.refreshFollowUps(items, history);
+    await reconcileAlarms(strict: true);
   }
 
   Future<bool> recordDose(
@@ -267,8 +229,7 @@ class MedicationStore extends ChangeNotifier {
       medication.takenDate = medication.taken ? date : null;
     }
     await _save();
-    await NotificationService.completeDose(medication, doseSlot, date);
-    await NotificationService.refreshFollowUps(items, history);
+    await reconcileAlarms();
     return true;
   }
 
@@ -295,8 +256,7 @@ class MedicationStore extends ChangeNotifier {
     ));
     history.sort((a, b) => b.dateKey.compareTo(a.dateKey));
     await _save();
-    await NotificationService.completeDose(medication, scheduledTime, dateKey);
-    await NotificationService.refreshFollowUps(items, history);
+    await reconcileAlarms();
     return true;
   }
 
@@ -378,20 +338,7 @@ class MedicationStore extends ChangeNotifier {
       medication.takenDate = allToday ? today : null;
     }
     await _save();
-    if (medication != null && removed.dateKey == today) {
-      final parts = removed.scheduledTime.split(':');
-      await NotificationService.cancel(
-          medicationAlarmId(medication.id, removed.scheduledTime));
-      await NotificationService.scheduleDaily(
-        id: medicationAlarmId(medication.id, removed.scheduledTime),
-        medicationId: medication.id,
-        scheduledTime: removed.scheduledTime,
-        name: medication.name,
-        amount: medication.amount,
-        time: TimeOfDay(hour: int.parse(parts[0]), minute: int.parse(parts[1])),
-      );
-      await NotificationService.refreshFollowUps(items, history);
-    }
+    await reconcileAlarms();
   }
 
   Future<void> updateDoseTime(DoseRecord record, DateTime takenAt) async {
@@ -432,28 +379,9 @@ class MedicationStore extends ChangeNotifier {
   Future<void> update(Medication medication) async {
     final index = items.indexWhere((item) => item.id == medication.id);
     if (index < 0) return;
-    final previous = items[index];
-    await NotificationService.cancel(
-        previous.id); // Legacy one-alarm-per-medication ID.
-    for (final oldTime in previous.times) {
-      await NotificationService.cancel(medicationAlarmId(previous.id, oldTime));
-    }
-    await NotificationService.cancelMedicationFollowUps(
-        previous.id, previous.times);
     items[index] = medication;
     await _save();
-    for (final time in medication.times) {
-      final parts = time.split(':');
-      await NotificationService.scheduleDaily(
-        id: medicationAlarmId(medication.id, time),
-        medicationId: medication.id,
-        scheduledTime: time,
-        name: medication.name,
-        amount: medication.amount,
-        time: TimeOfDay(hour: int.parse(parts[0]), minute: int.parse(parts[1])),
-      );
-    }
-    await NotificationService.refreshFollowUps(items, history);
+    await reconcileAlarms(strict: true);
   }
 
   Future<bool> buyItem(String id, int price) async {
@@ -498,19 +426,25 @@ class MedicationStore extends ChangeNotifier {
     await _save();
   }
 
+  /// Brings the scheduled alarms in line with the current data. Failures are
+  /// reported through [NotificationService.lastPlan] and, with [strict],
+  /// rethrown so the screen that changed a medication can warn the user.
+  Future<void> reconcileAlarms({bool strict = false}) async {
+    try {
+      await NotificationService.reconcile(items, history);
+    } catch (_) {
+      debugPrint('Falha ao atualizar os lembretes.');
+      if (strict) rethrow;
+    }
+  }
+
   List<Medication> get lowStockItems =>
       items.where((item) => item.needsRestock).toList();
 
   Future<void> delete(Medication medication) async {
     items.removeWhere((e) => e.id == medication.id);
-    await NotificationService.cancel(medication.id); // Legacy alarm ID.
-    for (final time in medication.times) {
-      await NotificationService.cancel(medicationAlarmId(medication.id, time));
-    }
-    await NotificationService.cancelMedicationFollowUps(
-        medication.id, medication.times);
     await _save();
-    await NotificationService.refreshFollowUps(items, history);
+    await reconcileAlarms();
   }
 
   int get takenCount {
@@ -584,10 +518,6 @@ class MedicationStore extends ChangeNotifier {
     final previousItems = List<Medication>.of(items);
     final previousHistory = List<DoseRecord>.of(history);
     final previous = createBackupData();
-    final activeIds = restoredItems
-        .expand((item) =>
-            item.times.map((time) => medicationAlarmId(item.id, time)))
-        .toSet();
     items
       ..clear()
       ..addAll(restoredItems);
@@ -624,44 +554,9 @@ class MedicationStore extends ChangeNotifier {
     }
 
     var alarmsFailed = false;
-    // Cancel only obsolete daily slots, not valid snoozes or unrelated alarms.
-    for (final medication in previousItems) {
-      for (final time in medication.times) {
-        final id = medicationAlarmId(medication.id, time);
-        if (!activeIds.contains(id)) {
-          try {
-            await NotificationService.cancel(id);
-          } catch (_) {
-            alarmsFailed = true;
-          }
-        }
-      }
-    }
-    for (final medication in items) {
-      for (final time in medication.times) {
-        final parts = time.split(':');
-        try {
-          await NotificationService.scheduleDaily(
-            id: medicationAlarmId(medication.id, time),
-            medicationId: medication.id,
-            scheduledTime: time,
-            name: medication.name,
-            amount: medication.amount,
-            time: TimeOfDay(
-                hour: int.parse(parts[0]), minute: int.parse(parts[1])),
-            startTomorrow: history.any((record) =>
-                record.medicationId == medication.id &&
-                record.scheduledTime == time &&
-                record.dateKey == doseDateKey(DateTime.now())),
-          );
-        } catch (_) {
-          alarmsFailed = true;
-          debugPrint('Não foi possível restaurar o alarme.');
-        }
-      }
-    }
+    // Reconciliation keeps valid alarms and snoozes; it never cancels all.
     try {
-      await NotificationService.refreshFollowUps(items, history);
+      await NotificationService.reconcile(items, history);
     } catch (_) {
       alarmsFailed = true;
       debugPrint(
