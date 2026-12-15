@@ -2,6 +2,13 @@
 
 ## [Não lançado]
 
+- Despertador com controles nativos na tela bloqueada, sem mostrar dados dos medicamentos.
+- Verificação automática dos três sons no APK Android construído a partir de um checkout limpo.
+
+- Ações de notificações de outras doses não aguardam o fechamento do despertador.
+- O som contínuo é interrompido quando o despertador deixa de estar visível.
+- Erros de adiamento informam se a dose deixou de estar pendente, se faltam permissões ou se houve falha no agendamento.
+
 ## [1.0.39] - 2026-12-15
 
 ### Novidades

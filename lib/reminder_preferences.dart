@@ -44,6 +44,26 @@ class ReminderTestRequest {
   }
 }
 
+enum SnoozeFailureKind { notPending, permission, scheduling }
+
+class SnoozeFailure implements Exception {
+  const SnoozeFailure(this.kind);
+
+  final SnoozeFailureKind kind;
+
+  String get message => switch (kind) {
+        SnoozeFailureKind.notPending =>
+          'Esta dose não está mais pendente. Desligue o alarme.',
+        SnoozeFailureKind.permission =>
+          'Autorize notificações e alarmes exatos nos ajustes ou desligue o alarme.',
+        SnoozeFailureKind.scheduling =>
+          'O lembrete não foi reagendado. Tente novamente ou desligue o alarme.',
+      };
+
+  @override
+  String toString() => message;
+}
+
 class IntervalSuggestion {
   const IntervalSuggestion(this.minutes, this.duringSleep);
   final List<int> minutes;

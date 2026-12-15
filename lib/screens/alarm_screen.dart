@@ -2,6 +2,7 @@ part of '../main.dart';
 
 final _alarmNavigatorKey = GlobalKey<NavigatorState>();
 const _alarmUiChannel = MethodChannel('miau_remedios/alarm_ui');
+_AlarmScreenState? _activeAlarmScreen;
 
 /// The lock-screen route never reveals medication names or doses.
 /// Turning off an alarm is deliberately not a medication record.
@@ -31,10 +32,12 @@ class _AlarmScreen extends StatefulWidget {
   State<_AlarmScreen> createState() => _AlarmScreenState();
 }
 
-class _AlarmScreenState extends State<_AlarmScreen> {
+class _AlarmScreenState extends State<_AlarmScreen>
+    with WidgetsBindingObserver {
   bool busy = true;
   bool finished = false;
   String? error;
+  bool snoozeUnavailable = false;
 
   Medication? get medication =>
       store.items.where((m) => m.id == widget.medicationId).firstOrNull;
@@ -42,7 +45,28 @@ class _AlarmScreenState extends State<_AlarmScreen> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    _activeAlarmScreen = this;
+    _alarmUiChannel.setMethodCallHandler((call) async {
+      if (call.method == 'lockedAction') {
+        final minutes = call.arguments as int?;
+        final active = _activeAlarmScreen;
+        if (active != null &&
+            (minutes == null || [5, 10, 15].contains(minutes))) {
+          await active._finish(minutes);
+        }
+      }
+    });
     WidgetsBinding.instance.addPostFrameCallback((_) => _start());
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.paused && mounted && !finished) {
+      setState(() {
+        error = 'O som contínuo é interrompido ao sair desta tela.';
+      });
+    }
   }
 
   Future<void> _start() async {
@@ -64,7 +88,7 @@ class _AlarmScreenState extends State<_AlarmScreen> {
   }
 
   Future<void> _finish([int? minutes]) async {
-    if (busy) return;
+    if (busy || (minutes != null && snoozeUnavailable)) return;
     setState(() {
       busy = true;
       error = null;
@@ -72,29 +96,63 @@ class _AlarmScreenState extends State<_AlarmScreen> {
     try {
       if (minutes != null && widget.testMode == null) {
         final med = medication;
-        if (med == null) throw StateError('Lembrete indisponível.');
-        await store.snoozeDose(med, widget.time, widget.dateKey, minutes,
-            occurrenceUtc: widget.occurrenceUtc);
+        if (med == null) {
+          throw const SnoozeFailure(SnoozeFailureKind.notPending);
+        }
+        await NotificationService.doseActions.run(() => store.snoozeDose(
+            med, widget.time, widget.dateKey, minutes,
+            occurrenceUtc: widget.occurrenceUtc));
       }
       await _alarmUiChannel.invokeMethod<void>('stop');
-      await _alarmUiChannel.invokeMethod<void>('dismissDisplayed', widget.id);
+      // A snooze can reuse this ID; do not dismiss it after scheduling.
+      if (minutes == null) {
+        await _alarmUiChannel.invokeMethod<void>('dismissDisplayed', widget.id);
+      }
       finished = true;
-      if (mounted) Navigator.of(context).pop();
-    } catch (_) {
+      if (mounted) {
+        final route = ModalRoute.of(context);
+        if (route != null) Navigator.of(context).removeRoute(route);
+      }
+    } on SnoozeFailure catch (failure) {
       if (mounted) {
         setState(() {
           busy = false;
-          error =
-              'Não foi possível concluir. Confira as permissões e tente novamente.';
+          error = failure.message;
+          snoozeUnavailable = failure.kind == SnoozeFailureKind.notPending;
         });
       }
+      await _showLockedError(failure.message);
+    } catch (_) {
+      const message = 'Não foi possível concluir. Tente desligar o alarme.';
+      if (mounted) {
+        setState(() {
+          busy = false;
+          error = message;
+        });
+      }
+      await _showLockedError(message);
+    }
+  }
+
+  Future<void> _showLockedError(String message) async {
+    try {
+      await _alarmUiChannel.invokeMethod<void>('lockedError', {
+        'message': message,
+        'unavailable': snoozeUnavailable,
+      });
+    } catch (_) {
+      // The Flutter screen still exposes the error after unlocking.
     }
   }
 
   @override
   void dispose() {
-    if (!finished) {
-      _alarmUiChannel.invokeMethod<void>('stop').catchError((Object _) {});
+    WidgetsBinding.instance.removeObserver(this);
+    if (identical(_activeAlarmScreen, this)) {
+      _activeAlarmScreen = null;
+      if (!finished) {
+        _alarmUiChannel.invokeMethod<void>('stop').catchError((Object _) {});
+      }
     }
     super.dispose();
   }
@@ -150,7 +208,9 @@ class _AlarmScreenState extends State<_AlarmScreen> {
                         children: [
                           for (final minutes in [5, 10, 15])
                             OutlinedButton(
-                                onPressed: busy ? null : () => _finish(minutes),
+                                onPressed: busy || snoozeUnavailable
+                                    ? null
+                                    : () => _finish(minutes),
                                 child: Text('$minutes min')),
                         ],
                       ),

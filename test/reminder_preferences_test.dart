@@ -2,6 +2,19 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:remedios_da_clara/reminder_preferences.dart';
 
 void main() {
+  test('snooze errors distinguish stale doses, permissions and scheduling', () {
+    const stale = SnoozeFailure(SnoozeFailureKind.notPending);
+    const permission = SnoozeFailure(SnoozeFailureKind.permission);
+    const scheduling = SnoozeFailure(SnoozeFailureKind.scheduling);
+    expect(stale.message, contains('não está mais pendente'));
+    expect(stale.message, isNot(contains('Tente novamente')));
+    expect(permission.message, contains('alarmes exatos'));
+    expect(scheduling.message, contains('não foi reagendado'));
+    for (final failure in [stale, permission, scheduling]) {
+      expect(failure.message.toLowerCase(), contains('desligue o alarme'));
+    }
+  });
+
   test('test payload is isolated and preserves each of the four modes', () {
     for (final mode in ReminderMode.values) {
       final request = ReminderTestRequest(mode);

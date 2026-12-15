@@ -7,6 +7,7 @@ import 'dart:math' as math;
 import 'dart:typed_data';
 import 'dart:ui' show DartPluginRegistrant;
 import 'notifications/alarm_planner.dart';
+import 'notifications/notification_work_queue.dart';
 import 'medication_schedule.dart';
 import 'notifications/timezone.dart';
 import 'package:intl/date_symbol_data_local.dart';
