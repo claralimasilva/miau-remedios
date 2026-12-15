@@ -8,8 +8,10 @@
 - O cadastro mostra uma prévia das próximas doses, e a lista mostra o dia da cartela e quando começa a próxima.
 - Mudanças na frequência ou nos horários valem a partir do dia da alteração, sem mudar o histórico anterior.
 - Uso eventual sem lembretes, registrado com um toque. Ele não conta na adesão nem rende moedas.
+- Novo visual do gatinho com ilustrações em todo o app, no widget e no ícone (sem bordas brancas).
+- Loja renovada: raças, novas aparências temáticas (Hora da injeção, Agenda em dia e Soninho) e acessórios, com prévia antes de comprar.
 - Na loja, agora dá para voltar ao gato padrão e tirar o acessório.
-- Base da Conta Miau opcional, sem envio de dados de saúde.
+- Conta Miau opcional: confirmação de e-mail e sessão renovada automaticamente. O backup na nuvem continua desativado nesta versão.
 
 ### Correções
 
