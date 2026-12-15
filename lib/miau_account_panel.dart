@@ -293,7 +293,8 @@ class _MiauAccountPanelState extends State<MiauAccountPanel> {
   Future<void> _revokeTestGlobally() => _run(() async {
         final values = await _form(
           'Revogar autorização global de teste?',
-          intro: 'O servidor de teste apagará o conteúdo do backup e revogará todos os dispositivos. Seus dados locais permanecem. Confirme com sua senha.',
+          intro:
+              'O servidor de teste apagará o conteúdo do backup e revogará todos os dispositivos. Seus dados locais permanecem. Confirme com sua senha.',
           fields: const [_passwordField],
         );
         if (values == null) return '';
@@ -306,8 +307,7 @@ class _MiauAccountPanelState extends State<MiauAccountPanel> {
       });
 
   Future<void> _forgetTestDevice() => _run(() async {
-        if (!await _confirm(
-            'Esquecer autorização deste aparelho?',
+        if (!await _confirm('Esquecer autorização deste aparelho?',
             'A sincronização local será desativada. Isso não revoga a autorização no servidor nem apaga o backup. Use a revogação global para isso.')) {
           return '';
         }
