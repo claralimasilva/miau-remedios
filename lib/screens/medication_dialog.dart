@@ -1,0 +1,379 @@
+part of '../main.dart';
+
+class MedicationList extends StatelessWidget {
+  const MedicationList({super.key, required this.onAdd});
+  final VoidCallback onAdd;
+
+  @override
+  Widget build(BuildContext context) => ListView(
+        padding: const EdgeInsets.fromLTRB(22, 22, 22, 90),
+        children: [
+          Text('Meus remédios',
+              style: TextStyle(
+                  fontSize: 29, fontWeight: FontWeight.w800, color: ink)),
+          Text('Organize seus medicamentos e horários.',
+              style: TextStyle(color: muted)),
+          const SizedBox(height: 20),
+          if (store.items.isEmpty)
+            const EmptyState(text: 'Você ainda não cadastrou medicamentos.'),
+          ...store.items.map((m) => Card(
+                color: surfaceColor,
+                elevation: 0,
+                shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(22)),
+                child: ListTile(
+                  contentPadding:
+                      const EdgeInsets.symmetric(horizontal: 18, vertical: 8),
+                  leading: CircleAvatar(
+                      backgroundColor: blush,
+                      child: Icon(m.form.icon, color: pink)),
+                  title: Text(m.name,
+                      style:
+                          TextStyle(fontWeight: FontWeight.w800, color: ink)),
+                  subtitle: Text(
+                    '${m.form == MedicationForm.unspecified ? '' : '${m.form.label} · '}'
+                    '${m.amount} · ${m.times.join(' / ')}'
+                    '${m.note.isEmpty ? '' : '\n${m.note}'}'
+                    '${m.stockRemaining == null ? '\nEstoque não cadastrado' : '\nEstoque: ${m.stockLabel}'}'
+                    '${m.estimatedStockDays == null ? '' : '\nDuração estimada: ${m.stockForecastLabel}'}'
+                    '${m.needsRestock ? ' · Comprar mais' : ''}',
+                    style: TextStyle(color: m.needsRestock ? deepPink : muted),
+                  ),
+                  isThreeLine: true,
+                  trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+                    IconButton(
+                      tooltip: 'Editar medicamento',
+                      icon: Icon(Icons.edit_outlined, color: pink),
+                      onPressed: () async {
+                        final updated = await showMiauDialog<Medication>(
+                          context: context,
+                          builder: (_) => MedicationDialog(medication: m),
+                        );
+                        if (updated != null) await store.update(updated);
+                      },
+                    ),
+                    IconButton(
+                      tooltip: 'Excluir',
+                      icon: Icon(Icons.delete_outline, color: muted),
+                      onPressed: () async {
+                        final ok = await showMiauDialog<bool>(
+                            context: context,
+                            builder: (ctx) => AlertDialog(
+                                  title: Text('Excluir medicamento?'),
+                                  content: Text(
+                                      'Deseja excluir ${m.name} e seu lembrete?'),
+                                  actions: [
+                                    TextButton(
+                                        onPressed: () =>
+                                            Navigator.pop(ctx, false),
+                                        child: Text('Cancelar')),
+                                    FilledButton(
+                                        onPressed: () =>
+                                            Navigator.pop(ctx, true),
+                                        child: Text('Excluir')),
+                                  ],
+                                ));
+                        if (ok == true) await store.delete(m);
+                      },
+                    ),
+                  ]),
+                ),
+              )),
+          const SizedBox(height: 14),
+          OutlinedButton.icon(
+              onPressed: onAdd,
+              icon: const Icon(Icons.add),
+              label: Text('Adicionar medicamento')),
+        ],
+      );
+}
+
+class MedicationDialog extends StatefulWidget {
+  const MedicationDialog({super.key, this.medication});
+  final Medication? medication;
+  @override
+  State<MedicationDialog> createState() => _MedicationDialogState();
+}
+
+class _MedicationDialogState extends State<MedicationDialog> {
+  late final TextEditingController name;
+  late final TextEditingController amount;
+  late final TextEditingController note;
+  late final TextEditingController stockRemaining;
+  late final TextEditingController stockUnit;
+  late final TextEditingController stockAlertAt;
+  late final TextEditingController unitsPerDose;
+  late List<TimeOfDay> times;
+  late MedicationForm form;
+  String? validationError;
+
+  @override
+  void initState() {
+    super.initState();
+    final medication = widget.medication;
+    name = TextEditingController(text: medication?.name ?? '');
+    form = medication?.form ?? MedicationForm.unspecified;
+    amount = TextEditingController(text: medication?.amount ?? '');
+    note = TextEditingController(text: medication?.note ?? '');
+    stockRemaining = TextEditingController(
+      text: medication?.stockRemaining == null
+          ? ''
+          : formatQuantity(medication!.stockRemaining!),
+    );
+    stockUnit =
+        TextEditingController(text: medication?.stockUnit ?? 'unidades');
+    stockAlertAt = TextEditingController(
+      text: formatQuantity(medication?.stockAlertAt ?? 5.0),
+    );
+    unitsPerDose = TextEditingController(
+      text: formatQuantity(medication?.unitsPerDose ?? 1.0),
+    );
+    final storedTimes = medication?.times ?? ['07:00'];
+    times = storedTimes.map((value) {
+      final parts = value.split(':');
+      return TimeOfDay(hour: int.parse(parts[0]), minute: int.parse(parts[1]));
+    }).toList()
+      ..sort((a, b) => formatTimeOfDay(a).compareTo(formatTimeOfDay(b)));
+  }
+
+  @override
+  void dispose() {
+    name.dispose();
+    amount.dispose();
+    note.dispose();
+    stockRemaining.dispose();
+    stockUnit.dispose();
+    stockAlertAt.dispose();
+    unitsPerDose.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+        backgroundColor: blush,
+        title: Text(
+          widget.medication == null ? 'Novo medicamento' : 'Editar medicamento',
+          style: TextStyle(color: ink, fontWeight: FontWeight.w800),
+        ),
+        content: SingleChildScrollView(
+            child: Column(mainAxisSize: MainAxisSize.min, children: [
+          TextField(
+              controller: name,
+              textCapitalization: TextCapitalization.sentences,
+              decoration:
+                  const InputDecoration(labelText: 'Nome do medicamento')),
+          const SizedBox(height: 8),
+          DropdownButtonFormField<MedicationForm>(
+            initialValue: form,
+            isExpanded: true,
+            decoration: const InputDecoration(labelText: 'Tipo de medicamento'),
+            items: MedicationForm.values.map((item) {
+              return DropdownMenuItem(value: item, child: Text(item.label));
+            }).toList(),
+            onChanged: (value) {
+              if (value == null) return;
+              setState(() {
+                if (widget.medication == null &&
+                    stockRemaining.text.trim().isEmpty &&
+                    stockUnit.text == form.unit) {
+                  stockUnit.text = value.unit;
+                }
+                form = value;
+              });
+            },
+          ),
+          const SizedBox(height: 8),
+          TextField(
+              controller: amount,
+              decoration: const InputDecoration(
+                  labelText: 'Dose prescrita',
+                  hintText: 'Informe a quantidade e a unidade')),
+          const SizedBox(height: 8),
+          TextField(
+              controller: note,
+              decoration:
+                  const InputDecoration(labelText: 'Observação (opcional)')),
+          const SizedBox(height: 16),
+          Align(
+              alignment: Alignment.centerLeft,
+              child: Text('Controle de estoque',
+                  style:
+                      TextStyle(color: deepPink, fontWeight: FontWeight.w800))),
+          const SizedBox(height: 5),
+          TextField(
+            controller: stockRemaining,
+            keyboardType: const TextInputType.numberWithOptions(decimal: true),
+            decoration: const InputDecoration(
+              labelText: 'Quantidade restante',
+              hintText: 'Ex.: 30 ou 120,5',
+            ),
+          ),
+          const SizedBox(height: 8),
+          TextField(
+            controller: stockUnit,
+            textCapitalization: TextCapitalization.sentences,
+            decoration: const InputDecoration(
+              labelText: 'Unidade do estoque',
+              hintText: 'Ex.: comprimidos, cápsulas ou mL',
+            ),
+          ),
+          const SizedBox(height: 8),
+          Row(children: [
+            Expanded(
+                child: TextField(
+              controller: stockAlertAt,
+              keyboardType:
+                  const TextInputType.numberWithOptions(decimal: true),
+              decoration:
+                  const InputDecoration(labelText: 'Avisar quando restarem'),
+            )),
+            const SizedBox(width: 12),
+            Expanded(
+                child: TextField(
+              controller: unitsPerDose,
+              keyboardType:
+                  const TextInputType.numberWithOptions(decimal: true),
+              decoration: const InputDecoration(labelText: 'Unidades por dose'),
+            )),
+          ]),
+          const SizedBox(height: 4),
+          Align(
+              alignment: Alignment.centerLeft,
+              child: Text(
+                'Ao marcar uma dose como tomada, o estoque será reduzido automaticamente.',
+                style: TextStyle(color: muted, fontSize: 12),
+              )),
+          const SizedBox(height: 12),
+          Align(
+              alignment: Alignment.centerLeft,
+              child: Text('Horários diários',
+                  style:
+                      TextStyle(color: deepPink, fontWeight: FontWeight.w800))),
+          const SizedBox(height: 7),
+          Wrap(spacing: 8, runSpacing: 6, children: [
+            ...times.map((scheduled) => InputChip(
+                  avatar: Icon(Icons.alarm, size: 16, color: deepPink),
+                  label: Text(formatTimeOfDay(scheduled)),
+                  tooltip: 'Toque para alterar este horário',
+                  onPressed: () async {
+                    final selected = await showTimePicker(
+                      context: context,
+                      initialTime: scheduled,
+                    );
+                    if (selected == null) return;
+                    final formatted = formatTimeOfDay(selected);
+                    final duplicate = times.any((existing) =>
+                        existing != scheduled &&
+                        formatTimeOfDay(existing) == formatted);
+                    if (duplicate) {
+                      setState(() =>
+                          validationError = 'Esse horário já foi adicionado.');
+                      return;
+                    }
+                    setState(() {
+                      final index = times.indexOf(scheduled);
+                      if (index >= 0) times[index] = selected;
+                      times.sort((a, b) =>
+                          formatTimeOfDay(a).compareTo(formatTimeOfDay(b)));
+                      validationError = null;
+                    });
+                  },
+                  onDeleted: times.length > 1
+                      ? () => setState(() => times.remove(scheduled))
+                      : null,
+                )),
+            ActionChip(
+              avatar: Icon(Icons.add, color: pink),
+              label: const Text('Adicionar horário'),
+              onPressed: () async {
+                final selected = await showTimePicker(
+                  context: context,
+                  initialTime: times.isEmpty
+                      ? const TimeOfDay(hour: 7, minute: 0)
+                      : times.last,
+                );
+                if (selected == null) return;
+                final formatted = formatTimeOfDay(selected);
+                if (times.any(
+                    (existing) => formatTimeOfDay(existing) == formatted)) {
+                  setState(() =>
+                      validationError = 'Esse horário já foi adicionado.');
+                  return;
+                }
+                setState(() {
+                  times.add(selected);
+                  times.sort((a, b) =>
+                      formatTimeOfDay(a).compareTo(formatTimeOfDay(b)));
+                  validationError = null;
+                });
+              },
+            ),
+          ]),
+          const SizedBox(height: 4),
+          Text(
+              'Toque em um horário para alterá-lo ou use “Adicionar horário” para incluir outros.',
+              style: TextStyle(color: muted, fontSize: 12)),
+          if (validationError != null)
+            Align(
+                alignment: Alignment.centerLeft,
+                child: Text(
+                  validationError!,
+                  style: TextStyle(color: Colors.red, fontSize: 12),
+                )),
+        ])),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.pop(context), child: Text('Cancelar')),
+          FilledButton(
+            style: FilledButton.styleFrom(backgroundColor: pink),
+            onPressed: () {
+              final stockText = stockRemaining.text.trim();
+              double? parseQuantity(String value) =>
+                  double.tryParse(value.trim().replaceAll(',', '.'));
+              final stock = stockText.isEmpty ? null : parseQuantity(stockText);
+              final alert = parseQuantity(stockAlertAt.text);
+              final doseUnits = parseQuantity(unitsPerDose.text);
+              if (name.text.trim().isEmpty || amount.text.trim().isEmpty) {
+                setState(() => validationError =
+                    'Informe o nome e a dose do medicamento.');
+                return;
+              }
+              if ((stockText.isNotEmpty &&
+                      (stock == null || !stock.isFinite || stock < 0)) ||
+                  alert == null ||
+                  !alert.isFinite ||
+                  alert < 0 ||
+                  doseUnits == null ||
+                  !doseUnits.isFinite ||
+                  doseUnits <= 0 ||
+                  stockUnit.text.trim().isEmpty) {
+                setState(() => validationError =
+                    'Confira os valores do estoque e informe uma unidade válida.');
+                return;
+              }
+              final previous = widget.medication;
+              final id = previous?.id ??
+                  DateTime.now().microsecondsSinceEpoch.remainder(2147483647);
+              Navigator.pop(
+                  context,
+                  Medication(
+                    id: id,
+                    name: name.text.trim(),
+                    amount: amount.text.trim(),
+                    time: formatTimeOfDay(times.first),
+                    times: times.map(formatTimeOfDay).toList(),
+                    note: note.text.trim(),
+                    taken: previous?.taken ?? false,
+                    takenDate: previous?.takenDate,
+                    stockRemaining: stock,
+                    stockUnit: stockUnit.text.trim(),
+                    stockAlertAt: alert,
+                    unitsPerDose: doseUnits,
+                    form: form,
+                  ));
+            },
+            child: Text('Salvar'),
+          ),
+        ],
+      );
+}
