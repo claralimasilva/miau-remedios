@@ -420,7 +420,9 @@ void main() {
       final store = MedicationStore();
       final today = DateTime.now();
       final medication = med(
-          1, MedicationSchedule.daily(DateTime(today.year, today.month, today.day)),
+          1,
+          MedicationSchedule.daily(
+              DateTime(today.year, today.month, today.day)),
           times: ['08:00', '12:00']);
       store.items.add(medication);
       final results = await Future.wait([
@@ -429,10 +431,10 @@ void main() {
       ]);
       expect(results, [true, true]);
       final prefs = await SharedPreferences.getInstance();
-      final saved = (jsonDecode(prefs.getString('dose_history_v1')!) as List)
-          .cast<Map>();
-      expect(saved.map((row) => row['scheduledTime']).toSet(),
-          {'08:00', '12:00'});
+      final saved =
+          (jsonDecode(prefs.getString('dose_history_v1')!) as List).cast<Map>();
+      expect(
+          saved.map((row) => row['scheduledTime']).toSet(), {'08:00', '12:00'});
       expect(prefs.getInt('miau_coins_v1'), 10);
       final savedMedication =
           (jsonDecode(prefs.getString(MedicationStore.medicationsKey)!) as List)
@@ -445,19 +447,28 @@ void main() {
       final start = DateTime(2026, 1, 1);
       store.items.addAll([
         med(1, MedicationSchedule.daily(start)),
-        med(2, MedicationSchedule(
-            frequency: MedicationFrequency.asNeeded, start: start)),
-        med(3, MedicationSchedule(
-            frequency: MedicationFrequency.interval, start: start,
-            intervalDays: 2)),
+        med(
+            2,
+            MedicationSchedule(
+                frequency: MedicationFrequency.asNeeded, start: start)),
+        med(
+            3,
+            MedicationSchedule(
+                frequency: MedicationFrequency.interval,
+                start: start,
+                intervalDays: 2)),
       ]);
       final lookup = DoseAdherenceLookup(store.items);
       for (var id = 1; id <= 4; id++) {
         for (final date in ['2026-01-01', '2026-01-02']) {
           for (final status in ['taken', 'skipped', 'missed']) {
             final record = DoseRecord(
-                medicationId: id, medicationName: 'Teste', amount: '1',
-                scheduledTime: '08:00', dateKey: date, status: status,
+                medicationId: id,
+                medicationName: 'Teste',
+                amount: '1',
+                scheduledTime: '08:00',
+                dateKey: date,
+                status: status,
                 takenAt: null);
             expect(lookup.counts(record), store.countsForAdherence(record));
           }

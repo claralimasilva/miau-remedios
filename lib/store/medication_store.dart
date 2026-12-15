@@ -63,7 +63,8 @@ class MedicationStore extends ChangeNotifier {
         themePreference = prefs.getString(_themeKey) ?? 'system';
         coins = prefs.getInt(_coinsKey) ?? 0;
         ownedItems = (prefs.getStringList(_ownedKey) ?? ['default']).toSet();
-        ownedSkins = (prefs.getStringList(_ownedSkinsKey) ?? ['default']).toSet();
+        ownedSkins =
+            (prefs.getStringList(_ownedSkinsKey) ?? ['default']).toSet();
         // IDs desconhecidos ou não comprados voltam ao padrão para exibição;
         // as compras em ownedItems/ownedSkins são mantidas.
         equippedItem =
@@ -74,7 +75,8 @@ class MedicationStore extends ChangeNotifier {
         final rawHistory = prefs.getString(_historyKey);
         if (rawHistory != null) {
           final decodedHistory = (jsonDecode(rawHistory) as List)
-              .map((entry) => DoseRecord.fromJson(entry as Map<String, dynamic>))
+              .map(
+                  (entry) => DoseRecord.fromJson(entry as Map<String, dynamic>))
               .toList();
           final normalizedHistory = deduplicateDoseRecords(decodedHistory);
           history
