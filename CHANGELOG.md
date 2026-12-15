@@ -8,6 +8,21 @@
 - A aparência Agenda em dia não sobrepõe dois laços; os acessórios comprados continuam guardados.
 - Melhoria no contraste dos textos secundários no tema claro e atualização da documentação.
 
+## [1.0.43] - 2026-12-15
+
+### Correções
+
+- Retain settings dose count outside home snapshot
+- Bound PDF metric cards in multipage report
+
+### Desempenho
+
+- Index dose history per operation and avoid redundant alarm allocations
+- Lazy tab rendering, reusable themes and indexed Android widget
+- Serialize local preference writes and streamline report aggregation
+
+[Comparação completa](https://github.com/claralimasilva/miau-remedios/compare/v1.0.42...36079d2a38664fb809b4570ba8698f21ec925147)
+
 ## [1.0.42] - 2026-12-15
 
 - Reforço das verificações de sessão e consentimento da Conta Miau; proteção contra respostas atrasadas e troca de conta.
