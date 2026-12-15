@@ -385,14 +385,20 @@ class MiauAccount {
       {Map<String, String>? query,
       Map<String, dynamic>? body,
       Map<String, String> extraHeaders = const {}}) async {
+    final owner = userId;
+    if (owner == null) throw const MiauSessionExpired();
     final token = await _freshToken();
+    if (userId != owner) throw const MiauSessionExpired();
     final first = await _send(method, path,
         query: query, body: body, token: token, extraHeaders: extraHeaders);
+    if (userId != owner) throw const MiauSessionExpired();
     if (first.statusCode != 401) return first;
     // Another request may already have renewed the token.
     if (_session?['access_token'] == token) await refreshSession();
     final retryToken = _session?['access_token'];
-    if (retryToken is! String) throw const MiauSessionExpired();
+    if (retryToken is! String || userId != owner) {
+      throw const MiauSessionExpired();
+    }
     return _send(method, path,
         query: query,
         body: body,
@@ -439,6 +445,7 @@ class MiauAccount {
   }) =>
       (method, filters, body) async {
         await checkAccess();
+        if (userId != accountId) throw StateError('Conta alterada.');
         final response = await authorizedRequest(
             method, '/rest/v1/miau_backups',
             query: filters,
