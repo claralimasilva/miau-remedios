@@ -35,6 +35,7 @@ class _AlarmScreenState extends State<_AlarmScreen> {
   bool busy = true;
   bool finished = false;
   String? error;
+  bool snoozeUnavailable = false;
 
   Medication? get medication =>
       store.items.where((m) => m.id == widget.medicationId).firstOrNull;
@@ -72,20 +73,30 @@ class _AlarmScreenState extends State<_AlarmScreen> {
     try {
       if (minutes != null && widget.testMode == null) {
         final med = medication;
-        if (med == null) throw StateError('Lembrete indisponível.');
+        if (med == null) {
+          throw const SnoozeFailure(SnoozeFailureKind.notPending);
+        }
         await store.snoozeDose(med, widget.time, widget.dateKey, minutes,
             occurrenceUtc: widget.occurrenceUtc);
       }
       await _alarmUiChannel.invokeMethod<void>('stop');
-      await _alarmUiChannel.invokeMethod<void>('dismissDisplayed', widget.id);
+      // The displayed notification was already dismissed at playback start.
+      // A snooze can reuse this ID; do not dismiss it after scheduling.
       finished = true;
       if (mounted) Navigator.of(context).pop();
+    } on SnoozeFailure catch (failure) {
+      if (mounted) {
+        setState(() {
+          busy = false;
+          error = failure.message;
+          snoozeUnavailable = failure.kind == SnoozeFailureKind.notPending;
+        });
+      }
     } catch (_) {
       if (mounted) {
         setState(() {
           busy = false;
-          error =
-              'Não foi possível concluir. Confira as permissões e tente novamente.';
+          error = 'Não foi possível concluir. Tente desligar o alarme.';
         });
       }
     }
@@ -150,7 +161,9 @@ class _AlarmScreenState extends State<_AlarmScreen> {
                         children: [
                           for (final minutes in [5, 10, 15])
                             OutlinedButton(
-                                onPressed: busy ? null : () => _finish(minutes),
+                                onPressed: busy || snoozeUnavailable
+                                    ? null
+                                    : () => _finish(minutes),
                                 child: Text('$minutes min')),
                         ],
                       ),
