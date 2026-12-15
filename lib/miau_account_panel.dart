@@ -214,7 +214,8 @@ class _MiauAccountPanelState extends State<MiauAccountPanel> {
         confirm: 'Alterar senha');
     if (!mounted || second == null) return;
     await _run(() async {
-      await account.recoverPassword(email, second['code']!, second['password']!);
+      await account.recoverPassword(
+          email, second['code']!, second['password']!);
       return 'Senha alterada. Conta Miau conectada.';
     });
   }

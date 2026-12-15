@@ -158,7 +158,8 @@ class MiauAccount {
 
   static MiauAuthFailure _failure(MiauHttpResponse response) {
     final data = response.jsonObject();
-    final code = (data['error_code'] ?? data['code'] ?? data['error'])?.toString();
+    final code =
+        (data['error_code'] ?? data['code'] ?? data['error'])?.toString();
     final message = switch (code) {
       'email_not_confirmed' => null,
       'invalid_credentials' || 'invalid_grant' => 'E-mail ou senha incorretos.',
@@ -296,8 +297,8 @@ class MiauAccount {
     if (!_codePattern.hasMatch(token)) {
       throw const MiauAuthFailure('Informe o código numérico do e-mail.');
     }
-    final recovery = await _auth('verify',
-        {'type': 'recovery', 'email': address, 'token': token});
+    final recovery = await _auth(
+        'verify', {'type': 'recovery', 'email': address, 'token': token});
     if (!_validSession(recovery) ||
         (recovery['user'] as Map)['email']?.toString().toLowerCase() !=
             address.toLowerCase()) {
