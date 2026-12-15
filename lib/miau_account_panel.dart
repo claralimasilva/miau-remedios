@@ -340,6 +340,16 @@ class _MiauAccountPanelState extends State<MiauAccountPanel> {
     }
     final factory = widget.syncServiceFactory;
     if (factory != null) return factory();
+    final vault = account.vault();
+    if (await vault.readKey() == null) {
+      throw const MiauAuthFailure(
+          'Prepare ou recupere a chave de recuperação antes do backup.');
+    }
+    final consent = await vault.readConsent();
+    if (!(consent?.appliesTo(account.userId!) ?? false)) {
+      throw const MiauAuthFailure(
+          'Autorize o backup em "Privacidade e consentimento".');
+    }
     return HealthSyncService(
       repository: await account.healthRepository(),
       vault: account.vault(),
