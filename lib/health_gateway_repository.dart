@@ -99,7 +99,8 @@ class HealthGatewayRepository implements HealthBackupRepository {
           DateTime.tryParse('${decoded['deletedAt']}') == null) {
         throw const FormatException('Marcador inválido.');
       }
-      return HealthLegacyPreview._(accountId, revision, true, fingerprint, null);
+      return HealthLegacyPreview._(
+          accountId, revision, true, fingerprint, null);
     }
     final snapshot = decoded['snapshot'];
     if (snapshot is! Map ||

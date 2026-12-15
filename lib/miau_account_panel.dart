@@ -321,7 +321,8 @@ class _MiauAccountPanelState extends State<MiauAccountPanel> {
                 : 'A revisão ${preview.revision} foi decifrada e validada. A conversão substitui apenas a cópia na nuvem, sem mudar os dados locais. Depois, use Restaurar backup para conferir a prévia.',
             action: 'Converter');
         if (!confirmed) return '';
-        final revision = await repository.importLegacy(preview, confirmed: true);
+        final revision =
+            await repository.importLegacy(preview, confirmed: true);
         return 'Backup antigo convertido para a revisão $revision.';
       });
 

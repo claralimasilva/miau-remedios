@@ -118,7 +118,8 @@ void main() {
         repository.write(snapshot, expectedRevision: null, allowRecreate: true),
         throwsFormatException);
   });
-  test('legacy tombstone is authenticated and explicitly converted without payload',
+  test(
+      'legacy tombstone is authenticated and explicitly converted without payload',
       () async {
     final key = await HealthEnvelope.newKey();
     final envelope = await HealthEnvelope.seal({
@@ -158,5 +159,4 @@ void main() {
     expect(await repository.importLegacy(preview, confirmed: true), 8);
     expect(imports, 1);
   });
-
 }
