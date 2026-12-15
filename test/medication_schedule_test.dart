@@ -14,8 +14,8 @@ void main() {
     final history = ScheduleHistory(versions);
     for (var i = -1; i <= 3001; i++) {
       final day = DateTime.utc(2020, 1, 1 + i);
-      final eligible = versions.where((v) =>
-          !v.effectiveFrom.isAfter(civilDay(day)));
+      final eligible =
+          versions.where((v) => !v.effectiveFrom.isAfter(civilDay(day)));
       final expected = eligible.isEmpty ? null : eligible.last;
       expect(history.versionOn(day), same(expected));
     }
