@@ -91,13 +91,15 @@ void main() {
     expect(s.preview, hasLength(1));
     expect(s.preview.single.isBefore(end), isTrue);
     expect(s.preview.single.isBefore(start), isFalse);
-    expect(suggestContinuousInterval(
-      intervalMinutes: 1500,
-      wakeMinute: 360,
-      sleepMinute: 1380,
-      notBefore: end,
-      treatmentEndExclusive: end,
-    ), isNull);
+    expect(
+        suggestContinuousInterval(
+          intervalMinutes: 1500,
+          wakeMinute: 360,
+          sleepMinute: 1380,
+          notBefore: end,
+          treatmentEndExclusive: end,
+        ),
+        isNull);
   });
 
   test('short window cannot avoid sleep by dropping a dose', () {
@@ -112,7 +114,8 @@ void main() {
     )!;
     expect(s.preview, hasLength(2));
     expect(s.duringSleep, 2);
-    expect(s.preview.last.difference(s.preview.first), const Duration(hours: 2));
+    expect(
+        s.preview.last.difference(s.preview.first), const Duration(hours: 2));
     expect(s.preview.last.isBefore(end), isTrue);
   });
 

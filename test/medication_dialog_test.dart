@@ -162,10 +162,15 @@ void main() {
       intervalMinutes: 480,
       intervalAnchor: anchor,
     );
-    final original = Medication(id: 7, name: 'Teste', amount: '1',
-        time: '08:00', note: '', schedules: ScheduleHistory([version]));
-    final saved = await openDialog(tester, medication: original,
-        edit: (tester) async {
+    final original = Medication(
+        id: 7,
+        name: 'Teste',
+        amount: '1',
+        time: '08:00',
+        note: '',
+        schedules: ScheduleHistory([version]));
+    final saved =
+        await openDialog(tester, medication: original, edit: (tester) async {
       final remove = find.byTooltip('Remover término');
       await tester.ensureVisible(remove);
       await tester.tap(remove);

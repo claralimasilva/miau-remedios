@@ -225,7 +225,10 @@ AlarmPlan planAlarms({
         } else {
           for (final time in medication.timesOn(day)) {
             final instant = medication.occurrenceAt?.call(day, time);
-            result.add(_Occurrence(medication, time, dateKey,
+            result.add(_Occurrence(
+                medication,
+                time,
+                dateKey,
                 instant == null
                     ? _at(location, day, time)
                     : tz.TZDateTime.from(instant, location)));
@@ -307,8 +310,7 @@ AlarmPlan planAlarms({
     mainCounts.update(o.dateKey, (count) => count + 1, ifAbsent: () => 1);
   }
   var mainCount = eligible.length;
-  while (window > minimumWindowDays &&
-      used + mainCount + noticeCost > budget) {
+  while (window > minimumWindowDays && used + mainCount + noticeCost > budget) {
     window--;
     mainCount -= mainCounts[civilDateKey(dayAt(window))] ?? 0;
   }

@@ -137,13 +137,13 @@ ContinuousIntervalSuggestion? suggestContinuousInterval({
   final remainder = notBefore.millisecondsSinceEpoch % 60000;
   final start = remainder == 0 && notBefore.microsecond == 0
       ? notBefore
-      : notBefore.add(Duration(microseconds:
-          60000000 - remainder * 1000 - notBefore.microsecond));
+      : notBefore.add(Duration(
+          microseconds: 60000000 - remainder * 1000 - notBefore.microsecond));
   final horizon = start.add(const Duration(days: 7));
-  final end = treatmentEndExclusive != null &&
-          treatmentEndExclusive.isBefore(horizon)
-      ? treatmentEndExclusive
-      : horizon;
+  final end =
+      treatmentEndExclusive != null && treatmentEndExclusive.isBefore(horizon)
+          ? treatmentEndExclusive
+          : horizon;
   if (!start.isBefore(end)) return null;
   final step = Duration(minutes: intervalMinutes);
   bool awake(DateTime at) {

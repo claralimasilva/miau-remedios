@@ -306,15 +306,15 @@ class _MedicationDialogState extends State<MedicationDialog> {
               )),
           const SizedBox(height: 12),
           ScheduleEditor(
-              initial: initialSchedule,
-              times: times.map(formatTimeOfDay).toList(),
-              intervalMinutes: continuousMinutes,
-              intervalAnchor: continuousAnchor,
-              onChanged: (value, error) => setState(() {
-                schedule = value;
-                scheduleError = error;
-              }),
-            ),
+            initial: initialSchedule,
+            times: times.map(formatTimeOfDay).toList(),
+            intervalMinutes: continuousMinutes,
+            intervalAnchor: continuousAnchor,
+            onChanged: (value, error) => setState(() {
+              schedule = value;
+              scheduleError = error;
+            }),
+          ),
           if (continuousMinutes != null) ...[
             Text(
                 'Intervalo contínuo: ${continuousMinutes! ~/ 60}h ${continuousMinutes! % 60}min'),
@@ -518,10 +518,14 @@ class _MedicationDialogState extends State<MedicationDialog> {
                     final newTimes = continuousAnchor == null
                         ? times.map(formatTimeOfDay).toList()
                         : previous != null &&
-                                previous.currentVersion.intervalAnchor == continuousAnchor
+                                previous.currentVersion.intervalAnchor ==
+                                    continuousAnchor
                             ? previous.times
-                            : [formatTimeOfDay(TimeOfDay.fromDateTime(
-                                tz.TZDateTime.from(continuousAnchor!, localAlarmLocation)))];
+                            : [
+                                formatTimeOfDay(TimeOfDay.fromDateTime(
+                                    tz.TZDateTime.from(
+                                        continuousAnchor!, localAlarmLocation)))
+                              ];
                     // New medications start today at the earliest, so days before
                     // registration never become pending; a cycle keeps its anchor.
                     final version = ScheduleVersion(
@@ -622,8 +626,11 @@ class _IntervalDraft {
 }
 
 class _IntervalDialog extends StatefulWidget {
-  const _IntervalDialog({required this.prefs, required this.start,
-    required this.end, required this.initialMinutes});
+  const _IntervalDialog(
+      {required this.prefs,
+      required this.start,
+      required this.end,
+      required this.initialMinutes});
   final SharedPreferences prefs;
   final DateTime start;
   final DateTime? end;
@@ -679,11 +686,12 @@ class _IntervalDialogState extends State<_IntervalDialog> {
     final h = int.tryParse(hours.text);
     final m = int.tryParse(minutes.text);
     final now = tz.TZDateTime.now(localAlarmLocation);
-    final treatmentStart = tz.TZDateTime(localAlarmLocation,
-        widget.start.year, widget.start.month, widget.start.day);
+    final treatmentStart = tz.TZDateTime(localAlarmLocation, widget.start.year,
+        widget.start.month, widget.start.day);
     final end = widget.end;
-    final treatmentEnd = end == null ? null : tz.TZDateTime(
-        localAlarmLocation, end.year, end.month, end.day + 1);
+    final treatmentEnd = end == null
+        ? null
+        : tz.TZDateTime(localAlarmLocation, end.year, end.month, end.day + 1);
     final continuous = h == null || m == null || h < 0 || m < 0 || m > 59
         ? null
         : suggestContinuousInterval(
@@ -734,10 +742,9 @@ class _IntervalDialogState extends State<_IntervalDialog> {
                 'O intervalo exato é mantido, inclusive à noite e em mudanças de horário.'),
             for (final at in continuous.preview.take(12))
               Text(DateFormat('dd/MM HH:mm').format(at)),
-            Text(
-                continuous.duringSleep == 0
-                    ? 'Nenhuma dose durante o sono na amostra analisada.'
-                    : '${continuous.duringSleep} dose(s) durante o sono na amostra analisada; não foi possível evitá-las mantendo o intervalo e o número de doses.'),
+            Text(continuous.duringSleep == 0
+                ? 'Nenhuma dose durante o sono na amostra analisada.'
+                : '${continuous.duringSleep} dose(s) durante o sono na amostra analisada; não foi possível evitá-las mantendo o intervalo e o número de doses.'),
           ],
           const SizedBox(height: 8),
           const Text(
@@ -756,9 +763,7 @@ class _IntervalDialogState extends State<_IntervalDialog> {
                   await widget.prefs.setInt('reminder_wake_minute', wake);
                   await widget.prefs.setInt('reminder_sleep_minute', sleep);
                   if (context.mounted) {
-                    Navigator.pop(
-                        context,
-                        _IntervalDraft(continuous));
+                    Navigator.pop(context, _IntervalDraft(continuous));
                   }
                 },
           child: const Text('Aplicar horários'),

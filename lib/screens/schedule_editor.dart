@@ -158,8 +158,7 @@ class _ScheduleEditorState extends State<ScheduleEditor> {
       setState(() {});
       widget.onChanged(schedule, error);
     } else {
-      WidgetsBinding.instance
-          .addPostFrameCallback((_) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) widget.onChanged(schedule, error);
       });
     }
@@ -206,8 +205,8 @@ class _ScheduleEditorState extends State<ScheduleEditor> {
       for (var offset = 0; offset <= 14 && lines.length < 12; offset++) {
         final day = from.add(Duration(days: offset));
         if (schedule.end != null && day.isAfter(schedule.end!)) break;
-        for (final at in version.occurrencesOn(day,
-            location: localAlarmLocation)) {
+        for (final at
+            in version.occurrencesOn(day, location: localAlarmLocation)) {
           if (!at.isAfter(localNow)) continue;
           lines.add(DateFormat('dd/MM/yyyy HH:mm').format(at));
           if (lines.length == 12) break;
@@ -270,11 +269,13 @@ class _ScheduleEditorState extends State<ScheduleEditor> {
             for (final f in MedicationFrequency.values)
               DropdownMenuItem(value: f, child: Text(frequencyLabel(f))),
           ],
-          onChanged: widget.intervalMinutes != null ? null : (value) {
-            if (value == null) return;
-            frequency = value;
-            _rebuild();
-          },
+          onChanged: widget.intervalMinutes != null
+              ? null
+              : (value) {
+                  if (value == null) return;
+                  frequency = value;
+                  _rebuild();
+                },
         ),
         if (frequency == MedicationFrequency.weekdays) ...[
           const SizedBox(height: 8),
@@ -362,8 +363,10 @@ class _ScheduleEditorState extends State<ScheduleEditor> {
                         : 'Término: ${dateFormat.format(end!)}',
                     overflow: TextOverflow.ellipsis),
                 onPressed: () async {
-                  final initialEnd = end != null && !civilDay(end!).isBefore(civilDay(start))
-                      ? end! : start;
+                  final initialEnd =
+                      end != null && !civilDay(end!).isBefore(civilDay(start))
+                          ? end!
+                          : start;
                   final picked = await _pickDate(initialEnd, first: start);
                   if (!mounted || picked == null) return;
                   end = picked;

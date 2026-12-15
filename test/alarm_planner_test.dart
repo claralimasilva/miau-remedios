@@ -43,7 +43,8 @@ void main() {
           continuousOn: (day, location) {
             final key = '$id:${civilDateKey(day)}:${location.name}';
             calls.update(key, (value) => value + 1, ifAbsent: () => 1);
-            final midnight = tz.TZDateTime(location, day.year, day.month, day.day);
+            final midnight =
+                tz.TZDateTime(location, day.year, day.month, day.day);
             return [
               for (var i = 0; i < 48; i++)
                 midnight.add(Duration(minutes: 30 * i)),
@@ -59,8 +60,10 @@ void main() {
     expect(calls.length, 4 * (defaultWindowDays + 1));
     final main = plan.alarms.where((a) => a.kind == AlarmKind.occurrence);
     expect(main, isNotEmpty);
-    expect(main.every((a) => a.payload['occurrenceUtc'] ==
-        a.at.millisecondsSinceEpoch), isTrue);
+    expect(
+        main.every(
+            (a) => a.payload['occurrenceUtc'] == a.at.millisecondsSinceEpoch),
+        isTrue);
     // Timing is informational; the invocation count is the stable regression guard.
     // ignore: avoid_print
     print('Synthetic planner: ${calls.length} day resolutions; '
