@@ -29,6 +29,37 @@ void main() {
     expect(text, contains('"Status"'));
   });
 
+  test('empty PDF builds with no registered doses', () async {
+    final bytes = await buildHistoryPdf(
+      history: [],
+      medications: [],
+      now: DateTime(2026, 12, 15, 10),
+      reportDays: 7,
+    );
+    expect(String.fromCharCodes(bytes.take(5)), '%PDF-');
+  });
+
+  test('PDF supports a history spanning multiple pages', () async {
+    final bytes = await buildHistoryPdf(
+      history: [
+        for (var id = 1; id <= 120; id++)
+          DoseRecord(
+            medicationId: id,
+            medicationName: 'Medicamento $id',
+            amount: '1',
+            scheduledTime: '08:00',
+            dateKey: '2026-12-14',
+            takenAt: DateTime(2026, 12, 14, 8, 5),
+          ),
+      ],
+      medications: [],
+      now: DateTime(2026, 12, 15, 10),
+      reportDays: 7,
+    );
+    expect(String.fromCharCodes(bytes.take(5)), '%PDF-');
+    expect(bytes.length, greaterThan(1000));
+  });
+
   test('PDF builds without a mounted screen or sharing plugin', () async {
     final bytes = await buildHistoryPdf(
       history: [record],

@@ -96,6 +96,7 @@ Future<Uint8List> buildHistoryPdf({
       pdf.PdfColor background, pdf.PdfColor accent) {
     return pw.Expanded(
       child: pw.Container(
+        constraints: const pw.BoxConstraints(minHeight: 76),
         padding: const pw.EdgeInsets.all(10),
         decoration: pw.BoxDecoration(
           color: background,
@@ -103,6 +104,7 @@ Future<Uint8List> buildHistoryPdf({
           border: pw.Border.all(color: borderRose, width: 0.6),
         ),
         child: pw.Column(
+          mainAxisSize: pw.MainAxisSize.min,
           crossAxisAlignment: pw.CrossAxisAlignment.start,
           children: [
             pw.Text(label,
@@ -162,9 +164,9 @@ Future<Uint8List> buildHistoryPdf({
     return [
       dateLabel,
       record.medicationName,
-      record.amount.isEmpty ? '—' : record.amount,
+      record.amount.isEmpty ? '-' : record.amount,
       record.scheduledTime,
-      record.takenAt == null ? '—' : timeFormat.format(record.takenAt!),
+      record.takenAt == null ? '-' : timeFormat.format(record.takenAt!),
       status,
     ];
   }).toList();
@@ -240,7 +242,7 @@ Future<Uint8List> buildHistoryPdf({
                     color: ink, fontSize: 19, fontWeight: pw.FontWeight.bold)),
             pw.SizedBox(height: 5),
             pw.Text(
-              '${DateFormat('dd/MM/yyyy').format(reportStart)} a ${DateFormat('dd/MM/yyyy').format(today)}  •  $reportDays dias',
+              '${DateFormat('dd/MM/yyyy').format(reportStart)} a ${DateFormat('dd/MM/yyyy').format(today)}  |  $reportDays dias',
               style: const pw.TextStyle(color: muted, fontSize: 8),
             ),
             pw.SizedBox(height: 4),
@@ -254,8 +256,10 @@ Future<Uint8List> buildHistoryPdf({
       pw.SizedBox(height: 15),
       sectionTitle('Visão geral',
           'Resumo dos registros encontrados no período selecionado'),
+      // MultiPage measures children without a bounded height. Stretching
+      // this row would propagate an infinite height to all metric cards.
       pw.Row(
-        crossAxisAlignment: pw.CrossAxisAlignment.stretch,
+        crossAxisAlignment: pw.CrossAxisAlignment.start,
         children: [
           metricCard('ADESÃO REGISTRADA', '${adherence.toStringAsFixed(0)}%',
               '$taken de $total doses', blush, deepPink),
@@ -334,7 +338,7 @@ Future<Uint8List> buildHistoryPdf({
                       child: pw.Text(
                           medication.isContinuous
                               ? 'Intervalo contínuo: ${medication.currentVersion.intervalMinutes} min'
-                              : 'Horários: ${medication.times.join(' • ')}',
+                              : 'Horários: ${medication.times.join(' / ')}',
                           style: const pw.TextStyle(color: ink, fontSize: 7.5)),
                     ),
                     if (medication.stockRemaining != null)
@@ -381,7 +385,7 @@ Future<Uint8List> buildHistoryPdf({
                       )),
                   pw.SizedBox(height: 4),
                   pw.Text(
-                    'Programado: ${suggestion.scheduledTime}  •  Média registrada: ${suggestion.averageTakenTime}',
+                    'Programado: ${suggestion.scheduledTime}  |  Média registrada: ${suggestion.averageTakenTime}',
                     style: const pw.TextStyle(color: ink, fontSize: 7.5),
                   ),
                   pw.Text('${suggestion.sampleCount} registros considerados',
