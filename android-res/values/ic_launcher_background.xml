@@ -1,3 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Gerado por scripts/gerar_imagens.py: cor amostrada da borda de
+     assets/images/app_icon.png. -->
 <resources>
-    <color name="ic_launcher_background">#F8DCE7</color>
+    <color name="ic_launcher_background">#FC9CB0</color>
 </resources>

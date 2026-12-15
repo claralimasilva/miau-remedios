@@ -13,11 +13,14 @@ for density in mdpi hdpi xhdpi xxhdpi xxxhdpi; do
   mkdir -p "$RES_DIR/mipmap-$density"
   cp "$PROJECT_DIR/android-res/mipmap-$density/ic_launcher.png" "$RES_DIR/mipmap-$density/ic_launcher.png"
   cp "$PROJECT_DIR/android-res/mipmap-$density/ic_launcher_round.png" "$RES_DIR/mipmap-$density/ic_launcher_round.png"
+  cp "$PROJECT_DIR/android-res/mipmap-$density/ic_launcher_foreground.png" "$RES_DIR/mipmap-$density/ic_launcher_foreground.png"
 done
 mkdir -p "$RES_DIR/mipmap-anydpi-v26" "$RES_DIR/drawable" "$RES_DIR/values" "$RES_DIR/raw"
 cp "$PROJECT_DIR/android-res/mipmap-anydpi-v26/ic_launcher.xml" "$RES_DIR/mipmap-anydpi-v26/ic_launcher.xml"
 cp "$PROJECT_DIR/android-res/mipmap-anydpi-v26/ic_launcher_round.xml" "$RES_DIR/mipmap-anydpi-v26/ic_launcher_round.xml"
-cp "$PROJECT_DIR/android-res/drawable/ic_launcher_foreground.xml" "$RES_DIR/drawable/ic_launcher_foreground.xml"
+# A camada da frente do ícone adaptativo agora é um PNG por densidade
+# (gerado por scripts/gerar_imagens.py); remove o vetor antigo, se existir.
+rm -f "$RES_DIR/drawable/ic_launcher_foreground.xml"
 cp "$PROJECT_DIR/android-res/drawable/ic_stat_miau.xml" "$RES_DIR/drawable/ic_stat_miau.xml"
 cp "$PROJECT_DIR/android-res/raw/miau_alerta.wav" "$RES_DIR/raw/miau_alerta.wav"
 cp "$PROJECT_DIR/android-res/raw/keep.xml" "$RES_DIR/raw/keep.xml"
