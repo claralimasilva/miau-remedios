@@ -2,6 +2,20 @@
 
 ## [Não lançado]
 
+## [1.0.38] - 2026-12-15
+
+### Novidades
+
+- Modos de lembrete e sugestão de horários por intervalo
+- Persist continuous intervals across midnight and plan dated doses
+- Dedicated alarm screen, looping sound and snooze reconciliation
+
+### Correções
+
+- Use dated occurrences in manual history and preserve future alarms
+
+[Comparação completa](https://github.com/claralimasilva/miau-remedios/compare/v1.0.37...5d95a41ec7b0c1b439332ef2f95e2dc0757356d4)
+
 ## [1.0.37] - 2026-12-15
 
 - Melhorias internas e correções de estabilidade.
