@@ -489,8 +489,8 @@ void main() {
   test('account deletion rejects reauthentication for another user', () async {
     final miau = await signedIn();
     http.reply(200, session('wrong', user: userB));
-    await expectLater(
-        miau.deleteAccount('senha-ficticia'), throwsA(isA<MiauSessionExpired>()));
+    await expectLater(miau.deleteAccount('senha-ficticia'),
+        throwsA(isA<MiauSessionExpired>()));
     expect(http.requests, hasLength(2));
     expect(miau.userId, userA);
   });
