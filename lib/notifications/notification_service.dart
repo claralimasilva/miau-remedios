@@ -219,8 +219,7 @@ class NotificationService {
   static bool _reconcileAgain = false;
   static final _pendingResponses =
       NotificationWorkQueue<NotificationResponse>();
-  static final _pendingAlarms =
-      NotificationWorkQueue<NotificationResponse>();
+  static final _pendingAlarms = NotificationWorkQueue<NotificationResponse>();
   static final doseActions = SerialDoseActions();
 
   static String _responseKey(NotificationResponse response) =>

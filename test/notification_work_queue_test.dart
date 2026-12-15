@@ -4,7 +4,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:remedios_da_clara/notifications/notification_work_queue.dart';
 
 void main() {
-  test('dose actions complete while first of two alarm routes is open', () async {
+  test('dose actions complete while first of two alarm routes is open',
+      () async {
     final alarms = NotificationWorkQueue<String>();
     final actions = NotificationWorkQueue<String>();
     final closed = Completer<void>();
