@@ -39,7 +39,8 @@ void main() {
           index.isTaken(r.medicationId, r.dateKey, r.scheduledTime,
               occurrenceUtc: r.occurrenceUtc),
           matching.any((x) => x.status == 'taken'));
-      expect(index.recordsOn(r.medicationId, r.dateKey),
+      expect(
+          index.recordsOn(r.medicationId, r.dateKey),
           records.where((x) =>
               x.medicationId == r.medicationId && x.dateKey == r.dateKey));
       final dates = records
@@ -49,14 +50,18 @@ void main() {
         ..sort();
       expect(index.firstDateFor(r.medicationId), dates.first);
     }
-    expect(index.recordFor(99, '2026-11-02', '02:30',
-        occurrenceUtc: first.occurrenceUtc), same(first));
+    expect(
+        index.recordFor(99, '2026-11-02', '02:30',
+            occurrenceUtc: first.occurrenceUtc),
+        same(first));
     expect(index.firstDateFor(-1), isNull);
     expect(index.recordsOn(-1, '2026-01-01'), isEmpty);
     records.clear();
     expect(index.recordFor(99, legacy.dateKey, legacy.scheduledTime),
         same(legacy));
-    expect(DoseHistoryIndex(records).recordFor(
-        99, legacy.dateKey, legacy.scheduledTime), isNull);
+    expect(
+        DoseHistoryIndex(records)
+            .recordFor(99, legacy.dateKey, legacy.scheduledTime),
+        isNull);
   });
 }

@@ -72,12 +72,20 @@ void main() {
 
   test('full budget counts omitted follow-ups without scheduling them', () {
     final now = tz.TZDateTime(saoPaulo, 2026, 12, 14, 7);
-    final medications = [daily(1, ['08:00'])];
+    final medications = [
+      daily(1, ['08:00'])
+    ];
     final full = planAlarms(
-        medications: medications, handled: {}, now: now, budget: 1,
+        medications: medications,
+        handled: {},
+        now: now,
+        budget: 1,
         windowDays: 1);
     final ample = planAlarms(
-        medications: medications, handled: {}, now: now, budget: 30,
+        medications: medications,
+        handled: {},
+        now: now,
+        budget: 30,
         windowDays: 1);
     expect(full.alarms.map((a) => a.kind), [AlarmKind.daily]);
     expect(full.droppedFollowUps, 4);

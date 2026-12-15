@@ -311,9 +311,8 @@ class DoseHistoryIndex {
     for (final record in records) {
       _byIdentity.putIfAbsent(record.identity, () => record);
       if (record.status == 'taken') _taken.add(record.identity);
-      _byMedicationDay
-          .putIfAbsent((record.medicationId, record.dateKey), () => [])
-          .add(record);
+      _byMedicationDay.putIfAbsent(
+          (record.medicationId, record.dateKey), () => []).add(record);
       final first = _firstDate[record.medicationId];
       if (first == null || record.dateKey.compareTo(first) < 0) {
         _firstDate[record.medicationId] = record.dateKey;
@@ -326,7 +325,8 @@ class DoseHistoryIndex {
   final _byMedicationDay = <(int, String), List<DoseRecord>>{};
   final _firstDate = <int, String>{};
 
-  DoseRecord? recordFor(int id, String day, String time, {int? occurrenceUtc}) =>
+  DoseRecord? recordFor(int id, String day, String time,
+          {int? occurrenceUtc}) =>
       _byIdentity[doseIdentity(id, day, time, occurrenceUtc)];
 
   bool isTaken(int id, String day, String time, {int? occurrenceUtc}) =>
@@ -424,9 +424,8 @@ List<DoseTimeSuggestion> buildDoseTimeSuggestions({
   final bySlot = <(int, String), List<DoseRecord>>{};
   for (final record in records) {
     if (record.status != 'taken' || record.takenAt == null) continue;
-    bySlot
-        .putIfAbsent((record.medicationId, record.scheduledTime), () => [])
-        .add(record);
+    bySlot.putIfAbsent(
+        (record.medicationId, record.scheduledTime), () => []).add(record);
   }
   for (final medication in medications) {
     if (medication.isAsNeeded || medication.isContinuous) continue;

@@ -659,8 +659,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
               color: surfaceColor, borderRadius: BorderRadius.circular(28)),
           child:
               Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text(
-                '${takenToday} de ${totalToday} doses tomadas hoje',
+            Text('${takenToday} de ${totalToday} doses tomadas hoje',
                 style: TextStyle(
                     fontSize: 17, fontWeight: FontWeight.w700, color: ink)),
             const SizedBox(height: 14),
@@ -670,8 +669,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                   minHeight: 11,
                   value: totalToday == 0
                       ? 0
-                      : (takenToday / totalToday)
-                          .clamp(0.0, 1.0),
+                      : (takenToday / totalToday).clamp(0.0, 1.0),
                   backgroundColor: progressTrack,
                   color: pink,
                 )),
