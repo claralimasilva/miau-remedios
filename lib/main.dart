@@ -467,7 +467,9 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
               if (store.hasLegacyContinuousHistory)
                 Padding(
                   padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
-                  child: Text('Existem registros antigos de intervalo sem fuso confirmado. Revise o histórico antes de registrar novamente uma dose; o app não associa esses registros a um instante por adivinhação.', style: TextStyle(color: deepPink, fontSize: 12)),
+                  child: Text(
+                      'Existem registros antigos de intervalo sem fuso confirmado. Revise o histórico antes de registrar novamente uma dose; o app não associa esses registros a um instante por adivinhação.',
+                      style: TextStyle(color: deepPink, fontSize: 12)),
                 ),
               ValueListenableBuilder<AlarmPlan?>(
                 valueListenable: NotificationService.lastPlan,
@@ -607,7 +609,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       });
     final next = scheduleEntries
         .where((entry) =>
-            store.recordFor(entry.medication, DateTime.now(), entry.time, occurrenceUtc: entry.occurrenceUtc) ==
+            store.recordFor(entry.medication, DateTime.now(), entry.time,
+                occurrenceUtc: entry.occurrenceUtc) ==
             null)
         .firstOrNull;
     return ListView(
@@ -674,7 +677,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
           const SizedBox(height: 20),
         ],
         if (next != null)
-          _nextCard(next.medication, next.time, occurrenceUtc: next.occurrenceUtc)
+          _nextCard(next.medication, next.time,
+              occurrenceUtc: next.occurrenceUtc)
         else
           _emptyNext(store.nextOccurrence(DateTime.now())),
         const SizedBox(height: 24),
@@ -691,8 +695,9 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         else if (scheduleEntries.isEmpty)
           const EmptyState(text: 'Nenhuma dose prevista para hoje.')
         else
-          ...scheduleEntries
-              .map((entry) => _doseTile(entry.medication, entry.time, occurrenceUtc: entry.occurrenceUtc)),
+          ...scheduleEntries.map((entry) => _doseTile(
+              entry.medication, entry.time,
+              occurrenceUtc: entry.occurrenceUtc)),
       ],
     );
   }
@@ -733,7 +738,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         ]),
       );
 
-  Widget _nextCard(Medication m, String scheduledTime, {int? occurrenceUtc}) => Container(
+  Widget _nextCard(Medication m, String scheduledTime, {int? occurrenceUtc}) =>
+      Container(
         padding: const EdgeInsets.all(22),
         decoration:
             BoxDecoration(color: pink, borderRadius: BorderRadius.circular(30)),
@@ -769,7 +775,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                   backgroundColor: surfaceColor,
                   foregroundColor: pink,
                   padding: const EdgeInsets.symmetric(vertical: 16)),
-              onPressed: () => _handleDoseAction(m, scheduledTime, occurrenceUtc: occurrenceUtc),
+              onPressed: () => _handleDoseAction(m, scheduledTime,
+                  occurrenceUtc: occurrenceUtc),
               child: Text('Registrar tomada',
                   style: TextStyle(fontWeight: FontWeight.w800)),
             )),
@@ -800,7 +807,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       );
 
   Widget _doseTile(Medication m, String scheduledTime, {int? occurrenceUtc}) {
-    final record = store.recordFor(m, DateTime.now(), scheduledTime, occurrenceUtc: occurrenceUtc);
+    final record = store.recordFor(m, DateTime.now(), scheduledTime,
+        occurrenceUtc: occurrenceUtc);
     final isTaken = record?.status == 'taken';
     return Container(
       margin: const EdgeInsets.only(bottom: 10),
@@ -821,8 +829,15 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
               style: TextStyle(
                   fontSize: 16, fontWeight: FontWeight.w800, color: ink)),
           Text('${m.amount} · $scheduledTime', style: TextStyle(color: muted)),
-          if (occurrenceUtc != null && m.slotsOn(DateTime.now()).where((slot) => slot.time == scheduledTime).length > 1)
-            Text('${DateTime.fromMillisecondsSinceEpoch(occurrenceUtc, isUtc: true).toIso8601String().substring(11, 16)} UTC', style: TextStyle(color: muted, fontSize: 11)),
+          if (occurrenceUtc != null &&
+              m
+                      .slotsOn(DateTime.now())
+                      .where((slot) => slot.time == scheduledTime)
+                      .length >
+                  1)
+            Text(
+                '${DateTime.fromMillisecondsSinceEpoch(occurrenceUtc, isUtc: true).toIso8601String().substring(11, 16)} UTC',
+                style: TextStyle(color: muted, fontSize: 11)),
           if (m.stockRemaining != null)
             Text(
               'Estoque: ${m.stockLabel}',
@@ -839,7 +854,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
             style: FilledButton.styleFrom(
                 backgroundColor: isTaken ? disabledSurface : pink,
                 foregroundColor: isTaken ? muted : Colors.white),
-            onPressed: () => _handleDoseAction(m, scheduledTime, occurrenceUtc: occurrenceUtc),
+            onPressed: () => _handleDoseAction(m, scheduledTime,
+                occurrenceUtc: occurrenceUtc),
             child: Text(isTaken
                 ? 'Tomado'
                 : record?.status == 'skipped'
@@ -855,11 +871,13 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
             onSelected: (value) async {
               final dateKey = doseDateKey(DateTime.now());
               if (value == 'skipped' || value == 'missed') {
-                await store.setDoseStatus(m, scheduledTime, dateKey, value, occurrenceUtc: occurrenceUtc);
+                await store.setDoseStatus(m, scheduledTime, dateKey, value,
+                    occurrenceUtc: occurrenceUtc);
               } else {
                 try {
                   await store.snoozeDose(
-                      m, scheduledTime, dateKey, int.parse(value), occurrenceUtc: occurrenceUtc);
+                      m, scheduledTime, dateKey, int.parse(value),
+                      occurrenceUtc: occurrenceUtc);
                   if (mounted) {
                     ScaffoldMessenger.of(context).showSnackBar(
                       SnackBar(
@@ -981,10 +999,11 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     );
   }
 
-  Future<void> _handleDoseAction(
-      Medication medication, String scheduledTime, {int? occurrenceUtc}) async {
+  Future<void> _handleDoseAction(Medication medication, String scheduledTime,
+      {int? occurrenceUtc}) async {
     final scheduledDay = DateTime.now();
-    final existing = store.recordFor(medication, scheduledDay, scheduledTime, occurrenceUtc: occurrenceUtc);
+    final existing = store.recordFor(medication, scheduledDay, scheduledTime,
+        occurrenceUtc: occurrenceUtc);
     if (existing?.status == 'taken') {
       await store.removeDoseRecord(existing!);
       return;
@@ -993,7 +1012,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     if (takenAt == null || !mounted) return;
     final recorded = await store.recordDose(medication, takenAt,
         scheduledTime: scheduledTime,
-        scheduledDateKey: doseDateKey(scheduledDay), occurrenceUtc: occurrenceUtc);
+        scheduledDateKey: doseDateKey(scheduledDay),
+        occurrenceUtc: occurrenceUtc);
     if (!recorded && mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
@@ -1074,8 +1094,9 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
               children: slots
                   .map((slot) => SimpleDialogOption(
                         onPressed: () => Navigator.pop(dialogContext, slot),
-                        child: Text(slot.occurrenceUtc == null ? slot.time :
-                          '${slot.time} · ${DateTime.fromMillisecondsSinceEpoch(slot.occurrenceUtc!, isUtc: true).toIso8601String().substring(11, 16)} UTC'),
+                        child: Text(slot.occurrenceUtc == null
+                            ? slot.time
+                            : '${slot.time} · ${DateTime.fromMillisecondsSinceEpoch(slot.occurrenceUtc!, isUtc: true).toIso8601String().substring(11, 16)} UTC'),
                       ))
                   .toList(),
             ),
@@ -1255,12 +1276,18 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
           continue;
         }
         // Pauses, days off and as-needed use never become pending doses.
-        for (final slot in medication.schedules.countsOn(day) ? medication.slotsOn(day) : <({String time, int? occurrenceUtc})>[]) {
+        for (final slot in medication.schedules.countsOn(day)
+            ? medication.slotsOn(day)
+            : <({String time, int? occurrenceUtc})>[]) {
           final parts = slot.time.split(':');
-          final due = slot.occurrenceUtc == null ? DateTime(day.year, day.month, day.day,
-              int.parse(parts[0]), int.parse(parts[1])) : DateTime.fromMillisecondsSinceEpoch(slot.occurrenceUtc!, isUtc: true);
+          final due = slot.occurrenceUtc == null
+              ? DateTime(day.year, day.month, day.day, int.parse(parts[0]),
+                  int.parse(parts[1]))
+              : DateTime.fromMillisecondsSinceEpoch(slot.occurrenceUtc!,
+                  isUtc: true);
           if (!due.isBefore(today)) continue;
-          final record = store.recordFor(medication, day, slot.time, occurrenceUtc: slot.occurrenceUtc);
+          final record = store.recordFor(medication, day, slot.time,
+              occurrenceUtc: slot.occurrenceUtc);
           if (record != null) continue;
           byMedicationUnrecorded.update(medication.name, (value) => value + 1,
               ifAbsent: () => 1);
@@ -1359,7 +1386,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     for (final record in punctualityRecords) {
       final scheduled = record.occurrenceUtc == null
           ? DateTime.tryParse('${record.dateKey}T${record.scheduledTime}:00')
-          : DateTime.fromMillisecondsSinceEpoch(record.occurrenceUtc!, isUtc: true);
+          : DateTime.fromMillisecondsSinceEpoch(record.occurrenceUtc!,
+              isUtc: true);
       if (scheduled == null) continue;
       final difference = record.takenAt!.difference(scheduled).inMinutes;
       if (difference < -15) {
