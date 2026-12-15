@@ -2745,7 +2745,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
               allPermissions ? 'Alarmes autorizados' : 'Falta uma autorização'),
           content: Text(
             allPermissions
-                ? 'Permissões liberadas. $scheduledCount de ${totalToday} horários foram programados. Teste cada modo de lembrete pelo botão de teste.'
+                ? 'Permissões liberadas. $scheduledCount de ${store.totalDoseCount} horários foram programados. Teste cada modo de lembrete pelo botão de teste.'
                 : 'Para os lembretes funcionarem pontualmente, habilite as duas permissões: notificações e “Alarmes e lembretes”. Se o Android abriu a tela especial, ative o acesso, volte ao Miau Remédios e toque novamente em “Ativar notificações e alarmes” para reprogramar os horários.',
             style: TextStyle(color: ink),
           ),
