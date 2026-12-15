@@ -287,21 +287,26 @@ class _MedicationDialogState extends State<MedicationDialog> {
                 style: TextStyle(color: muted, fontSize: 12),
               )),
           const SizedBox(height: 12),
-          if (continuousMinutes == null) ScheduleEditor(
-            initial: initialSchedule,
-            times: times.map(formatTimeOfDay).toList(),
-            onChanged: (value, error) => setState(() {
-              schedule = value;
-              scheduleError = error;
-            }),
-          ),
+          if (continuousMinutes == null)
+            ScheduleEditor(
+              initial: initialSchedule,
+              times: times.map(formatTimeOfDay).toList(),
+              onChanged: (value, error) => setState(() {
+                schedule = value;
+                scheduleError = error;
+              }),
+            ),
           if (continuousMinutes != null) ...[
-            Text('Intervalo contínuo: ${continuousMinutes! ~/ 60}h ${continuousMinutes! % 60}min'),
-            Text('Primeira dose: ${DateFormat('dd/MM/yyyy HH:mm').format(continuousAnchor!.toLocal())}'),
-            TextButton(onPressed: () => setState(() {
-              continuousMinutes = null;
-              continuousAnchor = null;
-            }), child: const Text('Voltar a horários fixos')),
+            Text(
+                'Intervalo contínuo: ${continuousMinutes! ~/ 60}h ${continuousMinutes! % 60}min'),
+            Text(
+                'Primeira dose: ${DateFormat('dd/MM/yyyy HH:mm').format(continuousAnchor!.toLocal())}'),
+            TextButton(
+                onPressed: () => setState(() {
+                      continuousMinutes = null;
+                      continuousAnchor = null;
+                    }),
+                child: const Text('Voltar a horários fixos')),
           ],
           if (widget.medication != null)
             Padding(
@@ -337,69 +342,69 @@ class _MedicationDialogState extends State<MedicationDialog> {
                 label: const Text('Sugerir horários por intervalo'),
               ),
             if (continuousMinutes == null) ...[
-            Wrap(spacing: 8, runSpacing: 6, children: [
-              ...times.map((scheduled) => InputChip(
-                    avatar: Icon(Icons.alarm, size: 16, color: deepPink),
-                    label: Text(formatTimeOfDay(scheduled)),
-                    tooltip: 'Toque para alterar este horário',
-                    onPressed: () async {
-                      final selected = await showTimePicker(
-                        context: context,
-                        initialTime: scheduled,
-                      );
-                      if (selected == null) return;
-                      final formatted = formatTimeOfDay(selected);
-                      final duplicate = times.any((existing) =>
-                          existing != scheduled &&
-                          formatTimeOfDay(existing) == formatted);
-                      if (duplicate) {
-                        setState(() => validationError =
-                            'Esse horário já foi adicionado.');
-                        return;
-                      }
-                      setState(() {
-                        final index = times.indexOf(scheduled);
-                        if (index >= 0) times[index] = selected;
-                        times.sort((a, b) =>
-                            formatTimeOfDay(a).compareTo(formatTimeOfDay(b)));
-                        validationError = null;
-                      });
-                    },
-                    onDeleted: times.length > 1
-                        ? () => setState(() => times.remove(scheduled))
-                        : null,
-                  )),
-              ActionChip(
-                avatar: Icon(Icons.add, color: pink),
-                label: const Text('Adicionar horário'),
-                onPressed: () async {
-                  final selected = await showTimePicker(
-                    context: context,
-                    initialTime: times.isEmpty
-                        ? const TimeOfDay(hour: 7, minute: 0)
-                        : times.last,
-                  );
-                  if (selected == null) return;
-                  final formatted = formatTimeOfDay(selected);
-                  if (times.any(
-                      (existing) => formatTimeOfDay(existing) == formatted)) {
-                    setState(() =>
-                        validationError = 'Esse horário já foi adicionado.');
-                    return;
-                  }
-                  setState(() {
-                    times.add(selected);
-                    times.sort((a, b) =>
-                        formatTimeOfDay(a).compareTo(formatTimeOfDay(b)));
-                    validationError = null;
-                  });
-                },
-              ),
-            ]),
-            const SizedBox(height: 4),
-            Text(
-                'Toque em um horário para alterá-lo ou use “Adicionar horário” para incluir outros.',
-                style: TextStyle(color: muted, fontSize: 12)),
+              Wrap(spacing: 8, runSpacing: 6, children: [
+                ...times.map((scheduled) => InputChip(
+                      avatar: Icon(Icons.alarm, size: 16, color: deepPink),
+                      label: Text(formatTimeOfDay(scheduled)),
+                      tooltip: 'Toque para alterar este horário',
+                      onPressed: () async {
+                        final selected = await showTimePicker(
+                          context: context,
+                          initialTime: scheduled,
+                        );
+                        if (selected == null) return;
+                        final formatted = formatTimeOfDay(selected);
+                        final duplicate = times.any((existing) =>
+                            existing != scheduled &&
+                            formatTimeOfDay(existing) == formatted);
+                        if (duplicate) {
+                          setState(() => validationError =
+                              'Esse horário já foi adicionado.');
+                          return;
+                        }
+                        setState(() {
+                          final index = times.indexOf(scheduled);
+                          if (index >= 0) times[index] = selected;
+                          times.sort((a, b) =>
+                              formatTimeOfDay(a).compareTo(formatTimeOfDay(b)));
+                          validationError = null;
+                        });
+                      },
+                      onDeleted: times.length > 1
+                          ? () => setState(() => times.remove(scheduled))
+                          : null,
+                    )),
+                ActionChip(
+                  avatar: Icon(Icons.add, color: pink),
+                  label: const Text('Adicionar horário'),
+                  onPressed: () async {
+                    final selected = await showTimePicker(
+                      context: context,
+                      initialTime: times.isEmpty
+                          ? const TimeOfDay(hour: 7, minute: 0)
+                          : times.last,
+                    );
+                    if (selected == null) return;
+                    final formatted = formatTimeOfDay(selected);
+                    if (times.any(
+                        (existing) => formatTimeOfDay(existing) == formatted)) {
+                      setState(() =>
+                          validationError = 'Esse horário já foi adicionado.');
+                      return;
+                    }
+                    setState(() {
+                      times.add(selected);
+                      times.sort((a, b) =>
+                          formatTimeOfDay(a).compareTo(formatTimeOfDay(b)));
+                      validationError = null;
+                    });
+                  },
+                ),
+              ]),
+              const SizedBox(height: 4),
+              Text(
+                  'Toque em um horário para alterá-lo ou use “Adicionar horário” para incluir outros.',
+                  style: TextStyle(color: muted, fontSize: 12)),
             ],
           ],
           if (validationError != null)
@@ -467,7 +472,8 @@ class _MedicationDialogState extends State<MedicationDialog> {
               final unchanged = previous != null &&
                   previous.schedule.sameRulesAs(rules) &&
                   previous.times.join() == newTimes.join() &&
-                  previous.currentVersion.intervalMinutes == continuousMinutes &&
+                  previous.currentVersion.intervalMinutes ==
+                      continuousMinutes &&
                   previous.currentVersion.intervalAnchor == continuousAnchor;
               final schedules = previous == null
                   ? ScheduleHistory([version])
@@ -567,13 +573,16 @@ class _IntervalDialogState extends State<_IntervalDialog> {
             sleepMinute: sleep,
           );
     final now = DateTime.now();
-    final treatmentStart = DateTime(widget.start.year, widget.start.month, widget.start.day);
-    final continuous = suggestion != null || h == null || m == null ||
-        h < 0 || m < 0 || m > 59
-        ? null
-        : suggestContinuousInterval(intervalMinutes: h * 60 + m,
-            wakeMinute: wake, sleepMinute: sleep,
-            notBefore: treatmentStart.isAfter(now) ? treatmentStart : now);
+    final treatmentStart =
+        DateTime(widget.start.year, widget.start.month, widget.start.day);
+    final continuous =
+        suggestion != null || h == null || m == null || h < 0 || m < 0 || m > 59
+            ? null
+            : suggestContinuousInterval(
+                intervalMinutes: h * 60 + m,
+                wakeMinute: wake,
+                sleepMinute: sleep,
+                notBefore: treatmentStart.isAfter(now) ? treatmentStart : now);
     return AlertDialog(
       title: const Text('Sugerir horários'),
       content: SingleChildScrollView(
@@ -609,12 +618,15 @@ class _IntervalDialogState extends State<_IntervalDialog> {
             label: Text('Durmo às ${formatTimeOfDay(asTime(sleep))}'),
           ),
           if (suggestion == null && continuous == null)
-            const Text('Informe um intervalo de 1 minuto a 7 dias e horários de sono distintos.')
+            const Text(
+                'Informe um intervalo de 1 minuto a 7 dias e horários de sono distintos.')
           else if (continuous != null) ...[
-            const Text('Os horários mudam a cada dia. O intervalo é mantido, inclusive à noite.'),
+            const Text(
+                'Os horários mudam a cada dia. O intervalo é mantido, inclusive à noite.'),
             for (final at in continuous.preview.take(12))
               Text(DateFormat('dd/MM HH:mm').format(at)),
-            Text('${continuous.duringSleep} dose(s) durante o sono na amostra analisada.'),
+            Text(
+                '${continuous.duringSleep} dose(s) durante o sono na amostra analisada.'),
           ] else if (suggestion != null) ...[
             Text(
               suggestion.minutes
@@ -643,9 +655,14 @@ class _IntervalDialogState extends State<_IntervalDialog> {
                   await widget.prefs.setInt('reminder_wake_minute', wake);
                   await widget.prefs.setInt('reminder_sleep_minute', sleep);
                   if (context.mounted) {
-                    Navigator.pop(context, continuous != null
-                        ? _IntervalDraft([TimeOfDay.fromDateTime(continuous.anchor)], continuous)
-                        : _IntervalDraft(suggestion!.minutes.map(asTime).toList()));
+                    Navigator.pop(
+                        context,
+                        continuous != null
+                            ? _IntervalDraft(
+                                [TimeOfDay.fromDateTime(continuous.anchor)],
+                                continuous)
+                            : _IntervalDraft(
+                                suggestion!.minutes.map(asTime).toList()));
                   }
                 },
           child: const Text('Aplicar horários'),

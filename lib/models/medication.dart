@@ -107,9 +107,10 @@ class Medication {
 
   double? get estimatedStockDays {
     if (stockRemaining == null || isAsNeeded) return null;
-    final dailyUse = unitsPerDose * (isContinuous
-        ? 1440 / currentVersion.intervalMinutes!
-        : times.length * schedule.averageDaysPerDay);
+    final dailyUse = unitsPerDose *
+        (isContinuous
+            ? 1440 / currentVersion.intervalMinutes!
+            : times.length * schedule.averageDaysPerDay);
     if (dailyUse <= 0) return null;
     return stockRemaining! / dailyUse;
   }
@@ -130,8 +131,11 @@ class Medication {
         occurrenceAt: (day, time) {
           final version = schedules.versionOn(day);
           if (version == null || !version.isContinuous) return null;
-          return version.occurrencesOn(day).where((at) =>
-              formatTimeOfDay(TimeOfDay.fromDateTime(at)) == time).firstOrNull;
+          return version
+              .occurrencesOn(day)
+              .where(
+                  (at) => formatTimeOfDay(TimeOfDay.fromDateTime(at)) == time)
+              .firstOrNull;
         },
         dailyTimes: schedules.repeatsDailyFrom(today)
             ? schedules.versionOn(today)!.times

@@ -231,7 +231,9 @@ class ScheduleVersion {
         times = List.unmodifiable(times) {
     if ((intervalMinutes == null) != (this.intervalAnchor == null) ||
         (intervalMinutes != null &&
-            (intervalMinutes! < 1 || intervalMinutes! > 10080 || !schedule.isDaily))) {
+            (intervalMinutes! < 1 ||
+                intervalMinutes! > 10080 ||
+                !schedule.isDaily))) {
       throw ArgumentError('Intervalo contínuo inválido.');
     }
   }
@@ -268,8 +270,11 @@ class ScheduleVersion {
   }
 
   List<String> timesOn(DateTime day) => isContinuous
-      ? occurrencesOn(day).map((at) =>
-          '${at.hour.toString().padLeft(2, '0')}:${at.minute.toString().padLeft(2, '0')}').toSet().toList()
+      ? occurrencesOn(day)
+          .map((at) =>
+              '${at.hour.toString().padLeft(2, '0')}:${at.minute.toString().padLeft(2, '0')}')
+          .toSet()
+          .toList()
       : times;
 
   Map<String, dynamic> toJson() => {

@@ -16,17 +16,23 @@ void main() {
     final history = ScheduleHistory([restored]);
     expect(history.repeatsDailyFrom(first), isFalse);
     expect(history.timesOn(first), ['08:00', '15:00', '22:00']);
-    expect(history.timesOn(DateTime(2026, 12, 16)), ['05:00', '12:00', '19:00']);
-    expect(history.timesOn(DateTime(2026, 12, 17)), ['02:00', '09:00', '16:00', '23:00']);
+    expect(
+        history.timesOn(DateTime(2026, 12, 16)), ['05:00', '12:00', '19:00']);
+    expect(history.timesOn(DateTime(2026, 12, 17)),
+        ['02:00', '09:00', '16:00', '23:00']);
     expect(history.timesOn(DateTime(2026, 12, 14)), isEmpty);
   });
 
   test('continuous suggestion keeps duration for every pair', () {
-    final s = suggestContinuousInterval(intervalMinutes: 300,
-        wakeMinute: 360, sleepMinute: 1380, notBefore: DateTime(2026, 12, 15, 6))!;
+    final s = suggestContinuousInterval(
+        intervalMinutes: 300,
+        wakeMinute: 360,
+        sleepMinute: 1380,
+        notBefore: DateTime(2026, 12, 15, 6))!;
     expect(s.preview.length, greaterThan(1));
     for (var i = 1; i < s.preview.length; i++) {
-      expect(s.preview[i].difference(s.preview[i - 1]), const Duration(hours: 5));
+      expect(
+          s.preview[i].difference(s.preview[i - 1]), const Duration(hours: 5));
     }
   });
 }

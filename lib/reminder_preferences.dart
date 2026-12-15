@@ -62,7 +62,8 @@ IntervalSuggestion? suggestDailyInterval({
 }
 
 class ContinuousIntervalSuggestion {
-  const ContinuousIntervalSuggestion(this.intervalMinutes, this.anchor, this.preview, this.duringSleep);
+  const ContinuousIntervalSuggestion(
+      this.intervalMinutes, this.anchor, this.preview, this.duringSleep);
   final int intervalMinutes;
   final DateTime anchor;
   final List<DateTime> preview;
@@ -76,13 +77,18 @@ ContinuousIntervalSuggestion? suggestContinuousInterval({
   required int sleepMinute,
   required DateTime notBefore,
 }) {
-  if (intervalMinutes < 1 || intervalMinutes > 10080 ||
-      wakeMinute < 0 || wakeMinute >= 1440 ||
-      sleepMinute < 0 || sleepMinute >= 1440 || wakeMinute == sleepMinute) {
+  if (intervalMinutes < 1 ||
+      intervalMinutes > 10080 ||
+      wakeMinute < 0 ||
+      wakeMinute >= 1440 ||
+      sleepMinute < 0 ||
+      sleepMinute >= 1440 ||
+      wakeMinute == sleepMinute) {
     return null;
   }
   final start = DateTime(notBefore.year, notBefore.month, notBefore.day,
-      notBefore.hour, notBefore.minute).add(const Duration(minutes: 1));
+          notBefore.hour, notBefore.minute)
+      .add(const Duration(minutes: 1));
   final end = start.add(const Duration(days: 7));
   final step = Duration(minutes: intervalMinutes);
   bool awake(DateTime at) {
@@ -91,16 +97,20 @@ ContinuousIntervalSuggestion? suggestContinuousInterval({
         ? minute >= wakeMinute && minute < sleepMinute
         : minute >= wakeMinute || minute < sleepMinute;
   }
+
   ContinuousIntervalSuggestion? best;
   // Compare equal numbers of occurrences (not a shorter treatment window).
-  final count = (end.difference(start).inMinutes ~/ intervalMinutes).clamp(1, 10080).toInt();
+  final count = (end.difference(start).inMinutes ~/ intervalMinutes)
+      .clamp(1, 10080)
+      .toInt();
   final offsets = intervalMinutes < 1440 ? intervalMinutes : 1440;
   for (var offset = 0; offset < offsets; offset++) {
     final anchor = start.add(Duration(minutes: offset));
     final preview = [for (var i = 0; i < count; i++) anchor.add(step * i)];
     final sleeping = preview.where((at) => !awake(at)).length;
     if (best == null || sleeping < best.duringSleep) {
-      best = ContinuousIntervalSuggestion(intervalMinutes, anchor, preview, sleeping);
+      best = ContinuousIntervalSuggestion(
+          intervalMinutes, anchor, preview, sleeping);
       if (sleeping == 0) break;
     }
   }

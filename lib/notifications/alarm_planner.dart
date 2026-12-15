@@ -215,8 +215,13 @@ AlarmPlan planAlarms({
       for (final medication in active) {
         for (final time in medication.timesOn(day)) {
           final instant = medication.occurrenceAt?.call(day, time);
-          result.add(_Occurrence(medication, time, dateKey,
-              instant == null ? _at(location, day, time) : tz.TZDateTime.from(instant, location)));
+          result.add(_Occurrence(
+              medication,
+              time,
+              dateKey,
+              instant == null
+                  ? _at(location, day, time)
+                  : tz.TZDateTime.from(instant, location)));
         }
       }
     }
