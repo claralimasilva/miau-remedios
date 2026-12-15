@@ -4,6 +4,9 @@ import 'package:remedios_da_clara/health_envelope.dart';
 import 'package:remedios_da_clara/health_snapshot.dart';
 import 'package:remedios_da_clara/health_sync_coordinator.dart';
 
+Map<String, dynamic> v2(Map<String, dynamic> backup) =>
+    {...backup, 'schemaVersion': 2};
+
 Map<String, dynamic> legacy() => {
       'format': 'miau-remedios-backup',
       'schemaVersion': 1,
@@ -31,7 +34,7 @@ void main() {
       allowFirstUpload: true,
     );
     expect(prepared.canCommit, isTrue);
-    expect(prepared.restoreCandidate(), legacy());
+    expect(prepared.restoreCandidate(), v2(legacy()));
     final changed = legacy();
     changed['medications'] = [];
     await expectLater(
@@ -53,7 +56,7 @@ void main() {
     snapshot['medications'] = Map<String, dynamic>.from(
       snapshot['medications'] as Map,
     )..['2'] = null;
-    expect(HealthSnapshot.restoreCandidate(snapshot), legacy());
+    expect(HealthSnapshot.restoreCandidate(snapshot), v2(legacy()));
     (snapshot['medications'] as Map)['3'] = {'id': 4};
     expect(
         () => HealthSnapshot.restoreCandidate(snapshot), throwsFormatException);

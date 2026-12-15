@@ -18,8 +18,9 @@ class HealthSnapshot {
   }
 
   static Map<String, dynamic> stageLegacy(Map<String, dynamic> data) {
+    // Local backups: v1 (legacy) and v2 (medications carry `schedules`).
     if (data['format'] != 'miau-remedios-backup' ||
-        data['schemaVersion'] != 1) {
+        !const [1, 2].contains(data['schemaVersion'])) {
       throw const FormatException('Versão de backup incompatível.');
     }
     final copy = jsonDecode(jsonEncode(data)) as Map<String, dynamic>;
@@ -109,7 +110,8 @@ class HealthSnapshot {
       ])
         if (preferences.containsKey(key)) key: preferences[key],
       'format': 'miau-remedios-backup',
-      'schemaVersion': 1,
+      // Local format v2 keeps medication `schedules`; the store accepts 1 and 2.
+      'schemaVersion': 2,
       'medications': medications,
       'history': history,
     })) as Map<String, dynamic>;
