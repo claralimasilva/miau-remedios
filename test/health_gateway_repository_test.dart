@@ -10,7 +10,9 @@ void main() {
       '30000000-0000-4000-8000-00000000000a', List.filled(64, 'a').join());
   const snapshot = <String, dynamic>{
     'schemaVersion': 3,
-    'medications': {'1': {'name': 'ficticio'}},
+    'medications': {
+      '1': {'name': 'ficticio'}
+    },
     'history': {},
     'preferences': {},
   };
@@ -20,7 +22,8 @@ void main() {
     final a = HealthVault('a');
     final b = HealthVault('b');
     await a.saveGatewayCredential(credential);
-    expect((await a.readGatewayCredential())!.deviceToken, credential.deviceToken);
+    expect(
+        (await a.readGatewayCredential())!.deviceToken, credential.deviceToken);
     expect(await b.readGatewayCredential(), isNull);
     await a.forgetGatewayCredential();
     expect(await a.readGatewayCredential(), isNull);
@@ -73,15 +76,20 @@ void main() {
     expect(await repository.read(), isNull);
     expect(await repository.write(snapshot, expectedRevision: null), 1);
     expect((await repository.read())!.payload, snapshot);
-    expect(await repository.markDeleted(
-        expectedRevision: 1, at: DateTime.utc(2026, 12, 15)), 2);
+    expect(
+        await repository.markDeleted(
+            expectedRevision: 1, at: DateTime.utc(2026, 12, 15)),
+        2);
     expect((await repository.read())!.deleted, true);
-    expect(await repository.write(snapshot,
-        expectedRevision: 2, allowRecreate: true), 3);
+    expect(
+        await repository.write(snapshot,
+            expectedRevision: 2, allowRecreate: true),
+        3);
     expect(actions, ['read', 'write', 'read', 'delete', 'read', 'recreate']);
   });
 
-  test('rejects altered revision and plaintext or malformed tombstone', () async {
+  test('rejects altered revision and plaintext or malformed tombstone',
+      () async {
     final key = await HealthEnvelope.newKey();
     final envelope = await HealthEnvelope.seal(
         {'revision': 1, 'snapshot': snapshot}, key, 'a');
@@ -90,7 +98,9 @@ void main() {
       key: key,
       credential: credential,
       request: (_) async => {
-        'revision': 2, 'deleted': false, 'payload': envelope,
+        'revision': 2,
+        'deleted': false,
+        'payload': envelope,
       },
     );
     await expectLater(repository.read(), throwsFormatException);
@@ -99,11 +109,14 @@ void main() {
       key: key,
       credential: credential,
       request: (_) async => {
-        'revision': 2, 'deleted': true, 'payload': {'private': 'data'},
+        'revision': 2,
+        'deleted': true,
+        'payload': {'private': 'data'},
       },
     );
     await expectLater(deleted.read(), throwsFormatException);
-    await expectLater(repository.write(snapshot, expectedRevision: null,
-        allowRecreate: true), throwsFormatException);
+    await expectLater(
+        repository.write(snapshot, expectedRevision: null, allowRecreate: true),
+        throwsFormatException);
   });
 }

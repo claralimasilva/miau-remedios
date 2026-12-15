@@ -55,7 +55,8 @@ class HealthCloudBackup {
 abstract interface class HealthBackupRepository {
   String get accountId;
   Future<HealthCloudBackup?> read();
-  Future<int> write(Map<String, dynamic> snapshot, {
+  Future<int> write(
+    Map<String, dynamic> snapshot, {
     required int? expectedRevision,
     bool allowRecreate = false,
   });

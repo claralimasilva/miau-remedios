@@ -129,8 +129,8 @@ class HealthSyncCoordinator {
     return repository.write(
       prepared.plan.payload,
       expectedRevision: prepared.remoteRevision,
-      allowRecreate: prepared.remoteRevision != null &&
-          prepared.remoteSnapshot == null,
+      allowRecreate:
+          prepared.remoteRevision != null && prepared.remoteSnapshot == null,
     );
   }
 

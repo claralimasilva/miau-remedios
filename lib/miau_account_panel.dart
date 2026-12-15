@@ -281,7 +281,8 @@ class _MiauAccountPanelState extends State<MiauAccountPanel> {
   Future<void> _enrollTestDevice() => _run(() async {
         final values = await _form(
           'Autorizar dispositivo de teste',
-          intro: 'Use apenas uma conta e medicamentos fictícios. Confirme sua senha para registrar este dispositivo no servidor isolado.',
+          intro:
+              'Use apenas uma conta e medicamentos fictícios. Confirme sua senha para registrar este dispositivo no servidor isolado.',
           fields: const [_passwordField],
         );
         if (values == null) return '';
@@ -290,8 +291,7 @@ class _MiauAccountPanelState extends State<MiauAccountPanel> {
       });
 
   Future<void> _revokeTestGlobally() => _run(() async {
-        if (!await _confirm(
-            'Revogar autorização global de teste?',
+        if (!await _confirm('Revogar autorização global de teste?',
             'O servidor de teste apagará o conteúdo do backup e revogará todos os dispositivos. Seus dados locais permanecem.')) {
           return '';
         }

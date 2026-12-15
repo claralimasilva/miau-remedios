@@ -59,8 +59,7 @@ class MiauAccount {
 
   /// Debug health transfers require an explicitly separate test project.
   /// An incomplete debug configuration must never fall back to production.
-  static const _testOrigin =
-      String.fromEnvironment('MIAU_HEALTH_TEST_ORIGIN');
+  static const _testOrigin = String.fromEnvironment('MIAU_HEALTH_TEST_ORIGIN');
   static const _testKey = String.fromEnvironment('MIAU_HEALTH_TEST_KEY');
 
   static bool get _stagingRequested => kDebugMode && healthCloudDebugDefine;
@@ -94,10 +93,10 @@ class MiauAccount {
       ? '_test_${stagingConfigured ? Uri.parse(_testOrigin).host : 'invalid'}'
       : '';
   static String get _sessionKey => 'miau_remedios_account_v1$_storageSuffix';
-  static String get _pendingKey => 'miau_remedios_pending_email_v1$_storageSuffix';
-  static String get _activeOrigin => stagingConfigured
-      ? 'https://${Uri.parse(_testOrigin).host}'
-      : origin;
+  static String get _pendingKey =>
+      'miau_remedios_pending_email_v1$_storageSuffix';
+  static String get _activeOrigin =>
+      stagingConfigured ? 'https://${Uri.parse(_testOrigin).host}' : origin;
 
   /// Refresh this long before the access token expires.
   static const refreshMargin = Duration(seconds: 60);
@@ -167,7 +166,8 @@ class MiauAccount {
       String? token,
       Map<String, String> extraHeaders = const {}}) async {
     if (_stagingRequested && !stagingConfigured) {
-      throw const MiauAuthFailure('Configure um projeto Supabase de teste separado.');
+      throw const MiauAuthFailure(
+          'Configure um projeto Supabase de teste separado.');
     }
     try {
       return await http(MiauHttpRequest(
@@ -447,8 +447,8 @@ class MiauAccount {
   }
 
   Future<Map<String, dynamic>> _gatewayRequest(
-      Map<String, dynamic> body, {
-      required Future<void> Function() checkAccess,
+    Map<String, dynamic> body, {
+    required Future<void> Function() checkAccess,
   }) async {
     if (!healthProtectionsValidated) {
       throw StateError('Backup indisponível nesta versão.');
@@ -459,7 +459,8 @@ class MiauAccount {
         body: body, checkAccess: checkAccess);
     if (response.statusCode == 409) throw const HealthCloudConflict();
     if (!response.ok) {
-      throw const MiauAuthFailure('Operação de backup não autorizada ou indisponível.');
+      throw const MiauAuthFailure(
+          'Operação de backup não autorizada ou indisponível.');
     }
     return response.jsonObject();
   }
@@ -478,6 +479,7 @@ class MiauAccount {
         throw StateError('Autorize o backup neste aparelho.');
       }
     }
+
     final result = await _gatewayRequest({
       'action': 'enroll',
       'password': password,
@@ -485,8 +487,8 @@ class MiauAccount {
       'confirmed': true,
     }, checkAccess: checkAccess);
     await checkAccess();
-    await healthVault.saveGatewayCredential(
-        HealthGatewayCredential.fromJson(result));
+    await healthVault
+        .saveGatewayCredential(HealthGatewayCredential.fromJson(result));
   }
 
   /// Local revocation is immediate, even if the server cannot be reached.
@@ -506,7 +508,8 @@ class MiauAccount {
     }, checkAccess: () async {
       if (userId != id) throw const MiauSessionExpired();
     });
-    if (result['revoked'] != true) throw StateError('Revogação não confirmada.');
+    if (result['revoked'] != true)
+      throw StateError('Revogação não confirmada.');
     await healthVault.forgetGatewayCredential();
   }
 

@@ -76,7 +76,9 @@ class HealthGatewayRepository implements HealthBackupRepository {
       }
       return HealthCloudBackup.tombstone(revision, at.toUtc());
     }
-    if (revision == 0 || state['deleted_at'] != null || state['payload'] is! Map) {
+    if (revision == 0 ||
+        state['deleted_at'] != null ||
+        state['payload'] is! Map) {
       throw const FormatException('Backup inválido.');
     }
     final decoded = await HealthEnvelope.open(
