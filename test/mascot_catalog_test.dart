@@ -72,8 +72,7 @@ void main() {
         'bombay'
       ]);
       expect(ids(MascotGroup.themed), ['injection', 'calendar', 'sleepy']);
-      expect(ids(MascotGroup.accessory),
-          ['pink_bow', 'starry_theme']);
+      expect(ids(MascotGroup.accessory), ['pink_bow', 'starry_theme']);
     });
 
     test('usa só as cópias derivadas em assets/miau', () {
