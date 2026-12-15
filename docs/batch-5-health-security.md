@@ -56,3 +56,7 @@ do banco confirmada em São Paulo, subprocessadores a conferir. Revisão
 independente, testes físicos e testes do servidor dedicado obrigatórios.
 Não habilitar healthCloudEnabled antes da aprovação explícita. Não houve
 alteração do Supabase de produção neste PR.
+
+## Implementação adicional no laboratório
+
+O protocolo atual usa credencial aleatória por dispositivo, armazenada como hash no servidor; não implementa atestação nem assinatura assimétrica. O cliente experimental já usa o gateway dedicado. O marcador do novo protocolo é metadado do servidor; a integridade AES do snapshot é verificada pelo cliente. O laboratório de corte legado aplica política restritiva só ao app Remédios, prévia e conversão condicional, preservando revisão e bloqueando criação silenciosa. A migração real ainda depende da integração do fluxo de confirmação/decifração no cliente e da validação do ambiente. A exclusão compartilhada tem candidato de handler com logout global antes de apagar a conta, testado com Auth simulado. Nenhuma mudança foi aplicada ao Supabase de produção.
