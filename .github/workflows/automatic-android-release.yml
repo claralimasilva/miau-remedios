@@ -26,24 +26,45 @@ jobs:
           ref: ${{ github.event.workflow_run.head_sha }}
           fetch-depth: 0
 
+      # Exactly one release per merge: a re-run of the checks or of this
+      # workflow for an already tagged commit must not publish again.
+      - name: Skip commits that were already released
+        id: guard
+        env:
+          HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+        run: |
+          set -euo pipefail
+          git fetch --force --tags
+          EXISTING="$(git tag --points-at "$HEAD_SHA" --list 'v[0-9]*')"
+          if [[ -n "$EXISTING" ]]; then
+            echo "::notice::Commit already released as $EXISTING."
+            echo 'skip=true' >> "$GITHUB_OUTPUT"
+          else
+            echo 'skip=false' >> "$GITHUB_OUTPUT"
+          fi
+
       - name: Set up Java
+        if: steps.guard.outputs.skip != 'true'
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '17'
 
       - name: Set up Flutter
+        if: steps.guard.outputs.skip != 'true'
         uses: subosito/flutter-action@v2
         with:
-          channel: stable
+          flutter-version: '3.50.3'
           cache: true
 
       - name: Configure Maven Central mirror
+        if: steps.guard.outputs.skip != 'true'
         run: |
           mkdir -p ~/.gradle/init.d
           cp .github/gradle/maven_central_mirror.gradle ~/.gradle/init.d/
 
       - name: Calculate next version and configure signing
+        if: steps.guard.outputs.skip != 'true'
         id: meta
         shell: bash
         env:
@@ -108,6 +129,7 @@ jobs:
           echo "latest_tag=$LATEST_TAG" >> "$GITHUB_OUTPUT"
 
       - name: Build signed APK
+        if: steps.guard.outputs.skip != 'true'
         run: |
           set -euo pipefail
           bash scripts/gerar_apk.sh
@@ -116,6 +138,7 @@ jobs:
           sha256sum "$APK" > "$APK.sha256"
 
       - name: Generate versioned changelog
+        if: steps.guard.outputs.skip != 'true'
         env:
           BASE_TAG: ${{ steps.meta.outputs.latest_tag }}
           VERSION: ${{ steps.meta.outputs.version }}
@@ -139,6 +162,7 @@ jobs:
           fi
 
       - name: Publish GitHub Release
+        if: steps.guard.outputs.skip != 'true'
         uses: softprops/action-gh-release@v2
         with:
           tag_name: v${{ steps.meta.outputs.version }}

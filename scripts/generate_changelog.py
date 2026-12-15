@@ -1,5 +1,12 @@
 #!/usr/bin/env python3
-"""Generate a versioned Markdown changelog from commits between two refs."""
+"""Generate the user-facing release notes for a new version.
+
+The "## [Não lançado]" section of CHANGELOG.md is the source of truth: its
+items become the notes of the released version and the section is emptied.
+When it is empty, only user-facing commit subjects (feat/fix/perf) are used;
+internal commits (style, ci, test, chore, build, docs, uploads) never reach
+users. If nothing user-facing remains, a generic line is written instead.
+"""
 from __future__ import annotations
 
 import argparse
@@ -8,19 +15,88 @@ import subprocess
 from datetime import date
 from pathlib import Path
 
-CATEGORIES = [
+UNRELEASED_HEADING = "## [Não lançado]"
+GENERIC_NOTE = "Melhorias internas e correções de estabilidade."
+REPOSITORY_URL = "https://github.com/claralimasilva/miau-remedios"
+
+USER_FACING = [
     ("Novidades", re.compile(r"^(?:feat|feature)(?:\([^)]*\))?!?:\s*", re.I)),
     ("Correções", re.compile(r"^(?:fix|bugfix)(?:\([^)]*\))?!?:\s*", re.I)),
-    ("Melhorias visuais", re.compile(r"^(?:style|ui|design)(?:\([^)]*\))?!?:\s*", re.I)),
     ("Desempenho", re.compile(r"^(?:perf|performance)(?:\([^)]*\))?!?:\s*", re.I)),
-    ("Refatorações", re.compile(r"^(?:refactor)(?:\([^)]*\))?!?:\s*", re.I)),
-    ("Documentação", re.compile(r"^(?:docs|doc)(?:\([^)]*\))?!?:\s*", re.I)),
-    ("Outras melhorias", re.compile(r"^(?:chore|build|ci|test|revert)(?:\([^)]*\))?!?:\s*", re.I)),
 ]
+
+_UNRELEASED_RE = re.compile(
+    r"^## \[(?:Não lançado|Unreleased)\][^\n]*\n(?P<body>.*?)(?=^## \[|\Z)",
+    re.MULTILINE | re.DOTALL,
+)
 
 
 def run(*args: str) -> str:
     return subprocess.check_output(args, text=True).strip()
+
+
+def split_unreleased(changelog: str) -> tuple[str, str]:
+    """Return (unreleased body, changelog with an empty unreleased section)."""
+    match = _UNRELEASED_RE.search(changelog)
+    if not match:
+        return "", changelog
+    body = match.group("body").strip()
+    emptied = (
+        changelog[: match.start()]
+        + UNRELEASED_HEADING
+        + "\n\n"
+        + changelog[match.end():].lstrip("\n")
+    )
+    return body, emptied
+
+
+def commit_notes(subjects: list[str]) -> str:
+    groups: dict[str, list[str]] = {}
+    for subject in subjects:
+        message = subject.strip()
+        for name, pattern in USER_FACING:
+            match = pattern.match(message)
+            if match:
+                clean = message[match.end():].strip()
+                if clean:
+                    groups.setdefault(name, []).append(clean[:1].upper() + clean[1:])
+                break
+    lines: list[str] = []
+    for name, _ in USER_FACING:
+        entries = groups.get(name)
+        if entries:
+            lines.extend([f"### {name}", ""])
+            lines.extend(f"- {entry}" for entry in entries)
+            lines.append("")
+    return "\n".join(lines).strip()
+
+
+def build_changelog(
+    existing: str, version: str, notes: str, compare_url: str, today: str
+) -> tuple[str, str]:
+    """Insert the version section and return (changelog, release notes)."""
+    notes = notes.strip() or f"- {GENERIC_NOTE}"
+    section = (
+        f"## [{version}] - {today}\n\n{notes}\n\n"
+        f"[Comparação completa]({compare_url})\n"
+    )
+    _, existing = split_unreleased(existing)
+    # Re-running for the same version replaces its section.
+    existing = re.sub(
+        rf"^## \[{re.escape(version)}\][^\n]*\n.*?(?=^## \[|\Z)",
+        "",
+        existing,
+        flags=re.MULTILINE | re.DOTALL,
+    )
+    header = "# Changelog\n\n"
+    body = existing[len(header):] if existing.startswith(header) else existing
+    body = body.lstrip("\n")
+    if body.startswith(UNRELEASED_HEADING):
+        rest = body[len(UNRELEASED_HEADING):].lstrip("\n")
+        body = f"{UNRELEASED_HEADING}\n\n{section}\n{rest}"
+    else:
+        body = f"{UNRELEASED_HEADING}\n\n{section}\n{body}"
+    return header + body.rstrip() + "\n", section
 
 
 def main() -> None:
@@ -30,67 +106,27 @@ def main() -> None:
     parser.add_argument("--version", required=True)
     args = parser.parse_args()
 
-    subjects = run(
-        "git", "log", "--no-merges", "--reverse", "--format=%s",
-        f"{args.base_tag}..{args.head_sha}",
-    ).splitlines()
-
-    groups: dict[str, list[str]] = {}
-    for subject in subjects:
-        message = subject.strip()
-        if not message:
-            continue
-        category = "Outras melhorias"
-        clean = message
-        for name, pattern in CATEGORIES:
-            match = pattern.match(message)
-            if match:
-                category = name
-                clean = message[match.end():].strip()
-                break
-        clean = clean[:1].upper() + clean[1:] if clean else message
-        groups.setdefault(category, []).append(clean)
-
-    if not groups:
-        groups["Outras melhorias"] = ["Ajustes internos e manutenção do aplicativo."]
-
-    compare_url = (
-        "https://github.com/claralimasilva/miau-remedios/compare/"
-        f"{args.base_tag}...{args.head_sha}"
-    )
-    section = [f"## [{args.version}] - {date.today().isoformat()}", ""]
-    for category, _ in CATEGORIES:
-        entries = groups.get(category, [])
-        if entries:
-            section.extend([f"### {category}", ""])
-            section.extend(f"- {entry}" for entry in entries)
-            section.append("")
-    section.extend([f"[Comparação completa]({compare_url})", ""])
-    section_text = "\n".join(section).rstrip() + "\n"
-
     changelog_path = Path("CHANGELOG.md")
-    existing = changelog_path.read_text() if changelog_path.exists() else "# Changelog\n\n"
-    version_heading = re.compile(
-        rf"^## \[{re.escape(args.version)}\].*$", re.MULTILINE
+    existing = (
+        changelog_path.read_text(encoding="utf-8")
+        if changelog_path.exists()
+        else "# Changelog\n\n"
     )
-    if version_heading.search(existing):
-        existing = version_heading.sub(section[0], existing, count=1)
-        next_heading = re.search(
-            r"^## \[", existing[existing.find(section[0]) + len(section[0]):],
-            re.MULTILINE,
-        )
-        start = existing.find(section[0])
-        end = (start + len(section[0]) + next_heading.start()
-               if next_heading else len(existing))
-        existing = existing[:start] + section_text + existing[end:].lstrip("\n")
-    else:
-        header = "# Changelog\n\n"
-        if existing.startswith(header):
-            existing = header + section_text + "\n" + existing[len(header):].lstrip("\n")
-        else:
-            existing = header + section_text + "\n" + existing.lstrip("\n")
-    changelog_path.write_text(existing.rstrip() + "\n")
-    Path("release-notes.md").write_text(section_text)
+    unreleased, _ = split_unreleased(existing)
+    notes = unreleased
+    if not notes:
+        subjects = run(
+            "git", "log", "--no-merges", "--reverse", "--format=%s",
+            f"{args.base_tag}..{args.head_sha}",
+        ).splitlines()
+        notes = commit_notes(subjects)
+
+    compare_url = f"{REPOSITORY_URL}/compare/{args.base_tag}...{args.head_sha}"
+    updated, section = build_changelog(
+        existing, args.version, notes, compare_url, date.today().isoformat()
+    )
+    changelog_path.write_text(updated, encoding="utf-8")
+    Path("release-notes.md").write_text(section, encoding="utf-8")
 
 
 if __name__ == "__main__":

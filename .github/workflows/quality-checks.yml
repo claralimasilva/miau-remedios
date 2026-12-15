@@ -1,6 +1,9 @@
 name: Flutter quality checks
 
 on:
+  # A push to main is what triggers the automatic release (workflow_run).
+  push:
+    branches: [main]
   pull_request:
     branches: ['**']
   workflow_dispatch:
@@ -15,7 +18,8 @@ permissions:
 
 concurrency:
   group: flutter-quality-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: true
+  # Never cancel a run on main: each merge must reach the release workflow.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   quality:
@@ -68,6 +72,8 @@ jobs:
         run: flutter analyze --no-pub --no-fatal-infos
       - name: Run tests
         run: flutter test --no-pub
+      - name: Test release scripts
+        run: python3 -m unittest discover -s scripts -p 'test_*.py'
       - name: Upload format patch
         uses: actions/upload-artifact@v4
         if: failure() && github.event_name == 'pull_request'
@@ -75,13 +81,19 @@ jobs:
           name: dart-format-patch
           path: ${{ runner.temp }}/dart-format.patch
           if-no-files-found: ignore
-      # Dart-only PRs do not need a second Gradle build.
+      # Dart-only PRs do not need a Gradle build. Assets and android-res/
+      # are bundled or copied into the APK, so they count as native changes.
       - name: Detect native build changes
         id: native
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: |
+          # A push to main is about to become a release: always build.
+          if [[ "${{ github.event_name }}" == "push" ]]; then
+            echo 'build=true' >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
           if [[ "${{ github.event_name }}" != "pull_request" ]]; then
             echo 'build=${{ inputs.native_build && 'true' || 'false' }}' >> "$GITHUB_OUTPUT"
             exit 0
@@ -95,7 +107,7 @@ jobs:
             echo 'build=true' >> "$GITHUB_OUTPUT"
             exit 0
           fi
-          if grep -Eq '^(android/|scripts/|\.github/gradle/|pubspec\.)' "$RUNNER_TEMP/native-paths"; then
+          if grep -Eq '^(android/|android-res/|assets/|scripts/|\.github/gradle/|\.github/workflows/|pubspec\.)' "$RUNNER_TEMP/native-paths"; then
             echo 'build=true' >> "$GITHUB_OUTPUT"
           else
             echo 'build=false' >> "$GITHUB_OUTPUT"
