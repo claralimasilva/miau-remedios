@@ -2220,7 +2220,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       await _showAvailableUpdateDialog(
         version: release['version']!,
         notes: release['notes'] ?? '',
-          release: release,
+        release: release,
       );
     } catch (error) {
       if (!mounted) return;

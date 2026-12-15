@@ -5,7 +5,8 @@ import 'package:remedios_da_clara/app_update_service.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 String manifest(String version) {
-  final url = 'https://github.com/claralimasilva/miau-remedios/releases/download/v$version/miau-remedios-$version.apk';
+  final url =
+      'https://github.com/claralimasilva/miau-remedios/releases/download/v$version/miau-remedios-$version.apk';
   return jsonEncode({
     'schema': 1,
     'app': 'miau-remedios',
@@ -29,8 +30,14 @@ void main() {
   });
 
   test('reject wrong application or checksum', () {
-    expect(() => AndroidVersionManifest.parse(manifest('1.0.10').replaceFirst('"app":"miau-remedios"', '"app":"miau-treino"')), throwsFormatException);
-    expect(() => AndroidVersionManifest.parse(manifest('1.0.10').replaceFirst(List.filled(64, 'a').join(), 'invalid')), throwsFormatException);
+    expect(
+        () => AndroidVersionManifest.parse(manifest('1.0.10')
+            .replaceFirst('"app":"miau-remedios"', '"app":"miau-treino"')),
+        throwsFormatException);
+    expect(
+        () => AndroidVersionManifest.parse(manifest('1.0.10')
+            .replaceFirst(List.filled(64, 'a').join(), 'invalid')),
+        throwsFormatException);
   });
 
   test('fallback and five minute persistent cache', () async {
@@ -42,7 +49,9 @@ void main() {
       if (url == updateSources.first) throw StateError('offline');
       return ManifestResponse(200, manifest('1.0.10'));
     }
-    UpdateManifestSource source() => UpdateManifestSource(prefs, fetch, clock: () => now);
+
+    UpdateManifestSource source() =>
+        UpdateManifestSource(prefs, fetch, clock: () => now);
     expect((await source().latest()).version, '1.0.10');
     expect(calls, 2);
     now = now.add(const Duration(minutes: 4));
@@ -55,8 +64,10 @@ void main() {
 
   test('fresh fallback wins over stale Pages', () async {
     final prefs = await SharedPreferences.getInstance();
-    final source = UpdateManifestSource(prefs, (url) async => ManifestResponse(200,
-        manifest(url == updateSources.first ? '1.0.9' : '1.0.10')));
+    final source = UpdateManifestSource(
+        prefs,
+        (url) async => ManifestResponse(
+            200, manifest(url == updateSources.first ? '1.0.9' : '1.0.10')));
     expect((await source.latest()).version, '1.0.10');
   });
 
@@ -80,13 +91,17 @@ void main() {
 
   test('offline is an error, not a false up-to-date result', () async {
     final prefs = await SharedPreferences.getInstance();
-    final source = UpdateManifestSource(prefs, (_) async => throw StateError('offline'));
+    final source =
+        UpdateManifestSource(prefs, (_) async => throw StateError('offline'));
     await expectLater(source.latest(), throwsA(isA<UpdateFailure>()));
   });
 
   test('stream checksum rejects altered APK', () async {
-    const hash = 'ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad';
-    expect(await verifyUpdateChecksum(Stream.value(utf8.encode('abc')), hash), isTrue);
-    expect(await verifyUpdateChecksum(Stream.value(utf8.encode('abd')), hash), isFalse);
+    const hash =
+        'ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad';
+    expect(await verifyUpdateChecksum(Stream.value(utf8.encode('abc')), hash),
+        isTrue);
+    expect(await verifyUpdateChecksum(Stream.value(utf8.encode('abd')), hash),
+        isFalse);
   });
 }
