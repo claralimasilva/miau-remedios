@@ -34,7 +34,7 @@ CREATE FUNCTION miau_health_private.legacy_import(
   is_deleted boolean,envelope jsonb
 ) RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS $body$
 DECLARE r record;
-DECLARE current_state jsonb;
+ current_state jsonb;
 BEGIN
   current_state := miau_health_private.operate(u,s,d,token,'read');
   IF current_state->>'revision' IS DISTINCT FROM '0' THEN

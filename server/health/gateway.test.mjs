@@ -14,6 +14,8 @@ function fixture(overrides = {}) {
     enroll: async (...args) => { calls.push(args); },
     operate: async (...args) => { calls.push(args); return { revision: 1 }; },
     revokeAccount: async (identity) => { calls.push([identity]); return { revoked: true }; },
+    legacyPreview: async (...args) => { calls.push(args); return null; },
+    legacyImport: async (...args) => { calls.push(args); return {revision:8}; },
     ...overrides,
   });
   const send = (body, jwt = 'valid') => handler(new Request('https://example.invalid/health', {
@@ -64,4 +66,19 @@ test('global withdrawal from a replacement device requires fresh authentication'
   assert.equal(response.status, 200);
   assert.deepEqual(await response.json(), { revoked: true });
   assert.deepEqual(calls, [[{ userId, sessionId }]]);
+});
+
+test('legacy import requires exact revision, fingerprint and confirmation',async()=>{
+ const {calls,send}=fixture();
+ const device={deviceId:id,deviceToken:token};
+ const preview=await send({...device,action:'legacy_preview'});
+ assert.deepEqual(await preview.json(),{legacy:null});
+ const body={...device,action:'legacy_import',expectedRevision:7,fingerprint:'b'.repeat(64),deleted:true,envelope:null,confirmed:true};
+ assert.equal((await send({...body,confirmed:false})).status,400);
+ assert.equal((await send({...body,fingerprint:'bad'})).status,400);
+ assert.equal((await send({...body,envelope:{}})).status,400);
+ assert.equal((await send({...device,action:'revoke',confirmed:true})).status,400);
+ assert.equal((await send(body)).status,200);
+ assert.equal(calls.length,2);
+ assert.deepEqual(calls[1][0],{userId,sessionId});
 });

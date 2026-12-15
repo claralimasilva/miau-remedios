@@ -122,10 +122,6 @@ BEGIN
   END IF;
   IF action = 'read' THEN
     RETURN jsonb_build_object('revision',st.revision,'deleted',st.deleted,'deleted_at',st.deleted_at,'payload',st.payload);
-  ELSIF action = 'revoke' THEN
-    -- Candidate policy: global revocation also removes cloud content and
-    -- every device grant. A new explicit enrollment is necessary.
-    RETURN miau_health_private.revoke_account(u,s);
   ELSIF action = 'disconnect_device' THEN
     DELETE FROM miau_health_private.device WHERE user_id=u AND device_id=d;
     RETURN jsonb_build_object('disconnected',true);

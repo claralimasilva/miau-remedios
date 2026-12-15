@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import 'health_cloud_repository.dart';
+import 'health_gateway_repository.dart';
 import 'health_sync_review.dart';
 import 'health_sync_review_page.dart';
 import 'health_sync_service.dart';
@@ -304,6 +305,24 @@ class _MiauAccountPanelState extends State<MiauAccountPanel> {
         } catch (_) {
           return 'Sincronização local desativada. Revogação no servidor não confirmada; tente novamente.';
         }
+      });
+
+  Future<void> _migrateTestBackup() => _run(() async {
+        final repository = await account.healthRepository();
+        if (repository is! HealthGatewayRepository) {
+          throw StateError('Migração indisponível.');
+        }
+        final preview = await repository.previewLegacy();
+        if (preview == null) return 'Nenhum backup antigo encontrado.';
+        final confirmed = await _confirm(
+            'Converter backup antigo de teste?',
+            preview.deleted
+                ? 'O backup antigo foi excluído. A conversão preservará a exclusão, sem restaurar dados.'
+                : 'A revisão ${preview.revision} foi decifrada e validada. A conversão substitui apenas a cópia na nuvem, sem mudar os dados locais. Depois, use Restaurar backup para conferir a prévia.',
+            action: 'Converter');
+        if (!confirmed) return '';
+        final revision = await repository.importLegacy(preview, confirmed: true);
+        return 'Backup antigo convertido para a revisão $revision.';
       });
 
   Future<void> _forgetTestDevice() => _run(() async {
@@ -668,6 +687,9 @@ class _MiauAccountPanelState extends State<MiauAccountPanel> {
               TextButton(
                   onPressed: _forgetTestDevice,
                   child: const Text('Esquecer autorização local de teste')),
+              TextButton(
+                  onPressed: _migrateTestBackup,
+                  child: const Text('Converter backup antigo de teste')),
             ],
             if (cloudAvailable) ..._cloud(),
             TextButton(

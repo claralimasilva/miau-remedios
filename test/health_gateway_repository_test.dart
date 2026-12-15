@@ -118,4 +118,45 @@ void main() {
         repository.write(snapshot, expectedRevision: null, allowRecreate: true),
         throwsFormatException);
   });
+  test('legacy tombstone is authenticated and explicitly converted without payload',
+      () async {
+    final key = await HealthEnvelope.newKey();
+    final envelope = await HealthEnvelope.seal({
+      'revision': 7,
+      'deleted': true,
+      'deletedAt': '2026-12-15T12:00:00Z',
+    }, key, 'a');
+    var imports = 0;
+    final repository = HealthGatewayRepository(
+      accountId: 'a',
+      key: key,
+      credential: credential,
+      request: (body) async {
+        if (body['action'] == 'legacy_preview') {
+          return {
+            'legacy': {
+              'revision': 7,
+              'fingerprint': List.filled(64, 'b').join(),
+              'payload': envelope,
+            }
+          };
+        }
+        imports++;
+        expect(body['action'], 'legacy_import');
+        expect(body['deleted'], true);
+        expect(body['envelope'], isNull);
+        expect(body['expectedRevision'], 7);
+        expect(body['confirmed'], true);
+        return {'revision': 8};
+      },
+    );
+    final preview = (await repository.previewLegacy())!;
+    expect(preview.deleted, true);
+    await expectLater(
+        repository.importLegacy(preview, confirmed: false), throwsException);
+    expect(imports, 0);
+    expect(await repository.importLegacy(preview, confirmed: true), 8);
+    expect(imports, 1);
+  });
+
 }

@@ -33,6 +33,18 @@ class HealthGatewayCredential {
       {'deviceId': deviceId, 'deviceToken': deviceToken};
 }
 
+/// A validated legacy preview, tied to the account and exact remote revision.
+/// Private constructor prevents callers from inventing an unverified preview.
+class HealthLegacyPreview {
+  const HealthLegacyPreview._(this._owner, this.revision, this.deleted,
+      this._fingerprint, this._snapshot);
+  final String _owner;
+  final int revision;
+  final bool deleted;
+  final String _fingerprint;
+  final Map<String, dynamic>? _snapshot;
+}
+
 /// Protocol for the isolated server. Deletion is server metadata with no
 /// ciphertext; snapshots still authenticate owner and revision inside AEAD.
 /// The server is trusted for tombstone availability, not plaintext integrity.
@@ -56,6 +68,69 @@ class HealthGatewayRepository implements HealthBackupRepository {
         ...credential.toJson(),
         ...fields,
       });
+
+  Future<HealthLegacyPreview?> previewLegacy() async {
+    final result = await _send('legacy_preview');
+    final raw = result['legacy'];
+    if (!result.containsKey('legacy')) {
+      throw const FormatException('Resposta inválida.');
+    }
+    if (raw == null) return null;
+    if (raw is! Map ||
+        raw['revision'] is! int ||
+        raw['fingerprint'] is! String ||
+        raw['payload'] is! Map) {
+      throw const FormatException('Backup antigo inválido.');
+    }
+    final revision = raw['revision'] as int;
+    final fingerprint = raw['fingerprint'] as String;
+    if (revision < 1 ||
+        revision >= 9007199254740991 ||
+        !RegExp(r'^[0-9a-f]{64}$').hasMatch(fingerprint)) {
+      throw const FormatException('Backup antigo inválido.');
+    }
+    final decoded = await HealthEnvelope.open(
+        Map<String, dynamic>.from(raw['payload'] as Map), key, accountId);
+    if (decoded['revision'] != revision) {
+      throw const FormatException('Revisão incompatível.');
+    }
+    if (decoded['deleted'] == true) {
+      if (decoded.length != 3 ||
+          DateTime.tryParse('${decoded['deletedAt']}') == null) {
+        throw const FormatException('Marcador inválido.');
+      }
+      return HealthLegacyPreview._(accountId, revision, true, fingerprint, null);
+    }
+    final snapshot = decoded['snapshot'];
+    if (snapshot is! Map ||
+        !HealthSnapshot.supportsSnapshotVersion(snapshot['schemaVersion'])) {
+      throw const FormatException('Backup antigo incompatível.');
+    }
+    final data = Map<String, dynamic>.from(snapshot);
+    HealthSnapshot.restoreCandidate(data);
+    return HealthLegacyPreview._(accountId, revision, false, fingerprint, data);
+  }
+
+  Future<int> importLegacy(HealthLegacyPreview preview,
+      {required bool confirmed}) async {
+    if (!confirmed || preview._owner != accountId) {
+      throw const HealthCloudConflict();
+    }
+    final next = preview.revision + 1;
+    final envelope = preview.deleted
+        ? null
+        : await HealthEnvelope.seal(
+            {'revision': next, 'snapshot': preview._snapshot}, key, accountId);
+    final result = await _send('legacy_import', {
+      'expectedRevision': preview.revision,
+      'fingerprint': preview._fingerprint,
+      'deleted': preview.deleted,
+      'envelope': envelope,
+      'confirmed': true,
+    });
+    if (result['revision'] != next) throw const HealthCloudConflict();
+    return next;
+  }
 
   @override
   Future<HealthCloudBackup?> read() async {

@@ -57,7 +57,15 @@ Deno.serve(createHealthHandler({
     await sql`select miau_health_private.enroll(${identity.userId}::uuid,${identity.sessionId}::uuid,${device.id}::uuid,${device.token},${version}::integer)`;
   },
   revokeAccount: async (identity) => {
-    const rows = await sql`select miau_health_private.revoke_account(${identity.userId}::uuid,${identity.sessionId}::uuid) as result`;
+    const rows = await sql`select miau_health_private.purge_legacy_on_revoke(${identity.userId}::uuid,${identity.sessionId}::uuid) as result`;
+    return rows[0].result;
+  },
+  legacyPreview: async (identity, device) => {
+    const rows = await sql`select miau_health_private.legacy_preview(${identity.userId}::uuid,${identity.sessionId}::uuid,${device.id}::uuid,${device.token}) as result`;
+    return rows[0].result;
+  },
+  legacyImport: async (identity, input) => {
+    const rows = await sql`select miau_health_private.legacy_import(${identity.userId}::uuid,${identity.sessionId}::uuid,${input.id}::uuid,${input.token},${input.expected}::bigint,${input.fingerprint},${input.deleted}::boolean,${input.envelope===null?null:JSON.stringify(input.envelope)}::jsonb) as result`;
     return rows[0].result;
   },
   operate: async (identity, input) => {

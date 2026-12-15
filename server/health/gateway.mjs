@@ -3,7 +3,7 @@
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const hex = /^[0-9a-f]{64}$/;
 const maxBody = 10 * 1024 * 1024;
-const actions = new Set(['read', 'write', 'delete', 'recreate', 'revoke', 'disconnect_device']);
+const actions = new Set(['read', 'write', 'delete', 'recreate', 'disconnect_device']);
 const reply = (status, data) => new Response(JSON.stringify(data), {
   status, headers: { 'content-type': 'application/json', 'cache-control': 'no-store' },
 });
@@ -40,7 +40,7 @@ async function readBody(request) {
   } finally { reader.releaseLock(); }
 }
 const only = (body, keys) => Object.keys(body).every((key) => keys.includes(key));
-export function createHealthHandler({ authenticate, reauthenticate, enroll, operate, newDevice, revokeAccount }) {
+export function createHealthHandler({ authenticate, reauthenticate, enroll, operate, newDevice, revokeAccount, legacyPreview, legacyImport }) {
   return async (request) => {
     try {
       if (request.method !== 'POST') return reply(405, { error: 'method' });
@@ -74,6 +74,20 @@ export function createHealthHandler({ authenticate, reauthenticate, enroll, oper
         }
         if (!await reauthenticate(identity, body.password)) return reply(403, { error: 'unauthorized' });
         return reply(200, await revokeAccount(identity));
+      }
+      if (['legacy_preview','legacy_import'].includes(body.action)) {
+        if (!only(body, ['action','deviceId','deviceToken','expectedRevision','fingerprint','deleted','envelope','confirmed']) ||
+            typeof body.deviceId !== 'string' || !uuid.test(body.deviceId) ||
+            typeof body.deviceToken !== 'string' || !hex.test(body.deviceToken)) return reply(400,{error:'invalid_request'});
+        const device={id:body.deviceId,token:body.deviceToken};
+        if (body.action === 'legacy_preview') {
+          if (!only(body,['action','deviceId','deviceToken'])) return reply(400,{error:'invalid_request'});
+          return reply(200,{legacy:await legacyPreview(identity,device)});
+        }
+        if (body.confirmed!==true || !Number.isSafeInteger(body.expectedRevision) || body.expectedRevision<1 ||
+            body.expectedRevision>=Number.MAX_SAFE_INTEGER || typeof body.fingerprint!=='string' || !hex.test(body.fingerprint) ||
+            typeof body.deleted!=='boolean' || (body.deleted ? body.envelope!=null : !body.envelope || typeof body.envelope!=='object' || Array.isArray(body.envelope))) return reply(400,{error:'invalid_import'});
+        return reply(200,await legacyImport(identity,{...device,expected:body.expectedRevision,fingerprint:body.fingerprint,deleted:body.deleted,envelope:body.envelope??null}));
       }
       if (!actions.has(body.action) || !only(body, ['action', 'deviceId', 'deviceToken', 'expectedRevision', 'envelope', 'confirmed']) ||
           typeof body.deviceId !== 'string' || !uuid.test(body.deviceId) ||
