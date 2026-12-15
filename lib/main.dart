@@ -53,7 +53,7 @@ Color get deepPink =>
 Color get ink =>
     _darkPalette ? const Color(0xFFF7EAF0) : const Color(0xFF34232D);
 Color get muted =>
-    _darkPalette ? const Color(0xFFBDAAB5) : const Color(0xFF927985);
+    _darkPalette ? const Color(0xFFBDAAB5) : const Color(0xFF765C69);
 Color get surfaceColor => _darkPalette ? const Color(0xFF29212A) : Colors.white;
 Color get softPink =>
     _darkPalette ? const Color(0xFF49303D) : const Color(0xFFF8D7E5);

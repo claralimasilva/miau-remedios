@@ -53,7 +53,7 @@ void main() {
         'sleepy': 100,
       });
       expect({for (final a in mascotAccessories) a.id: a.price},
-          {'pink_bow': 25, 'flower_crown': 50, 'starry_theme': 80});
+          {'pink_bow': 25, 'starry_theme': 80});
     });
 
     test('separa padrão, raças, temáticas e acessórios', () {
@@ -72,8 +72,7 @@ void main() {
         'bombay'
       ]);
       expect(ids(MascotGroup.themed), ['injection', 'calendar', 'sleepy']);
-      expect(ids(MascotGroup.accessory),
-          ['pink_bow', 'flower_crown', 'starry_theme']);
+      expect(ids(MascotGroup.accessory), ['pink_bow', 'starry_theme']);
     });
 
     test('usa só as cópias derivadas em assets/miau', () {
@@ -96,14 +95,14 @@ void main() {
     const table = {
       'siamese': {
         'pink_bow': AccessoryPlacement.unavailable(),
-        'flower_crown': AccessoryPlacement(0, 0, 0.3, 0),
+        'starry_theme': AccessoryPlacement(0, 0, 0.3, 0),
       },
     };
 
     test('não são desenhadas juntas', () {
       expect(
           isAccessoryAvailable('siamese', 'pink_bow', table: table), isFalse);
-      expect(isAccessoryAvailable('siamese', 'flower_crown', table: table),
+      expect(isAccessoryAvailable('siamese', 'starry_theme', table: table),
           isTrue);
       // Ausente da tabela também conta como indisponível.
       expect(isAccessoryAvailable('bombay', 'pink_bow', table: table), isFalse);
@@ -113,8 +112,15 @@ void main() {
       final look = resolveMascotLook('siamese', 'pink_bow', table: table);
       expect(look.skin, 'siamese');
       expect(look.accessory, 'default');
-      expect(resolveMascotLook('siamese', 'flower_crown', table: table),
-          (skin: 'siamese', accessory: 'flower_crown'));
+      expect(resolveMascotLook('siamese', 'starry_theme', table: table),
+          (skin: 'siamese', accessory: 'starry_theme'));
+    });
+
+    test('Agenda em dia não sobrepõe dois laços', () {
+      expect(isAccessoryAvailable('calendar', 'pink_bow'), isFalse);
+      expect(resolveMascotLook('calendar', 'pink_bow'),
+          (skin: 'calendar', accessory: 'default'));
+      expect(resolveMascotLook('siamese', 'pink_bow').accessory, 'pink_bow');
     });
 
     test('na tabela real, só o que está disponível é desenhado', () {
@@ -157,7 +163,7 @@ void main() {
       expect(loaded.equippedItem, 'default');
     });
 
-    test('dados antigos válidos continuam como estavam', () async {
+    test('coroa retirada deixa de ser equipada sem apagar compra', () async {
       SharedPreferences.setMockInitialValues({
         'miau_coins_v1': 12,
         'miau_owned_skins_v1': ['default', 'bombay'],
@@ -169,7 +175,25 @@ void main() {
       await loaded.load();
       expect(loaded.coins, 12);
       expect(loaded.equippedSkin, 'bombay');
-      expect(loaded.equippedItem, 'flower_crown');
+      expect(loaded.equippedItem, 'default');
+      expect(loaded.ownedItems, contains('flower_crown'));
+      expect(mascotAccessoryById('flower_crown'), isNull);
+      for (final skin in mascotSkins) {
+        expect(resolveMascotLook(skin.id, 'flower_crown').accessory, 'default');
+      }
+    });
+
+    test('restaura backup com coroa retirada sem alterar saldo', () async {
+      final restored = MedicationStore();
+      await restored.restoreBackupData(_backup(
+        ownedSkins: ['default'],
+        equippedSkin: 'default',
+        ownedItems: ['default', 'flower_crown'],
+        equippedItem: 'flower_crown',
+      ));
+      expect(restored.equippedItem, 'default');
+      expect(restored.ownedItems, contains('flower_crown'));
+      expect(restored.coins, 7);
     });
 
     test('caem no padrão ao restaurar backup, sem apagar compras', () async {
@@ -241,7 +265,7 @@ void main() {
           ['assets/miau/starry_theme.webp', 'assets/miau/cat_bombay.webp']);
     });
 
-    testWidgets('desenha laço e coroa na frente do gato', (tester) async {
+    testWidgets('desenha laço na frente do gato', (tester) async {
       await tester.pumpWidget(const MaterialApp(
           home: Center(
               child: CatFace(
@@ -270,6 +294,45 @@ void main() {
           scrollable: find.byType(Scrollable).first);
       await tester.ensureVisible(finder);
       await tester.pumpAndSettle();
+    }
+
+    for (final mode in ['light', 'dark']) {
+      testWidgets('loja e prévia em tela estreita e fonte ampliada ($mode)',
+          (tester) async {
+        store
+          ..themePreference = mode
+          ..coins = 100
+          ..ownedSkins = {'default', 'calendar'}
+          ..equippedSkin = 'calendar'
+          ..ownedItems = {'default', 'pink_bow'}
+          ..equippedItem = 'pink_bow';
+        tester.view.physicalSize = const Size(320, 800);
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.reset);
+        await tester.pumpWidget(MaterialApp(
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(context)
+                .copyWith(textScaler: const TextScaler.linear(2)),
+            child: child!,
+          ),
+          home: const Scaffold(body: CoinShopContent()),
+        ));
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull);
+        // ListView builds children lazily. At 200% text scale the current
+        // look may fill the initial viewport, so scroll to the notice.
+        final notice = find.textContaining('acessório equipado está guardado');
+        await reveal(tester, notice);
+        expect(notice, findsOneWidget);
+        expect(tester.takeException(), isNull);
+        await reveal(tester, find.text('Siamês'));
+        await tester.tap(find.text('Siamês'));
+        await tester.pumpAndSettle();
+        expect(find.text('Prévia'), findsOneWidget);
+        expect(tester.takeException(), isNull);
+        expect(store.equippedItem, 'pink_bow');
+        expect(store.coins, 100);
+      });
     }
 
     testWidgets('mostra as três seções e o saldo', (tester) async {

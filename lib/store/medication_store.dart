@@ -447,6 +447,7 @@ class MedicationStore extends ChangeNotifier {
   }
 
   Future<bool> buyItem(String id, int price) async {
+    if (id == 'flower_crown') return false;
     if (ownedItems.contains(id)) {
       equippedItem = id;
       await _save();
@@ -483,6 +484,7 @@ class MedicationStore extends ChangeNotifier {
 
   /// Equips an owned accessory, or removes it with `'default'`.
   Future<void> equipItem(String id) async {
+    if (id == 'flower_crown') return;
     if (id != 'default' && !ownedItems.contains(id)) return;
     equippedItem = id;
     await _save();

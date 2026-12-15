@@ -55,7 +55,7 @@ GATOS = [
     'cat_calendar',
     'cat_sleepy',
 ]
-ACESSORIOS = ['pink_bow', 'flower_crown', 'starry_theme']
+ACESSORIOS = ['pink_bow', 'starry_theme']
 
 # starry_theme tem uma névoa quase transparente (alfa 1-39 em ~42% dos
 # pixels) e uma nuvem cinza-clara com alfa 40-79 acima do centro; no modo

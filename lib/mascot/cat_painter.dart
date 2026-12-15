@@ -117,12 +117,6 @@ const mascotAccessories = <MascotProduct>[
       price: 25,
       group: MascotGroup.accessory),
   MascotProduct(
-      id: 'flower_crown',
-      title: 'Coroa de flores',
-      detail: 'Florzinhas enfeitando a orelha',
-      price: 50,
-      group: MascotGroup.accessory),
-  MascotProduct(
       id: 'starry_theme',
       title: 'Brilho das estrelas',
       detail: 'Estrelinhas ao redor do gatinho',
@@ -188,9 +182,9 @@ class AccessoryPlacement {
   final bool behind;
 }
 
-// Quase todos os gatos usam touca de enfermagem e `sleepy` usa gorro. O laço e
-// a coroa ficam na orelha livre, sem cobrir olhos nem a touca; o brilho das
-// estrelas fica atrás do gato, como um fundo, para nunca cobrir o rosto.
+// Quase todos os gatos usam touca de enfermagem e `sleepy` usa gorro.
+// O laço fica na orelha livre; o brilho das estrelas fica atrás do gato,
+// como um fundo, para nunca cobrir o rosto.
 const _starsBehind = AccessoryPlacement(0, 0, 1, 0, behind: true);
 
 /// Tabela por skin e acessório. Ajustada olhando as composições geradas em
@@ -198,57 +192,47 @@ const _starsBehind = AccessoryPlacement(0, 0, 1, 0, behind: true);
 const accessoryPlacements = <String, Map<String, AccessoryPlacement>>{
   'default': {
     'pink_bow': AccessoryPlacement(-0.255, -0.285, 0.24, -22),
-    'flower_crown': AccessoryPlacement(-0.285, -0.258, 0.34, -62),
     'starry_theme': _starsBehind,
   },
   'siamese': {
     'pink_bow': AccessoryPlacement(-0.255, -0.285, 0.24, -22),
-    'flower_crown': AccessoryPlacement(-0.285, -0.258, 0.34, -62),
     'starry_theme': _starsBehind,
   },
   'persian': {
     'pink_bow': AccessoryPlacement(-0.265, -0.28, 0.24, -22),
-    'flower_crown': AccessoryPlacement(-0.29, -0.253, 0.34, -62),
     'starry_theme': _starsBehind,
   },
   'maine_coon': {
     'pink_bow': AccessoryPlacement(-0.27, -0.29, 0.24, -22),
-    'flower_crown': AccessoryPlacement(-0.295, -0.258, 0.34, -62),
     'starry_theme': _starsBehind,
   },
   'ragdoll': {
     'pink_bow': AccessoryPlacement(-0.255, -0.285, 0.24, -22),
-    'flower_crown': AccessoryPlacement(-0.285, -0.258, 0.34, -62),
     'starry_theme': _starsBehind,
   },
   'bengal': {
     'pink_bow': AccessoryPlacement(-0.265, -0.28, 0.24, -22),
-    'flower_crown': AccessoryPlacement(-0.285, -0.258, 0.34, -62),
     'starry_theme': _starsBehind,
   },
   'scottish_fold': {
     'pink_bow': AccessoryPlacement(-0.265, -0.25, 0.24, -18),
-    'flower_crown': AccessoryPlacement(-0.295, -0.238, 0.34, -62),
     'starry_theme': _starsBehind,
   },
   'bombay': {
     'pink_bow': AccessoryPlacement(-0.255, -0.285, 0.24, -22),
-    'flower_crown': AccessoryPlacement(-0.285, -0.258, 0.34, -62),
     'starry_theme': _starsBehind,
   },
   'injection': {
     'pink_bow': AccessoryPlacement(-0.275, -0.265, 0.24, -24),
-    'flower_crown': AccessoryPlacement(-0.3, -0.238, 0.34, -62),
     'starry_theme': _starsBehind,
   },
   'calendar': {
-    'pink_bow': AccessoryPlacement(-0.27, -0.275, 0.24, -22),
-    'flower_crown': AccessoryPlacement(-0.295, -0.248, 0.34, -62),
+    // A ilustração já possui laço; não sobrepor um segundo.
+    'pink_bow': AccessoryPlacement.unavailable(),
     'starry_theme': _starsBehind,
   },
   'sleepy': {
     'pink_bow': AccessoryPlacement(0.29, -0.20, 0.24, 20),
-    'flower_crown': AccessoryPlacement(0.305, -0.17, 0.34, 52),
     'starry_theme': _starsBehind,
   },
 };

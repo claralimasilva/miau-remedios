@@ -32,6 +32,17 @@ void main() {
     expect(store.coins, 0);
   });
 
+  test('retired crown cannot be bought or equipped again', () async {
+    final store = MedicationStore()
+      ..coins = 100
+      ..ownedItems = {'default', 'flower_crown'};
+    expect(await store.buyItem('flower_crown', 50), isFalse);
+    await store.equipItem('flower_crown');
+    expect(store.equippedItem, 'default');
+    expect(store.ownedItems, contains('flower_crown'));
+    expect(store.coins, 100);
+  });
+
   test('cannot equip what was not bought', () async {
     final store = MedicationStore();
     await store.equipItem('flower_crown');
