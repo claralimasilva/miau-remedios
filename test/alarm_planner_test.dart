@@ -10,17 +10,15 @@ AlarmMedication daily(int id, List<String> times, {String name = 'Remédio'}) =>
       id: id,
       name: name,
       amount: '1 comprimido',
-      times: times,
-      occursOn: (_) => true,
-      repeatsDaily: true,
+      timesOn: (_) => times,
+      dailyTimes: times,
     );
 
 AlarmMedication everyOtherDay(int id, List<String> times) => AlarmMedication(
       id: id,
       name: 'Alternado',
       amount: '1',
-      times: times,
-      occursOn: (day) => day.day.isEven,
+      timesOn: (day) => day.day.isEven ? times : const [],
     );
 
 List<String> hourly(int count) => [
@@ -136,8 +134,7 @@ void main() {
         id: 3,
         name: 'Muitos',
         amount: '1',
-        times: hourly(250),
-        occursOn: (_) => true,
+        timesOn: (_) => hourly(250),
       );
       final plan = planAlarms(medications: [many], handled: {}, now: now);
       expect(plan.windowDays, minimumWindowDays);
@@ -160,8 +157,7 @@ void main() {
               id: 4,
               name: 'SOS',
               amount: '1',
-              times: const ['08:00'],
-              occursOn: (_) => false,
+              timesOn: (_) => const ['08:00'],
               silent: true),
         ],
         handled: {},
@@ -237,8 +233,7 @@ void main() {
               id: 5,
               name: 'Noite',
               amount: '1',
-              times: const ['02:30'],
-              occursOn: (_) => true),
+              timesOn: (_) => const ['02:30']),
         ],
         handled: {},
         now: now,

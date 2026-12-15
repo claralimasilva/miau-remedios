@@ -1,0 +1,127 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:intl/date_symbol_data_local.dart';
+import 'package:remedios_da_clara/main.dart';
+import 'package:remedios_da_clara/medication_schedule.dart';
+
+Future<Medication?> openDialog(WidgetTester tester,
+    {Medication? medication,
+    Future<void> Function(WidgetTester tester)? edit}) async {
+  Medication? result;
+  await tester.pumpWidget(MaterialApp(
+    home: Builder(
+      builder: (context) => Scaffold(
+        body: Center(
+          child: TextButton(
+            onPressed: () async {
+              result = await showDialog<Medication>(
+                context: context,
+                builder: (_) => MedicationDialog(medication: medication),
+              );
+            },
+            child: const Text('abrir'),
+          ),
+        ),
+      ),
+    ),
+  ));
+  await tester.tap(find.text('abrir'));
+  await tester.pumpAndSettle();
+  if (medication == null) {
+    await tester.enterText(
+        find.widgetWithText(TextField, 'Nome do medicamento'), 'Vitamina');
+    await tester.enterText(
+        find.widgetWithText(TextField, 'Dose prescrita'), '1 cápsula');
+  }
+  if (edit != null) await edit(tester);
+  await tester.ensureVisible(find.text('Salvar'));
+  await tester.tap(find.text('Salvar'));
+  await tester.pumpAndSettle();
+  return result;
+}
+
+Future<void> chooseFrequency(WidgetTester tester, String label) async {
+  await tester.ensureVisible(find.text('Todos os dias').first);
+  await tester.tap(find.text('Todos os dias').first);
+  await tester.pumpAndSettle();
+  await tester.tap(find.text(label).last);
+  await tester.pumpAndSettle();
+}
+
+void main() {
+  setUpAll(() => initializeDateFormatting('pt_BR'));
+
+  testWidgets('new medication defaults to daily and previews next doses',
+      (tester) async {
+    tester.view.physicalSize = const Size(1200, 2400);
+    addTearDown(tester.view.resetPhysicalSize);
+    final saved = await openDialog(tester, edit: (tester) async {
+      expect(find.text('Próximas doses'), findsOneWidget);
+    });
+    expect(saved, isNotNull);
+    expect(saved!.schedule.frequency, MedicationFrequency.daily);
+    expect(saved.schedules.versions, hasLength(1));
+  });
+
+  testWidgets('weekly interval is saved from the form', (tester) async {
+    tester.view.physicalSize = const Size(1200, 2400);
+    addTearDown(tester.view.resetPhysicalSize);
+    final saved = await openDialog(tester, edit: (tester) async {
+      await chooseFrequency(tester, 'A cada N dias');
+      await tester.ensureVisible(find.text('Semanal (7 dias)'));
+      await tester.tap(find.text('Semanal (7 dias)'));
+      await tester.pumpAndSettle();
+    });
+    expect(saved!.schedule.frequency, MedicationFrequency.interval);
+    expect(saved.schedule.intervalDays, 7);
+  });
+
+  testWidgets('cycle with pause and pills during pause', (tester) async {
+    tester.view.physicalSize = const Size(1200, 2400);
+    addTearDown(tester.view.resetPhysicalSize);
+    final saved = await openDialog(tester, edit: (tester) async {
+      await chooseFrequency(tester, 'Cartela (ciclo com pausa)');
+      await tester.ensureVisible(find.text('Tomo comprimido na pausa'));
+      await tester.tap(find.text('Tomo comprimido na pausa'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('da cartela'), findsWidgets);
+    });
+    expect(saved!.schedule.frequency, MedicationFrequency.cycle);
+    expect(saved.schedule.activeDays, 21);
+    expect(saved.schedule.pauseDays, 7);
+    expect(saved.schedule.pillsDuringPause, isTrue);
+  });
+
+  testWidgets('as-needed hides the time slots', (tester) async {
+    tester.view.physicalSize = const Size(1200, 2400);
+    addTearDown(tester.view.resetPhysicalSize);
+    final saved = await openDialog(tester, edit: (tester) async {
+      await chooseFrequency(tester, 'Uso eventual (sem lembretes)');
+      expect(find.text('Adicionar horário'), findsNothing);
+    });
+    expect(saved!.isAsNeeded, isTrue);
+  });
+
+  testWidgets('editing the schedule adds a version from today', (tester) async {
+    tester.view.physicalSize = const Size(1200, 2400);
+    addTearDown(tester.view.resetPhysicalSize);
+    final original =
+        Medication(id: 1, name: 'Antigo', amount: '1', time: '08:00', note: '');
+    final saved =
+        await openDialog(tester, medication: original, edit: (tester) async {
+      await chooseFrequency(tester, 'A cada N dias');
+    });
+    expect(saved!.schedules.versions, hasLength(2));
+    expect(saved.timesOn(DateTime(2020, 1, 1)), ['08:00'],
+        reason: 'past days keep the daily schedule');
+  });
+
+  testWidgets('saving without changes keeps the same versions', (tester) async {
+    tester.view.physicalSize = const Size(1200, 2400);
+    addTearDown(tester.view.resetPhysicalSize);
+    final original =
+        Medication(id: 1, name: 'Antigo', amount: '1', time: '08:00', note: '');
+    final saved = await openDialog(tester, medication: original);
+    expect(saved!.schedules.versions, hasLength(1));
+  });
+}
