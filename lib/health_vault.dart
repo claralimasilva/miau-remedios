@@ -129,6 +129,10 @@ class HealthVault {
     );
   }
 
+  /// Forgets the sync base after the user explicitly confirmed creating a
+  /// new backup because the remote one no longer exists.
+  Future<void> clearCheckpoint() => storage.delete(key: _checkpoint);
+
   String get _restoreJournal => 'miau_health_restore_journal_v1_$accountId';
 
   /// Keep the pre-restore snapshot until the user has verified the result.
