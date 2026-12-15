@@ -44,7 +44,9 @@ AndroidNotificationDetails _alarmDetails({
     playSound: sound != null,
     sound: sound == null ? null : RawResourceAndroidNotificationSound(sound),
     enableVibration: mode != ReminderMode.silent,
-    vibrationPattern: mode == ReminderMode.silent ? null : Int64List.fromList([0, 260, 140, 260]),
+    vibrationPattern: mode == ReminderMode.silent
+        ? null
+        : Int64List.fromList([0, 260, 140, 260]),
     audioAttributesUsage: mode.isLoud
         ? AudioAttributesUsage.alarm
         : AudioAttributesUsage.notification,
@@ -57,7 +59,14 @@ AndroidNotificationDetails _alarmDetails({
     visibility: NotificationVisibility.private,
     ticker: 'Miau Remédios · Lembrete',
     icon: 'ic_stat_miau',
-    actions: withActions ? NotificationService._doseActions : (isTest && mode.isLoud ? const [AndroidNotificationAction('miau_test_stop', 'Desligar teste', cancelNotification: true)] : null),
+    actions: withActions
+        ? NotificationService._doseActions
+        : (isTest && mode.isLoud
+            ? const [
+                AndroidNotificationAction('miau_test_stop', 'Desligar teste',
+                    cancelNotification: true)
+              ]
+            : null),
   );
 }
 
@@ -260,7 +269,7 @@ class NotificationService {
         transitionDuration: Duration.zero,
         reverseTransitionDuration: Duration.zero,
         pageBuilder: (_, animation, secondaryAnimation) => _AlarmScreen.test(
-          id: id, mode: ReminderMode.fromStorage(data['reminderMode'])),
+            id: id, mode: ReminderMode.fromStorage(data['reminderMode'])),
       ));
       return;
     }
@@ -609,7 +618,8 @@ class NotificationService {
       'Miau Remédios · Teste',
       'Teste: ${mode.label}',
       tz.TZDateTime.now(tz.local).add(const Duration(seconds: 10)),
-      NotificationDetails(android: _alarmDetails(withActions: false, isTest: true, mode: mode)),
+      NotificationDetails(
+          android: _alarmDetails(withActions: false, isTest: true, mode: mode)),
       payload: jsonEncode({'kind': 'test', 'reminderMode': mode.name}),
       androidScheduleMode: AndroidScheduleMode.exactAllowWhileIdle,
     );

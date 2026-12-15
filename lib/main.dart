@@ -188,7 +188,8 @@ const _miauTypography = TextTheme(
   displaySmall: TextStyle(fontFamily: 'Quicksand'),
   headlineLarge: TextStyle(fontFamily: 'Quicksand'),
   headlineMedium: TextStyle(fontFamily: 'Quicksand'),
-  headlineSmall: TextStyle(fontFamily: 'Quicksand', fontWeight: FontWeight.w700),
+  headlineSmall:
+      TextStyle(fontFamily: 'Quicksand', fontWeight: FontWeight.w700),
   titleLarge: TextStyle(fontFamily: 'Quicksand', fontWeight: FontWeight.w700),
 );
 
@@ -976,7 +977,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     if (takenAt == null || !mounted) return;
     final recorded = await store.recordDose(medication, takenAt,
         scheduledTime: scheduledTime,
-        scheduledDateKey: historicalAsNeeded ? null : doseDateKey(scheduledDay));
+        scheduledDateKey:
+            historicalAsNeeded ? null : doseDateKey(scheduledDay));
     if (!recorded && mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
@@ -2812,14 +2814,16 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                                 children: [
                                   for (final mode in ReminderMode.values)
                                     SimpleDialogOption(
-                                      onPressed: () => Navigator.pop(testContext, mode),
+                                      onPressed: () =>
+                                          Navigator.pop(testContext, mode),
                                       child: Text(mode.label),
                                     ),
                                 ],
                               ),
                             );
                             if (mode == null || !dialogContext.mounted) return;
-                            await NotificationService.showTestNotification(mode: mode);
+                            await NotificationService.showTestNotification(
+                                mode: mode);
                             if (dialogContext.mounted) {
                               ScaffoldMessenger.of(dialogContext).showSnackBar(
                                 const SnackBar(

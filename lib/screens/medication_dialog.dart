@@ -588,14 +588,13 @@ class _IntervalDialogState extends State<_IntervalDialog> {
     final now = DateTime.now();
     final treatmentStart =
         DateTime(widget.start.year, widget.start.month, widget.start.day);
-    final continuous =
-        h == null || m == null || h < 0 || m < 0 || m > 59
-            ? null
-            : suggestContinuousInterval(
-                intervalMinutes: h * 60 + m,
-                wakeMinute: wake,
-                sleepMinute: sleep,
-                notBefore: treatmentStart.isAfter(now) ? treatmentStart : now);
+    final continuous = h == null || m == null || h < 0 || m < 0 || m > 59
+        ? null
+        : suggestContinuousInterval(
+            intervalMinutes: h * 60 + m,
+            wakeMinute: wake,
+            sleepMinute: sleep,
+            notBefore: treatmentStart.isAfter(now) ? treatmentStart : now);
     return AlertDialog(
       title: const Text('Sugerir horários'),
       content: SingleChildScrollView(

@@ -14,7 +14,10 @@ class _AlarmScreen extends StatefulWidget {
   }) : testMode = null;
 
   const _AlarmScreen.test({required this.id, required ReminderMode mode})
-      : testMode = mode, medicationId = -1, time = '', dateKey = '';
+      : testMode = mode,
+        medicationId = -1,
+        time = '',
+        dateKey = '';
   final ReminderMode? testMode;
   final int id;
   final int medicationId;
@@ -108,7 +111,10 @@ class _AlarmScreenState extends State<_AlarmScreen> {
                     const SizedBox(height: 24),
                     Icon(Icons.alarm, color: pink, size: 48),
                     const SizedBox(height: 12),
-                    Text(widget.testMode == null ? 'Hora do remédio!' : 'Teste do despertador',
+                    Text(
+                        widget.testMode == null
+                            ? 'Hora do remédio!'
+                            : 'Teste do despertador',
                         textAlign: TextAlign.center,
                         style: TextStyle(
                             color: ink,
@@ -129,21 +135,21 @@ class _AlarmScreenState extends State<_AlarmScreen> {
                       label: const Text('Desligar alarme'),
                     ),
                     if (widget.testMode == null) ...[
-                    const SizedBox(height: 24),
-                    Text('Adiar lembrete',
-                        style:
-                            TextStyle(color: ink, fontWeight: FontWeight.bold)),
-                    Wrap(
-                      alignment: WrapAlignment.center,
-                      spacing: 8,
-                      runSpacing: 8,
-                      children: [
-                        for (final minutes in [5, 10, 15])
-                          OutlinedButton(
-                              onPressed: busy ? null : () => _finish(minutes),
-                              child: Text('$minutes min')),
-                      ],
-                    ),
+                      const SizedBox(height: 24),
+                      Text('Adiar lembrete',
+                          style: TextStyle(
+                              color: ink, fontWeight: FontWeight.bold)),
+                      Wrap(
+                        alignment: WrapAlignment.center,
+                        spacing: 8,
+                        runSpacing: 8,
+                        children: [
+                          for (final minutes in [5, 10, 15])
+                            OutlinedButton(
+                                onPressed: busy ? null : () => _finish(minutes),
+                                child: Text('$minutes min')),
+                        ],
+                      ),
                     ],
                     if (error != null)
                       Padding(
