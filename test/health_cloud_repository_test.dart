@@ -43,8 +43,8 @@ void main() {
     expect(await repository.write(snapshot, expectedRevision: null), 1);
     expect((await repository.read())!.payload, snapshot);
     await expectLater(
-        repository.write({...snapshot, 'schemaVersion': 2},
-            expectedRevision: 1),
+        repository
+            .write({...snapshot, 'schemaVersion': 2}, expectedRevision: 1),
         throwsFormatException);
     expect((await repository.read())!.revision, 1);
     expect(await repository.write(snapshot, expectedRevision: 1), 2);
