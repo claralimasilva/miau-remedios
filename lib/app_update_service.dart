@@ -213,8 +213,9 @@ class AppUpdateService {
     final prefs = await SharedPreferences.getInstance();
     final release =
         await UpdateManifestSource(prefs, fetchUpdateManifest).latest();
-    if (compareUpdateVersions(release.version, packageInfo.version) <= 0)
+    if (compareUpdateVersions(release.version, packageInfo.version) <= 0) {
       return null;
+    }
     return {
       'version': release.version,
       'currentVersion': packageInfo.version,
@@ -228,8 +229,9 @@ class AppUpdateService {
     Map<String, String> release, {
     required void Function(double?) onProgress,
   }) async {
-    if (_downloading)
+    if (_downloading) {
       throw const UpdateFailure('Já existe um download em andamento.');
+    }
     _downloading = true;
     final client = HttpClient()
       ..connectionTimeout = const Duration(seconds: 15);
@@ -244,8 +246,9 @@ class AppUpdateService {
         throw const UpdateFailure('Endereço de atualização inválido.');
       }
       final path = await _channel.invokeMethod<String>('prepare');
-      if (path == null)
+      if (path == null) {
         throw const UpdateFailure('Não foi possível preparar a instalação.');
+      }
       apk = File(path);
       temporary = File('$path.part');
       if (await temporary.exists()) await temporary.delete();
@@ -296,8 +299,9 @@ class AppUpdateService {
     } finally {
       client.close(force: true);
       try {
-        if (temporary != null && await temporary.exists())
+        if (temporary != null && await temporary.exists()) {
           await temporary.delete();
+        }
         if (!installed && apk != null && await apk.exists()) await apk.delete();
       } finally {
         _downloading = false;
