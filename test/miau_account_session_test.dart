@@ -153,7 +153,8 @@ void main() {
       final gate = Completer<MiauHttpResponse>();
       http.replyWith((_) => gate.future);
       final request = miau.authorizedRequest('GET', '/rest/v1/miau_backups');
-      final assertion = expectLater(request, throwsA(isA<MiauSessionExpired>()));
+      final assertion =
+          expectLater(request, throwsA(isA<MiauSessionExpired>()));
       await Future<void>.delayed(Duration.zero);
       http.reply(200, session('other', user: userB));
       await miau.signIn('other@example.invalid', 'senha-ficticia');
