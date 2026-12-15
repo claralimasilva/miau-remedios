@@ -54,10 +54,14 @@ class ScheduleEditor extends StatefulWidget {
     required this.initial,
     required this.times,
     required this.onChanged,
+    this.intervalMinutes,
+    this.intervalAnchor,
   });
 
   final MedicationSchedule initial;
   final List<String> times;
+  final int? intervalMinutes;
+  final DateTime? intervalAnchor;
 
   /// Valid schedule, or null with the reason it is invalid.
   final void Function(MedicationSchedule? schedule, String? error) onChanged;
@@ -155,7 +159,9 @@ class _ScheduleEditorState extends State<ScheduleEditor> {
       widget.onChanged(schedule, error);
     } else {
       WidgetsBinding.instance
-          .addPostFrameCallback((_) => widget.onChanged(schedule, error));
+          .addPostFrameCallback((_) {
+        if (mounted) widget.onChanged(schedule, error);
+      });
     }
   }
 
@@ -183,6 +189,39 @@ class _ScheduleEditorState extends State<ScheduleEditor> {
           'Sem lembretes nem doses previstas: registre cada uso quando acontecer. '
           'Usos eventuais não contam na adesão nem rendem moedas.',
           style: TextStyle(color: muted, fontSize: 12));
+    }
+    if (widget.intervalMinutes != null && widget.intervalAnchor != null) {
+      final version = ScheduleVersion(
+        effectiveFrom: now,
+        schedule: schedule,
+        times: widget.times,
+        intervalMinutes: widget.intervalMinutes,
+        intervalAnchor: widget.intervalAnchor,
+      );
+      final localNow = tz.TZDateTime.now(localAlarmLocation);
+      final from = civilDay(localNow).isAfter(schedule.start)
+          ? civilDay(localNow)
+          : schedule.start;
+      final lines = <String>[];
+      for (var offset = 0; offset <= 14 && lines.length < 12; offset++) {
+        final day = from.add(Duration(days: offset));
+        if (schedule.end != null && day.isAfter(schedule.end!)) break;
+        for (final at in version.occurrencesOn(day,
+            location: localAlarmLocation)) {
+          if (!at.isAfter(localNow)) continue;
+          lines.add(DateFormat('dd/MM/yyyy HH:mm').format(at));
+          if (lines.length == 12) break;
+        }
+      }
+      return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Text('Próximas doses',
+            style: TextStyle(color: deepPink, fontWeight: FontWeight.w800)),
+        if (lines.isEmpty)
+          Text('Nenhuma dose prevista nos próximos 15 dias.',
+              style: TextStyle(color: muted, fontSize: 12)),
+        ...lines.map(
+            (line) => Text(line, style: TextStyle(color: ink, fontSize: 12))),
+      ]);
     }
     final from = civilDay(now).isAfter(schedule.start) ? now : schedule.start;
     final nowTime = formatTimeOfDay(TimeOfDay.fromDateTime(now));
@@ -231,7 +270,7 @@ class _ScheduleEditorState extends State<ScheduleEditor> {
             for (final f in MedicationFrequency.values)
               DropdownMenuItem(value: f, child: Text(frequencyLabel(f))),
           ],
-          onChanged: (value) {
+          onChanged: widget.intervalMinutes != null ? null : (value) {
             if (value == null) return;
             frequency = value;
             _rebuild();
@@ -305,7 +344,7 @@ class _ScheduleEditorState extends State<ScheduleEditor> {
                     overflow: TextOverflow.ellipsis),
                 onPressed: () async {
                   final picked = await _pickDate(start);
-                  if (picked == null) return;
+                  if (!mounted || picked == null) return;
                   start = picked;
                   _startTouched = true;
                   _rebuild();
@@ -323,8 +362,10 @@ class _ScheduleEditorState extends State<ScheduleEditor> {
                         : 'Término: ${dateFormat.format(end!)}',
                     overflow: TextOverflow.ellipsis),
                 onPressed: () async {
-                  final picked = await _pickDate(end ?? start, first: start);
-                  if (picked == null) return;
+                  final initialEnd = end != null && !civilDay(end!).isBefore(civilDay(start))
+                      ? end! : start;
+                  final picked = await _pickDate(initialEnd, first: start);
+                  if (!mounted || picked == null) return;
                   end = picked;
                   _rebuild();
                 },
