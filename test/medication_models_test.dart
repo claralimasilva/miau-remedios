@@ -2,6 +2,34 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:remedios_da_clara/main.dart';
 
 void main() {
+  group('Medication forms', () {
+    test('all presentations survive JSON round trips', () {
+      for (final form in MedicationForm.values) {
+        final medication = Medication(
+          id: 1,
+          name: 'Teste',
+          amount: 'Dose prescrita',
+          time: '08:00',
+          note: '',
+          form: form,
+        );
+        expect(Medication.fromJson(medication.toJson()).form, form);
+      }
+    });
+
+    test('legacy and unknown presentations remain unspecified', () {
+      final json = <String, dynamic>{
+        'id': 1,
+        'name': 'Teste',
+        'amount': 'Dose prescrita',
+        'time': '08:00',
+      };
+      expect(Medication.fromJson(json).form, MedicationForm.unspecified);
+      json['form'] = 'futureForm';
+      expect(Medication.fromJson(json).form, MedicationForm.unspecified);
+    });
+  });
+
   group('Medication schedule', () {
     test('normalizes, sorts and removes duplicate or invalid times', () {
       final medication = Medication(
@@ -37,18 +65,19 @@ void main() {
       double alertAt = 5,
       double unitsPerDose = 2,
       List<String> times = const ['08:00', '20:00'],
-    }) => Medication(
-      id: 2,
-      name: 'Medicamento',
-      amount: '1 comprimido',
-      time: times.first,
-      times: times,
-      note: '',
-      stockRemaining: remaining,
-      stockAlertAt: alertAt,
-      unitsPerDose: unitsPerDose,
-      stockUnit: 'comprimidos',
-    );
+    }) =>
+        Medication(
+          id: 2,
+          name: 'Medicamento',
+          amount: '1 comprimido',
+          time: times.first,
+          times: times,
+          note: '',
+          stockRemaining: remaining,
+          stockAlertAt: alertAt,
+          unitsPerDose: unitsPerDose,
+          stockUnit: 'comprimidos',
+        );
 
     test('estimates days using daily doses and units per dose', () {
       final medication = makeMedication(times: ['08:00', '14:00', '20:00']);
@@ -65,7 +94,8 @@ void main() {
 
     test('handles unregistered stock and less than one day', () {
       expect(makeMedication(remaining: null).estimatedStockDays, isNull);
-      expect(makeMedication(remaining: null).stockLabel, 'Estoque não cadastrado');
+      expect(
+          makeMedication(remaining: null).stockLabel, 'Estoque não cadastrado');
       expect(
         makeMedication(remaining: 1, unitsPerDose: 2).stockForecastLabel,
         'menos de 1 dia',
@@ -173,15 +203,16 @@ void main() {
       String time = '08:00',
       String status = 'taken',
       DateTime? takenAt,
-    }) => DoseRecord(
-      medicationId: 31,
-      medicationName: 'Medicamento',
-      amount: '1 comprimido',
-      scheduledTime: time,
-      dateKey: '2026-12-07',
-      takenAt: takenAt,
-      status: status,
-    );
+    }) =>
+        DoseRecord(
+          medicationId: 31,
+          medicationName: 'Medicamento',
+          amount: '1 comprimido',
+          scheduledTime: time,
+          dateKey: '2026-12-07',
+          takenAt: takenAt,
+          status: status,
+        );
 
     test('keeps one record per medication, date and scheduled time', () {
       final normalized = deduplicateDoseRecords([
@@ -213,15 +244,16 @@ void main() {
     );
 
     DoseRecord record(String dateKey, String scheduledTime) => DoseRecord(
-      medicationId: 41,
-      medicationName: 'Medicamento',
-      amount: '1 comprimido',
-      scheduledTime: scheduledTime,
-      dateKey: dateKey,
-      takenAt: DateTime.parse('${dateKey}T08:00:00'),
-    );
+          medicationId: 41,
+          medicationName: 'Medicamento',
+          amount: '1 comprimido',
+          scheduledTime: scheduledTime,
+          dateKey: dateKey,
+          takenAt: DateTime.parse('${dateKey}T08:00:00'),
+        );
 
-    test('does not infer missed doses with the new time on an old schedule day', () {
+    test('does not infer missed doses with the new time on an old schedule day',
+        () {
       expect(
         hasHistoricalScheduleMismatchForDay(
           medication: medication,
@@ -294,26 +326,30 @@ void main() {
 
   group('Dose time suggestions', () {
     Medication medication({List<String> times = const ['08:00']}) => Medication(
-      id: 21,
-      name: 'Medicamento',
-      amount: '1 comprimido',
-      time: times.first,
-      times: times,
-      note: '',
-    );
+          id: 21,
+          name: 'Medicamento',
+          amount: '1 comprimido',
+          time: times.first,
+          times: times,
+          note: '',
+        );
 
-    DoseRecord takenAt(String time, int hour, int minute, {
+    DoseRecord takenAt(
+      String time,
+      int hour,
+      int minute, {
       String status = 'taken',
       DateTime? actual,
-    }) => DoseRecord(
-      medicationId: 21,
-      medicationName: 'Medicamento',
-      amount: '1 comprimido',
-      scheduledTime: time,
-      dateKey: '2026-12-0${hour % 8 + 1}',
-      takenAt: actual ?? DateTime(2026, 12, 1, hour, minute),
-      status: status,
-    );
+    }) =>
+        DoseRecord(
+          medicationId: 21,
+          medicationName: 'Medicamento',
+          amount: '1 comprimido',
+          scheduledTime: time,
+          dateKey: '2026-12-0${hour % 8 + 1}',
+          takenAt: actual ?? DateTime(2026, 12, 1, hour, minute),
+          status: status,
+        );
 
     test('suggests the average only when it differs by more than one hour', () {
       final med = medication();
@@ -366,7 +402,9 @@ void main() {
 
     test('uses circular mean for times around midnight', () {
       final suggestions = buildDoseTimeSuggestions(
-        medications: [medication(times: ['22:00'])],
+        medications: [
+          medication(times: ['22:00'])
+        ],
         records: [
           takenAt('22:00', 23, 50),
           takenAt('22:00', 0, 10, actual: DateTime(2026, 12, 2, 0, 10)),
@@ -381,7 +419,9 @@ void main() {
 
     test('marks a suggestion that collides with another medication time', () {
       final suggestions = buildDoseTimeSuggestions(
-        medications: [medication(times: ['08:00', '20:00'])],
+        medications: [
+          medication(times: ['08:00', '20:00'])
+        ],
         records: [
           takenAt('08:00', 20, 0),
           takenAt('08:00', 20, 0),

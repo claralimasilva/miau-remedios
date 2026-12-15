@@ -28,6 +28,22 @@ class MedicationWidgetProvider : AppWidgetProvider() {
         private const val KEY_HISTORY = "flutter.dose_history_v1"
         private const val KEY_THEME = "flutter.theme_preference_v1"
         private const val KEY_COINS = "flutter.miau_coins_v1"
+        // Written by Flutter: the next days' doses, already computed from the
+        // schedules, with the alarm IDs to cancel. Kotlin never computes them.
+        private const val KEY_OCCURRENCES = "flutter.widget_occurrences_v1"
+
+        /** Today's doses as computed by the app, or null if not written yet. */
+        internal fun occurrencesOn(prefs: android.content.SharedPreferences, dateKey: String): List<JSONObject>? {
+            val raw = prefs.getString(KEY_OCCURRENCES, null) ?: return null
+            return try {
+                val days = JSONObject(raw).getJSONObject("days")
+                if (!days.has(dateKey)) return null
+                val list = days.getJSONArray(dateKey)
+                (0 until list.length()).mapNotNull { list.optJSONObject(it) }
+            } catch (_: Exception) {
+                null
+            }
+        }
 
         fun updateAllWidgets(context: Context) {
             val manager = AppWidgetManager.getInstance(context)
@@ -36,22 +52,6 @@ class MedicationWidgetProvider : AppWidgetProvider() {
         }
 
         fun todayKey(): String = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
-
-        private fun hashId(value: String, mask: Int): Int {
-            var hash = 0x811C9DC5.toInt()
-            value.forEach { char ->
-                hash = hash xor char.code
-                hash *= 0x01000193
-                hash = hash and mask
-            }
-            return hash
-        }
-
-        private fun followUpId(medicationId: Int, time: String, dateKey: String, stage: Int): Int =
-            1000000000 + hashId("$medicationId:$time:$dateKey:$stage", 0x3fffffff)
-
-        private fun snoozeId(medicationId: Int, time: String, dateKey: String): Int =
-            200000000 + (hashId("snooze:$medicationId:$time:$dateKey", 0x3fffffff) % 200000000)
 
         private fun cancelScheduledNotification(context: Context, id: Int) {
             val intent = Intent(context, com.dexterous.flutterlocalnotifications.ScheduledNotificationReceiver::class.java)
@@ -163,16 +163,12 @@ class MedicationWidgetProvider : AppWidgetProvider() {
             if (candidate.optInt("id", -1) == medicationId) { med = candidate; break }
         }
         val medication = med ?: return
-        val configuredTimes = medication.optJSONArray("times")
-            ?: JSONArray().put(medication.optString("time", "07:00"))
-        var slotIsConfigured = false
-        for (index in 0 until configuredTimes.length()) {
-            if (configuredTimes.optString(index) == time) {
-                slotIsConfigured = true
-                break
-            }
+        val dayDoses = occurrencesOn(prefs, dateKey)
+        val occurrence = dayDoses?.firstOrNull {
+            it.optInt("medicationId", -1) == medicationId && it.optString("time") == time
         }
-        if (!slotIsConfigured) {
+        if (occurrence == null) {
+            // Not an expected dose for that day (or data not written yet).
             updateAllWidgets(context)
             return
         }
@@ -221,10 +217,10 @@ class MedicationWidgetProvider : AppWidgetProvider() {
         val orderedHistory = JSONArray()
         updatedToSortedHistory(updated).forEach { orderedHistory.put(it) }
 
-        val times = medication.optJSONArray("times") ?: JSONArray().put(medication.optString("time", "07:00"))
-        var allTaken = dateKey == today
-        for (i in 0 until times.length()) {
-            val slot = times.optString(i)
+        val times = dayDoses.orEmpty().filter { it.optInt("medicationId", -1) == medicationId }
+            .map { it.optString("time") }
+        var allTaken = dateKey == today && times.isNotEmpty()
+        for (slot in times) {
             var found = false
             for (j in 0 until updated.length()) {
                 val record = updated.optJSONObject(j) ?: continue
@@ -245,10 +241,10 @@ class MedicationWidgetProvider : AppWidgetProvider() {
             .putInt(KEY_COINS, prefs.getInt(KEY_COINS, 0) + 5)
             .apply()
 
-        listOf(1, 6, 24).forEach { stage ->
-            cancelScheduledNotification(context, followUpId(medicationId, time, dateKey, stage))
+        val cancelIds = occurrence.optJSONArray("cancelIds") ?: JSONArray()
+        for (index in 0 until cancelIds.length()) {
+            cancelScheduledNotification(context, cancelIds.optInt(index))
         }
-        cancelScheduledNotification(context, snoozeId(medicationId, time, dateKey))
         MainActivity.notifyDoseChanged()
         updateAllWidgets(context)
     }
@@ -267,9 +263,9 @@ class MedicationWidgetProvider : AppWidgetProvider() {
         val primary = if (dark) Color.rgb(229, 138, 178) else Color.rgb(192, 68, 123)
         val text = if (dark) Color.rgb(247, 234, 240) else Color.rgb(52, 35, 45)
         val muted = if (dark) Color.rgb(189, 170, 181) else Color.rgb(146, 121, 133)
-        val medications = try { JSONArray(prefs.getString(KEY_MEDICATIONS, "[]")) } catch (_: Exception) { JSONArray() }
         val history = try { JSONArray(prefs.getString(KEY_HISTORY, "[]")) } catch (_: Exception) { JSONArray() }
         val today = todayKey()
+        val todayDoses = occurrencesOn(prefs, today)
         val now = java.util.Calendar.getInstance()
         val nowMinutes = now.get(java.util.Calendar.HOUR_OF_DAY) * 60 + now.get(java.util.Calendar.MINUTE)
         data class Slot(val id: Int, val name: String, val amount: String, val time: String, val minutes: Int)
@@ -277,27 +273,24 @@ class MedicationWidgetProvider : AppWidgetProvider() {
         var takenCount = 0
         var total = 0
 
-        for (i in 0 until medications.length()) {
-            val medication = medications.optJSONObject(i) ?: continue
-            val times = medication.optJSONArray("times") ?: JSONArray().put(medication.optString("time", "07:00"))
-            for (j in 0 until times.length()) {
-                val time = times.optString(j)
-                val parts = time.split(":")
-                if (parts.size != 2) continue
-                val minutes = (parts[0].toIntOrNull() ?: continue) * 60 + (parts[1].toIntOrNull() ?: continue)
-                total++
-                var status: String? = null
-                for (k in 0 until history.length()) {
-                    val record = history.optJSONObject(k) ?: continue
-                    if (record.optInt("medicationId", -1) == medication.optInt("id", -2) &&
-                        record.optString("dateKey") == today && record.optString("scheduledTime") == time) {
-                        status = record.optString("status", "taken"); break
-                    }
+        for (dose in todayDoses.orEmpty()) {
+            val medicationId = dose.optInt("medicationId", -1)
+            val time = dose.optString("time")
+            val parts = time.split(":")
+            if (medicationId < 0 || parts.size != 2) continue
+            val minutes = (parts[0].toIntOrNull() ?: continue) * 60 + (parts[1].toIntOrNull() ?: continue)
+            total++
+            var status: String? = null
+            for (k in 0 until history.length()) {
+                val record = history.optJSONObject(k) ?: continue
+                if (record.optInt("medicationId", -1) == medicationId &&
+                    record.optString("dateKey") == today && record.optString("scheduledTime") == time) {
+                    status = record.optString("status", "taken"); break
                 }
-                if (status == "taken") takenCount++
-                if (status == null) slots.add(Slot(medication.optInt("id"),
-                    medication.optString("name", "Medicamento"), medication.optString("amount", ""), time, minutes))
             }
+            if (status == "taken") takenCount++
+            if (status == null) slots.add(Slot(medicationId,
+                dose.optString("name", "Medicamento"), dose.optString("amount", ""), time, minutes))
         }
         slots.sortBy { it.minutes }
         val next = slots.firstOrNull()
@@ -321,13 +314,26 @@ class MedicationWidgetProvider : AppWidgetProvider() {
                 if (dark) Color.rgb(73, 48, 61) else Color.rgb(247, 220, 231)))
         }
 
-        if (next == null) {
+        if (todayDoses == null) {
+            // The app has not written today's doses yet (e.g. right after an
+            // update): never guess the schedule here.
             cancelWidgetRefresh(context, widgetId)
+            views.setTextViewText(R.id.widget_title, "Miau Remédios")
+            views.setTextViewText(R.id.widget_medication, "Abra o app para atualizar")
+            views.setTextViewText(R.id.widget_time, "🐾")
+            views.setTextViewText(R.id.widget_caption, "Toque para abrir")
+            views.setViewVisibility(R.id.widget_take_button, View.GONE)
+        } else if (next == null) {
+            cancelWidgetRefresh(context, widgetId)
+            val hasMedications = try {
+                JSONArray(prefs.getString(KEY_MEDICATIONS, "[]")).length() > 0
+            } catch (_: Exception) { false }
             views.setTextViewText(R.id.widget_title,
-                if (total == 0) "Vamos começar?" else if (takenCount == total) "Tudo certo por hoje" else "Doses registradas")
+                if (!hasMedications) "Vamos começar?" else if (takenCount == total) "Tudo certo por hoje" else "Doses registradas")
             views.setTextViewText(R.id.widget_medication,
-                if (total == 0) "Cadastre um medicamento no app" else "Não há doses pendentes")
-            views.setTextViewText(R.id.widget_time, if (total == 0) "🐾" else "✓")
+                if (!hasMedications) "Cadastre um medicamento no app"
+                else if (total == 0) "Nenhuma dose prevista hoje" else "Não há doses pendentes")
+            views.setTextViewText(R.id.widget_time, if (!hasMedications) "🐾" else "✓")
             views.setTextViewText(R.id.widget_caption, "Miau Remédios")
             views.setViewVisibility(R.id.widget_take_button, View.GONE)
         } else {

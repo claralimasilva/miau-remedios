@@ -8,12 +8,12 @@ O Miau Remédios foi desenvolvido para ajudar no acompanhamento da rotina de med
 
 Entre os recursos do aplicativo estão:
 
-- Cadastro e gerenciamento de medicamentos.
-- Configuração de um ou mais horários para cada medicamento.
-- Notificações locais para lembrar os horários cadastrados.
-- Registro das doses e consulta ao histórico.
-- Relatórios para acompanhar os registros ao longo do tempo.
-- Perfil, moedas e opções de personalização.
+- Cadastro e gerenciamento de medicamentos, com um ou mais horários.
+- Frequências: diária, dias da semana, a cada N dias, mensal, cartela com pausa e uso eventual, com início e término opcional ([detalhes](docs/frequencias.md)).
+- Notificações locais no fuso do aparelho, sem o nome do medicamento na tela bloqueada.
+- Registro das doses, histórico, relatórios e PDF. Pausas e uso eventual não contam contra a adesão.
+- Widget de tela inicial com a próxima dose.
+- Perfil, moedas e loja do gatinho ([detalhes](docs/loja.md)).
 
 ## Capturas de tela
 
@@ -53,12 +53,17 @@ As imagens mostram o app com dados fictícios.
 
 - Flutter e Dart
 - Android
-- `flutter_local_notifications` para notificações locais
+- `flutter_local_notifications` e `flutter_timezone` para lembretes locais
 - `shared_preferences` para armazenamento local
+- `flutter_secure_storage` e `cryptography` para a Conta Miau (opcional)
 
 ## Dados e privacidade
 
 Os dados do aplicativo, como medicamentos, perfil e histórico, são armazenados localmente no dispositivo. O projeto não utiliza o GitHub para sincronizar dados pessoais.
+
+## Conta Miau (prévia de segurança)
+
+A conta é opcional e separada do armazenamento de medicamentos. O app funciona inteiro offline. O backup cifrado de ponta a ponta já está implementado, mas continua **bloqueado nas versões publicadas** até aprovação. Para testar em build de debug, use `flutter run --debug --dart-define=MIAU_HEALTH_CLOUD_DEBUG=true`. Consulte [a documentação da conta](docs/conta.md) e [o plano de segurança](docs/cloud-security.md). A exclusão integral da conta afeta todos os aplicativos Miau.
 
 ## Executar o projeto
 

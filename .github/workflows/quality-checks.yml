@@ -1,55 +1,132 @@
 name: Flutter quality checks
 
 on:
+  # A push to main is what triggers the automatic release (workflow_run).
   push:
     branches: [main]
   pull_request:
-    branches: [main]
+    branches: ['**']
+  workflow_dispatch:
+    inputs:
+      native_build:
+        description: 'Validar APK Android também'
+        type: boolean
+        default: false
 
 permissions:
   contents: read
 
-# Mantém apenas a validação mais recente da branch; commits rápidos não
-# devem deixar dezenas de builds antigos consumindo runners em paralelo.
 concurrency:
-  group: flutter-quality-${{ github.ref }}
-  cancel-in-progress: true
+  group: flutter-quality-${{ github.event.pull_request.number || github.ref }}
+  # Never cancel a run on main: each merge must reach the release workflow.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   quality:
     runs-on: ubuntu-latest
+    timeout-minutes: 25
     steps:
       - name: Checkout source
         uses: actions/checkout@v4
-
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.50.3'
+          cache: true
+      - name: Resolve dependencies
+        run: flutter pub get
+      - name: Format Dart source
+        if: github.event_name == 'pull_request'
+        run: |
+          dart fix --apply --code=curly_braces_in_flow_control_structures
+          dart format lib test
+          git diff -- lib test > "$RUNNER_TEMP/dart-format.patch"
+      - name: Commit formatting changes to same-repository PR
+        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.ref != 'main' && github.event.pull_request.user.login == github.repository_owner
+        env:
+          GH_TOKEN: ${{ secrets.MIAU_FORMAT_TOKEN }}
+          PR_BRANCH: ${{ github.event.pull_request.head.ref }}
+        run: |
+          set -euo pipefail
+          if git diff --quiet -- lib test; then exit 0; fi
+          if [[ -z "$GH_TOKEN" ]]; then
+            echo '::error::MIAU_FORMAT_TOKEN not configured.'
+            exit 1
+          fi
+          git config user.name 'Miau formatter'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add -- lib test
+          git commit -m 'style: format Dart source'
+          gh auth setup-git
+          git push origin "HEAD:refs/heads/$PR_BRANCH"
+          echo '::notice::Formatting committed. The new commit will be validated.'
+          exit 1
+      - name: Verify formatting
+        run: |
+          git diff --exit-code -- lib test
+          dart format --output=none --set-exit-if-changed lib test
+      - name: Analyze Dart code
+        run: flutter analyze --no-pub --no-fatal-infos
+      - name: Run tests
+        run: flutter test --no-pub
+      - name: Test release scripts
+        run: python3 -m unittest discover -s scripts -p 'test_*.py'
+      - name: Upload format patch
+        uses: actions/upload-artifact@v4
+        if: failure() && github.event_name == 'pull_request'
+        with:
+          name: dart-format-patch
+          path: ${{ runner.temp }}/dart-format.patch
+          if-no-files-found: ignore
+      # Dart-only PRs do not need a Gradle build. Assets and android-res/
+      # are bundled or copied into the APK, so they count as native changes.
+      - name: Detect native build changes
+        id: native
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          # A push to main is about to become a release: always build.
+          if [[ "${{ github.event_name }}" == "push" ]]; then
+            echo 'build=true' >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          if [[ "${{ github.event_name }}" != "pull_request" ]]; then
+            echo 'build=${{ inputs.native_build && 'true' || 'false' }}' >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          # Without the base history, fail safe and build.
+          if ! git fetch --no-tags --depth=1 origin "$BASE_SHA"; then
+            echo 'build=true' >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          if ! git diff --name-only "$BASE_SHA" "$HEAD_SHA" > "$RUNNER_TEMP/native-paths"; then
+            echo 'build=true' >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          if grep -Eq '^(android/|android-res/|assets/|scripts/|\.github/gradle/|\.github/workflows/|pubspec\.)' "$RUNNER_TEMP/native-paths"; then
+            echo 'build=true' >> "$GITHUB_OUTPUT"
+          else
+            echo 'build=false' >> "$GITHUB_OUTPUT"
+          fi
       - name: Set up Java
+        if: steps.native.outputs.build == 'true'
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '17'
-
-      - name: Set up Flutter
-        uses: subosito/flutter-action@v2
-        with:
-          channel: stable
-          cache: true
-
+          cache: gradle
       - name: Configure Maven Central mirror
+        if: steps.native.outputs.build == 'true'
         run: |
           mkdir -p ~/.gradle/init.d
           cp .github/gradle/maven_central_mirror.gradle ~/.gradle/init.d/
-
       - name: Configure Android resources
+        if: steps.native.outputs.build == 'true'
         run: bash scripts/configurar_android.sh
-
-      - name: Resolve dependencies
-        run: flutter pub get
-
-      - name: Analyze Dart code
-        run: flutter analyze --no-pub --no-fatal-infos
-
-      - name: Run tests
-        run: flutter test --no-pub
-
       - name: Build Android debug APK
+        if: steps.native.outputs.build == 'true'
         run: flutter build apk --debug --no-pub

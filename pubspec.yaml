@@ -13,6 +13,8 @@ dependencies:
     sdk: flutter
   flutter_local_notifications: ^19.0.0
   shared_preferences: ^2.5.3
+  flutter_secure_storage: 9.2.4
+  cryptography: 2.7.0
   timezone: ^0.10.0
   intl: ^0.20.2
   package_info_plus: ^8.3.0
@@ -23,6 +25,7 @@ dependencies:
   share_plus: ^12.0.1
   pdf: ^3.11.3
   printing: ^5.14.2
+  flutter_timezone: ^5.1.1
 
 dependency_overrides:
   # image 4.11.0 calls archive.ZLibDecoder.decodeLazy, only available in archive >=4.4.
@@ -36,3 +39,7 @@ dev_dependencies:
 
 flutter:
   uses-material-design: true
+  # Só as cópias derivadas (scripts/gerar_imagens.py); os originais em
+  # assets/images/ não entram no APK.
+  assets:
+    - assets/miau/

@@ -1,5 +1,27 @@
 # Changelog
 
+## [Não lançado]
+
+### Novidades
+
+- Novas frequências: dias da semana, a cada N dias (como semanal ou troca de adesivo), mensal, cartela com pausa e uso eventual, todas com início e término opcional.
+- O cadastro mostra uma prévia das próximas doses, e a lista mostra o dia da cartela e quando começa a próxima.
+- Mudanças na frequência ou nos horários valem a partir do dia da alteração, sem mudar o histórico anterior.
+- Uso eventual sem lembretes, registrado com um toque. Ele não conta na adesão nem rende moedas.
+- Novo visual do gatinho com ilustrações em todo o app, no widget e no ícone (sem bordas brancas).
+- Loja renovada: raças, novas aparências temáticas (Hora da injeção, Agenda em dia e Soninho) e acessórios, com prévia antes de comprar.
+- Na loja, agora dá para voltar ao gato padrão e tirar o acessório.
+- Conta Miau opcional: confirmação de e-mail e sessão renovada automaticamente. O backup na nuvem continua desativado nesta versão.
+
+### Correções
+
+- Os lembretes seguem o fuso horário do aparelho e se reorganizam sozinhos quando a data, a hora ou o fuso mudam, depois de reiniciar o celular ou atualizar o app.
+- O nome do medicamento não aparece mais na tela bloqueada, em nenhuma notificação.
+- Quem tem muitos horários não perde mais lembretes em silêncio: o app avisa quando o limite de alarmes do Android impede agendar algum.
+- Dias de pausa e dias sem dose prevista não aparecem mais como doses esquecidas nem diminuem a adesão.
+- Perfil e tema são mantidos durante a restauração de um backup local.
+- Menos dados pessoais em registros internos de diagnóstico.
+
 ## [1.0.35] - 2026-12-10
 
 ### Documentação
