@@ -35,9 +35,10 @@ SAIDA_APP = RAIZ / 'assets' / 'miau'
 ANDROID_RES = RAIZ / 'android-res'
 WIDGET_RES = RAIZ / 'android' / 'app' / 'src' / 'main' / 'res'
 
-# O maior gato exibido no app tem cerca de 190 dp (prévia da loja). Em telas
-# xxxhdpi (4x) isso dá ~760 px; 768 px cobre esse caso sem desperdiçar memória
-# nem espaço no APK. Telas menores decodificam menos pixels via cacheWidth.
+# O maior gato exibido no app tem 150 dp (prévia da loja). Em telas xxxhdpi
+# (4x) isso dá 600 px; 768 px cobre esse caso com folga (até ~5x) sem
+# desperdiçar espaço no APK. O app decodifica só o necessário via cacheWidth
+# (tamanho x devicePixelRatio), então telas menores usam menos memória.
 LADO_APP = 768
 QUALIDADE_WEBP = 88
 
@@ -56,10 +57,13 @@ GATOS = [
 ]
 ACESSORIOS = ['pink_bow', 'flower_crown', 'starry_theme']
 
-# A névoa de starry_theme tem alfa entre 1 e 39 e aparece como um véu claro no
-# modo escuro. Na cópia derivada, todo pixel com alfa abaixo deste limite vira
-# totalmente transparente.
-LIMITE_NEVOA = 40
+# starry_theme tem uma névoa quase transparente (alfa 1-39 em ~42% dos
+# pixels) e uma nuvem cinza-clara com alfa 40-79 acima do centro; no modo
+# escuro as duas aparecem como um véu acinzentado. Na cópia derivada, só
+# ficam os pixels do desenho (alfa >= LIMITE_DESENHO) e o antisserrilhado a
+# até RAIO_BORDA px deles; todo o resto vira totalmente transparente.
+LIMITE_DESENHO = 80
+RAIO_BORDA = 2
 
 # Ícone adaptativo: camadas de 108 dp; a máscara mostra no máximo os 72 dp
 # centrais e a zona segura é um círculo de 66 dp. A arte (quadrado
@@ -95,11 +99,12 @@ def _abrir(nome: str) -> Image.Image:
 
 def _limpar_nevoa(imagem: Image.Image) -> Image.Image:
     rgba = imagem.convert('RGBA')
-    alfa = rgba.getchannel('A').point(lambda v: 0 if v < LIMITE_NEVOA else v)
-    rgba.putalpha(alfa)
-    # Zera a cor dos pixels transparentes para comprimir melhor.
+    alfa = rgba.getchannel('A')
+    desenho = alfa.point(lambda v: 255 if v >= LIMITE_DESENHO else 0)
+    perto = desenho.filter(ImageFilter.MaxFilter(2 * RAIO_BORDA + 1))
     vazio = Image.new('RGBA', rgba.size, (0, 0, 0, 0))
-    return Image.composite(rgba, vazio, alfa.point(lambda v: 255 if v else 0))
+    # Zera também a cor dos pixels removidos, para comprimir melhor.
+    return Image.composite(rgba, vazio, perto)
 
 
 def gerar_imagens_app() -> None:
