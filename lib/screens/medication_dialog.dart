@@ -525,7 +525,7 @@ class _MedicationDialogState extends State<MedicationDialog> {
                     if (medication.id != id) medication,
                   candidate,
                 ];
-                final planNow = tz.TZDateTime.now(tz.local);
+                final planNow = tz.TZDateTime.now(localAlarmLocation);
                 int reserved;
                 try {
                   reserved = await NotificationService.reservedPendingCount();
@@ -543,7 +543,7 @@ class _MedicationDialogState extends State<MedicationDialog> {
                   handled: const <String>{},
                   now: planNow,
                   windowDays: minimumWindowDays,
-                  reservedPending: reserved,
+                  reservedPending: reserved + snoozeHeadroom,
                 );
                 if (!preview.complete) {
                   setState(() => validationError =

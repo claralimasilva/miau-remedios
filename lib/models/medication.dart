@@ -83,8 +83,7 @@ class Medication {
 
   /// Slots with a reminder on [day] (local civil date), per the version
   /// that was in force on that day.
-  List<String> timesOn(DateTime day) =>
-      slotsOn(day).map((slot) => slot.time).toList();
+  List<String> timesOn(DateTime day) => slotsOn(day).map((slot) => slot.time).toList();
 
   /// Civil schedules keep a wall-clock identity. Continuous schedules retain
   /// every instant, including two identical clock labels during a DST fold.
@@ -92,16 +91,12 @@ class Medication {
     final version = schedules.versionOn(day);
     if (version == null || !version.schedule.occursOn(day)) return [];
     if (!version.isContinuous) {
-      return [
-        for (final time in version.times) (time: time, occurrenceUtc: null)
-      ];
+      return [for (final time in version.times) (time: time, occurrenceUtc: null)];
     }
     return [
-      for (final at in version.occurrencesOn(day, location: tz.local))
-        (
-          time: formatTimeOfDay(TimeOfDay.fromDateTime(at)),
-          occurrenceUtc: at.millisecondsSinceEpoch
-        ),
+      for (final at in version.occurrencesOn(day, location: localAlarmLocation))
+        (time: formatTimeOfDay(TimeOfDay.fromDateTime(at)),
+         occurrenceUtc: at.millisecondsSinceEpoch),
     ];
   }
 
@@ -111,10 +106,10 @@ class Medication {
     if (occurrenceUtc == null) {
       return slotsOn(day).any((s) => s.time == time && s.occurrenceUtc == null);
     }
-    final local =
-        tz.TZDateTime.fromMillisecondsSinceEpoch(tz.local, occurrenceUtc);
+    final local = tz.TZDateTime.fromMillisecondsSinceEpoch(localAlarmLocation, occurrenceUtc);
     return slotsOn(local).any((s) => s.occurrenceUtc == occurrenceUtc);
   }
+
 
   /// Slots of [day] that count for adherence; pauses and as-needed never do.
   List<String> countedTimesOn(DateTime day) =>
@@ -272,8 +267,7 @@ class DoseRecord {
   final String dateKey;
   final DateTime? takenAt;
   final int? occurrenceUtc;
-  String get identity =>
-      doseIdentity(medicationId, dateKey, scheduledTime, occurrenceUtc);
+  String get identity => doseIdentity(medicationId, dateKey, scheduledTime, occurrenceUtc);
   final bool coinsAwarded;
   final double stockConsumed;
   final String status;
@@ -319,7 +313,8 @@ bool hasHistoricalScheduleMismatchForDay({
   return records.any((record) =>
       record.medicationId == medication.id &&
       record.dateKey == dateKey &&
-      !times.contains(record.scheduledTime));
+      (!times.contains(record.scheduledTime) ||
+          (medication.schedules.versionOn(DateTime.parse(dateKey))?.isContinuous == true && record.occurrenceUtc == null)));
 }
 
 /// Mantém um único registro por dose programada. Em caso de conflito, uma

@@ -187,6 +187,11 @@ class MedicationWidgetProvider : AppWidgetProvider() {
         var existingTakenRecord: JSONObject? = null
         for (i in 0 until history.length()) {
             val record = history.optJSONObject(i) ?: continue
+            if (utc != null && utcOf(record) == null && sameDose(record, medicationId, dateKey, time, null)) {
+                // Legacy row cannot safely be assigned to either repeated instant.
+                updateAllWidgets(context)
+                return
+            }
             val same = sameDose(record, medicationId, dateKey, time, utc)
             if (same && record.optString("status", "taken") == "taken") {
                 alreadyTaken = true

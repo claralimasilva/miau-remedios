@@ -25,6 +25,12 @@ tz.Location resolveLocation(String? name) {
   return tz.UTC;
 }
 
+/// Available even before the platform plugin is initialized (including tests).
+tz.Location get localAlarmLocation {
+  resolveLocation(null);
+  return tz.local;
+}
+
 /// Sets `tz.local` from the device and returns its IANA name.
 Future<String> configureLocalTimezone() async {
   String? name;
