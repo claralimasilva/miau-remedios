@@ -3,9 +3,10 @@
 -- A trusted gateway verifies JWT signature, issuer, expiry, subject and
 -- session_id before calling. The gateway role is not available to app clients.
 BEGIN;
+CREATE ROLE miau_health_gateway NOLOGIN NOINHERIT;
 CREATE SCHEMA miau_health_private;
 REVOKE ALL ON SCHEMA miau_health_private FROM PUBLIC, anon, authenticated;
-GRANT USAGE ON SCHEMA miau_health_private TO service_role;
+GRANT USAGE ON SCHEMA miau_health_private TO miau_health_gateway;
 
 CREATE TABLE miau_health_private.state (
   user_id uuid PRIMARY KEY REFERENCES auth.users(id) ON DELETE CASCADE,
@@ -134,6 +135,6 @@ END $$;
 
 REVOKE ALL ON ALL FUNCTIONS IN SCHEMA miau_health_private
   FROM PUBLIC, anon, authenticated, service_role;
-GRANT EXECUTE ON FUNCTION miau_health_private.enroll(uuid,uuid,uuid,text,integer) TO service_role;
-GRANT EXECUTE ON FUNCTION miau_health_private.operate(uuid,uuid,uuid,text,text,bigint,jsonb) TO service_role;
+GRANT EXECUTE ON FUNCTION miau_health_private.enroll(uuid,uuid,uuid,text,integer) TO miau_health_gateway;
+GRANT EXECUTE ON FUNCTION miau_health_private.operate(uuid,uuid,uuid,text,text,bigint,jsonb) TO miau_health_gateway;
 COMMIT;

@@ -42,3 +42,6 @@ jobs:
           psql -X -v ON_ERROR_STOP=1 -f server/health/core.sql
           psql -X -v ON_ERROR_STOP=1 -f docs/batch-5-envelope-lab.sql
           psql -X -v ON_ERROR_STOP=1 -f server/health/test.sql
+          bash server/health/concurrency.sh
+      - name: Verify HTTP gateway contracts
+        run: node --test server/health/gateway.test.mjs

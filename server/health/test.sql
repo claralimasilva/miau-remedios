@@ -3,11 +3,12 @@ DO $$
 BEGIN
   IF has_schema_privilege('authenticated','miau_health_private','USAGE')
     OR has_schema_privilege('anon','miau_health_private','USAGE')
-    OR has_table_privilege('service_role','miau_health_private.state','SELECT')
+    OR has_schema_privilege('service_role','miau_health_private','USAGE')
+    OR has_table_privilege('miau_health_gateway','miau_health_private.state','SELECT')
     OR has_function_privilege('authenticated','miau_health_private.operate(uuid,uuid,uuid,text,text,bigint,jsonb)','EXECUTE')
     THEN RAISE EXCEPTION 'excess privilege'; END IF;
 END $$;
-SET ROLE service_role;
+SET ROLE miau_health_gateway;
 DO $$
 DECLARE
  a uuid := '00000000-0000-4000-8000-00000000000a';
@@ -64,6 +65,8 @@ BEGIN
     PERFORM miau_health_private.operate(a,sa,da,ta,'read');
     RAISE EXCEPTION 'revoked device accepted';
   EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+  da := '40000000-0000-4000-8000-00000000000a';
+  ta := repeat('c',64);
   PERFORM miau_health_private.enroll(a,sa,da,ta,1);
   r := miau_health_private.operate(a,sa,da,ta,'read');
   IF r->>'revision' IS DISTINCT FROM '4' OR r->'payload' IS DISTINCT FROM 'null'::jsonb
@@ -71,7 +74,7 @@ BEGIN
 END $$;
 RESET ROLE;
 DELETE FROM auth.sessions WHERE id='10000000-0000-4000-8000-00000000000b';
-SET ROLE service_role;
+SET ROLE miau_health_gateway;
 DO $$
 BEGIN
   BEGIN
