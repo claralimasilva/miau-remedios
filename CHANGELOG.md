@@ -2,6 +2,10 @@
 
 ## [Não lançado]
 
+- Ações de notificações de outras doses não aguardam o fechamento do despertador.
+- O som contínuo é interrompido quando o despertador deixa de estar visível.
+- Erros de adiamento informam se a dose deixou de estar pendente, se faltam permissões ou se houve falha no agendamento.
+
 ## [1.0.38] - 2026-12-15
 
 ### Novidades
