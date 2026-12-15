@@ -52,7 +52,21 @@ class HealthCloudBackup {
 
 /// Transport of encrypted snapshots only. The caller supplies a gated,
 /// authenticated request implementation. No local medication data is changed.
-class HealthCloudRepository {
+abstract interface class HealthBackupRepository {
+  String get accountId;
+  Future<HealthCloudBackup?> read();
+  Future<int> write(
+    Map<String, dynamic> snapshot, {
+    required int? expectedRevision,
+    bool allowRecreate = false,
+  });
+  Future<int> markDeleted({
+    required int expectedRevision,
+    required DateTime at,
+  });
+}
+
+class HealthCloudRepository implements HealthBackupRepository {
   HealthCloudRepository({
     required this.accountId,
     required this.key,
@@ -62,6 +76,7 @@ class HealthCloudRepository {
   }
 
   static const appId = 'miau-remedios';
+  @override
   final String accountId;
   final SecretKey key;
   final HealthCloudRequest request;
@@ -84,6 +99,7 @@ class HealthCloudRepository {
     return revision;
   }
 
+  @override
   Future<HealthCloudBackup?> read() async {
     final rows = await request('GET', _filters(), null);
     if (rows.isEmpty) return null;
@@ -116,9 +132,11 @@ class HealthCloudRepository {
 
   /// A null expectedRevision represents explicit creation only.
   /// Never use an unconditional upsert: another device may have newer data.
+  @override
   Future<int> write(
     Map<String, dynamic> snapshot, {
     required int? expectedRevision,
+    bool allowRecreate = false,
   }) async {
     if (snapshot['schemaVersion'] != HealthSnapshot.currentSchemaVersion ||
         (expectedRevision != null && expectedRevision < 1)) {
@@ -153,6 +171,7 @@ class HealthCloudRepository {
   /// at the next revision. Scoped by owner, app and the exact observed
   /// revision. The row stays so revisions never restart: a device holding an
   /// older base sees the newer deletion and refuses to upload.
+  @override
   Future<int> markDeleted({
     required int expectedRevision,
     required DateTime at,
