@@ -31,7 +31,8 @@ class _AlarmScreen extends StatefulWidget {
   State<_AlarmScreen> createState() => _AlarmScreenState();
 }
 
-class _AlarmScreenState extends State<_AlarmScreen> {
+class _AlarmScreenState extends State<_AlarmScreen>
+    with WidgetsBindingObserver {
   bool busy = true;
   bool finished = false;
   String? error;
@@ -43,7 +44,17 @@ class _AlarmScreenState extends State<_AlarmScreen> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     WidgetsBinding.instance.addPostFrameCallback((_) => _start());
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.paused && mounted && !finished) {
+      setState(() {
+        error = 'O som contínuo é interrompido ao sair desta tela.';
+      });
+    }
   }
 
   Future<void> _start() async {
@@ -80,8 +91,10 @@ class _AlarmScreenState extends State<_AlarmScreen> {
             occurrenceUtc: widget.occurrenceUtc);
       }
       await _alarmUiChannel.invokeMethod<void>('stop');
-      // The displayed notification was already dismissed at playback start.
       // A snooze can reuse this ID; do not dismiss it after scheduling.
+      if (minutes == null) {
+        await _alarmUiChannel.invokeMethod<void>('dismissDisplayed', widget.id);
+      }
       finished = true;
       if (mounted) Navigator.of(context).pop();
     } on SnoozeFailure catch (failure) {
@@ -104,6 +117,7 @@ class _AlarmScreenState extends State<_AlarmScreen> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     if (!finished) {
       _alarmUiChannel.invokeMethod<void>('stop').catchError((Object _) {});
     }
