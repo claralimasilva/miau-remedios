@@ -354,6 +354,29 @@ void main() {
       expect(store.countsForAdherence(store.history.single), isFalse);
     });
 
+    test('two repeated UTC occurrences remain distinct in store and backup',
+        () async {
+      final store = MedicationStore();
+      final planned = DateTime(2026, 11, 1);
+      final first = DateTime.utc(2026, 11, 1, 5, 30);
+      final second = DateTime.utc(2026, 11, 1, 6, 30);
+      final daily = med(9, MedicationSchedule.daily(planned), times: ['01:30']);
+      store.items.add(daily);
+      for (final instant in [first, second]) {
+        expect(await store.recordDose(daily, instant,
+            scheduledTime: '01:30', scheduledDateKey: '2026-11-01',
+            occurrenceUtc: instant.millisecondsSinceEpoch), isTrue);
+      }
+      expect(store.history, hasLength(2));
+      expect(deduplicateDoseRecords(store.history), hasLength(2));
+      expect(store.recordFor(daily, DateTime(2026, 10, 31), '22:30',
+          occurrenceUtc: first.millisecondsSinceEpoch), isNotNull);
+      final restored = MedicationStore();
+      await restored.restoreBackupData(store.createBackupData());
+      expect(restored.history.map((r) => r.occurrenceUtc).toSet(),
+          {first.millisecondsSinceEpoch, second.millisecondsSinceEpoch});
+    });
+
     test('late manual record keeps scheduled day and actual instant', () async {
       final store = MedicationStore();
       final planned = DateTime(2026, 1, 10);

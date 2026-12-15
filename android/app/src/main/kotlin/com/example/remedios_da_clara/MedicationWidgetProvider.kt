@@ -36,7 +36,10 @@ class MedicationWidgetProvider : AppWidgetProvider() {
         internal fun occurrencesOn(prefs: android.content.SharedPreferences, dateKey: String): List<JSONObject>? {
             val raw = prefs.getString(KEY_OCCURRENCES, null) ?: return null
             return try {
-                val days = JSONObject(raw).getJSONObject("days")
+                val snapshot = JSONObject(raw)
+                val zone = snapshot.optString("zone")
+                if (zone.isNotEmpty() && zone != java.util.TimeZone.getDefault().id) return null
+                val days = snapshot.getJSONObject("days")
                 if (!days.has(dateKey)) return null
                 val list = days.getJSONArray(dateKey)
                 (0 until list.length()).mapNotNull { list.optJSONObject(it) }
@@ -176,7 +179,7 @@ class MedicationWidgetProvider : AppWidgetProvider() {
             it.optInt("medicationId", -1) == medicationId &&
                 if (utc != null) utcOf(it) == utc else utcOf(it) == null && it.optString("time") == time
         }
-        if (occurrence == null) {
+        if (occurrence == null || (utc != null && utc > System.currentTimeMillis())) {
             // Not an expected dose for that day (or data not written yet).
             updateAllWidgets(context)
             return
