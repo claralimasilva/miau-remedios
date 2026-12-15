@@ -318,11 +318,14 @@ void main() {
         ..ownedItems = {'default', 'pink_bow'}
         ..equippedItem = 'pink_bow';
       await pumpShop(tester);
-      await tester.tap(find.text('Grátis · Usar').first);
+      final resetSkin = find.byKey(const ValueKey('shop-reset-skin'));
+      final resetAccessory =
+          find.byKey(const ValueKey('shop-reset-accessory'));
+      await tester.tap(resetSkin);
       await tester.pumpAndSettle();
       expect(store.equippedSkin, 'default');
-      await reveal(tester, find.text('Grátis · Usar'));
-      await tester.tap(find.text('Grátis · Usar'));
+      await reveal(tester, resetAccessory);
+      await tester.tap(resetAccessory);
       await tester.pumpAndSettle();
       expect(store.equippedItem, 'default');
       expect(store.ownedSkins, contains('bengal'));
