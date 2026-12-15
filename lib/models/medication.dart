@@ -305,6 +305,39 @@ class DoseRecord {
       );
 }
 
+/// Read-only, operation-scoped index. Rebuild after any history mutation.
+class DoseHistoryIndex {
+  DoseHistoryIndex(Iterable<DoseRecord> records) {
+    for (final record in records) {
+      _byIdentity.putIfAbsent(record.identity, () => record);
+      if (record.status == 'taken') _taken.add(record.identity);
+      _byMedicationDay.putIfAbsent(
+          (record.medicationId, record.dateKey), () => []).add(record);
+      final first = _firstDate[record.medicationId];
+      if (first == null || record.dateKey.compareTo(first) < 0) {
+        _firstDate[record.medicationId] = record.dateKey;
+      }
+    }
+  }
+
+  final _byIdentity = <String, DoseRecord>{};
+  final _taken = <String>{};
+  final _byMedicationDay = <(int, String), List<DoseRecord>>{};
+  final _firstDate = <int, String>{};
+
+  DoseRecord? recordFor(int id, String day, String time,
+          {int? occurrenceUtc}) =>
+      _byIdentity[doseIdentity(id, day, time, occurrenceUtc)];
+
+  bool isTaken(int id, String day, String time, {int? occurrenceUtc}) =>
+      _taken.contains(doseIdentity(id, day, time, occurrenceUtc));
+
+  Iterable<DoseRecord> recordsOn(int id, String day) =>
+      (_byMedicationDay[(id, day)] ?? const <DoseRecord>[]).map((r) => r);
+
+  String? firstDateFor(int id) => _firstDate[id];
+}
+
 /// Indica quando o histórico de um dia usa um horário que não pertence
 /// mais à agenda atual. Nesse caso, não é seguro inferir doses "sem registro"
 /// aplicando retroativamente os horários novos.
@@ -313,16 +346,15 @@ bool hasHistoricalScheduleMismatchForDay({
   required Iterable<DoseRecord> records,
   required String dateKey,
 }) {
-  final times = medication.timesOn(DateTime.parse(dateKey));
-  return records.any((record) =>
-      record.medicationId == medication.id &&
-      record.dateKey == dateKey &&
-      (!times.contains(record.scheduledTime) ||
-          (medication.schedules
-                      .versionOn(DateTime.parse(dateKey))
-                      ?.isContinuous ==
-                  true &&
-              record.occurrenceUtc == null)));
+  final relevant = records.where((record) =>
+      record.medicationId == medication.id && record.dateKey == dateKey);
+  if (relevant.isEmpty) return false;
+  final day = DateTime.parse(dateKey);
+  final times = medication.timesOn(day).toSet();
+  final continuous = medication.schedules.versionOn(day)?.isContinuous == true;
+  return relevant.any((record) =>
+      !times.contains(record.scheduledTime) ||
+      (continuous && record.occurrenceUtc == null));
 }
 
 /// Mantém um único registro por dose programada. Em caso de conflito, uma
@@ -363,6 +395,26 @@ List<DoseRecord> deduplicateDoseRecords(Iterable<DoseRecord> records) {
   return result;
 }
 
+/// Operation-local lookup for reports with many records on the same day.
+/// Deleted medications keep counting, as in MedicationStore.
+class DoseAdherenceLookup {
+  DoseAdherenceLookup(Iterable<Medication> medications) {
+    for (final medication in medications) {
+      _medications.putIfAbsent(medication.id, () => medication);
+    }
+  }
+
+  final _medications = <int, Medication>{};
+  final _counts = <(int, String), bool>{};
+
+  bool counts(DoseRecord record) {
+    final medication = _medications[record.medicationId];
+    if (medication == null) return true;
+    return _counts.putIfAbsent((record.medicationId, record.dateKey),
+        () => medication.schedules.countsOn(DateTime.parse(record.dateKey)));
+  }
+}
+
 class DoseTimeSuggestion {
   const DoseTimeSuggestion({
     required this.medication,
@@ -389,6 +441,12 @@ List<DoseTimeSuggestion> buildDoseTimeSuggestions({
   int minimumObservations = 3,
 }) {
   final suggestions = <DoseTimeSuggestion>[];
+  final bySlot = <(int, String), List<DoseRecord>>{};
+  for (final record in records) {
+    if (record.status != 'taken' || record.takenAt == null) continue;
+    bySlot.putIfAbsent(
+        (record.medicationId, record.scheduledTime), () => []).add(record);
+  }
   for (final medication in medications) {
     if (medication.isAsNeeded || medication.isContinuous) continue;
     for (final scheduledTime in medication.times) {
@@ -404,13 +462,8 @@ List<DoseTimeSuggestion> buildDoseTimeSuggestions({
           scheduledMinute > 59) {
         continue;
       }
-      final observations = records
-          .where((record) =>
-              record.medicationId == medication.id &&
-              record.scheduledTime == scheduledTime &&
-              record.status == 'taken' &&
-              record.takenAt != null)
-          .toList();
+      final observations =
+          bySlot[(medication.id, scheduledTime)] ?? const <DoseRecord>[];
       if (observations.length < minimumObservations) continue;
 
       var sinTotal = 0.0;

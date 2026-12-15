@@ -57,6 +57,14 @@ class MedicationWidgetProvider : AppWidgetProvider() {
         private fun utcOf(row: JSONObject): Long? =
             if (row.has("occurrenceUtc") && !row.isNull("occurrenceUtc")) row.getLong("occurrenceUtc") else null
 
+        private fun doseKey(id: Int, dateKey: String, time: String, utc: Long?): String =
+            if (utc != null) "$id:utc:$utc" else "$id:$dateKey:$time"
+
+        private fun recordKey(record: JSONObject): String = doseKey(
+            record.optInt("medicationId", -1), record.optString("dateKey"),
+            record.optString("scheduledTime"), utcOf(record)
+        )
+
         private fun sameDose(record: JSONObject, id: Int, dateKey: String, time: String, utc: Long?): Boolean =
             record.optInt("medicationId", -1) == id &&
                 if (utc != null) utcOf(record) == utc else utcOf(record) == null &&
@@ -235,15 +243,16 @@ class MedicationWidgetProvider : AppWidgetProvider() {
         updatedToSortedHistory(updated).forEach { orderedHistory.put(it) }
 
         val times = dayDoses.orEmpty().filter { it.optInt("medicationId", -1) == medicationId }
-        var allTaken = dateKey == today && times.isNotEmpty()
-        for (slot in times) {
-            var found = false
-            for (j in 0 until updated.length()) {
-                val record = updated.optJSONObject(j) ?: continue
-                if (sameDose(record, medicationId, today, slot.optString("time"), utcOf(slot)) &&
-                    record.optString("status", "taken") == "taken") { found = true; break }
+        val takenKeys = HashSet<String>()
+        for (j in 0 until updated.length()) {
+            val record = updated.optJSONObject(j) ?: continue
+            if (record.optInt("medicationId", -1) == medicationId &&
+                record.optString("status", "taken") == "taken") {
+                takenKeys.add(recordKey(record))
             }
-            if (!found) allTaken = false
+        }
+        val allTaken = dateKey == today && times.isNotEmpty() && times.all { slot ->
+            doseKey(medicationId, today, slot.optString("time"), utcOf(slot)) in takenKeys
         }
         if (dateKey == today) {
             medication.put("taken", allTaken)
@@ -287,6 +296,20 @@ class MedicationWidgetProvider : AppWidgetProvider() {
         val slots = mutableListOf<Slot>()
         var takenCount = 0
         var total = 0
+        val statuses = HashMap<String, String>()
+        if (!todayDoses.isNullOrEmpty()) {
+            val relevantKeys = todayDoses.mapTo(HashSet<String>()) { dose ->
+                doseKey(dose.optInt("medicationId", -1), today, dose.optString("time"), utcOf(dose))
+            }
+            for (k in 0 until history.length()) {
+                val record = history.optJSONObject(k) ?: continue
+                val key = recordKey(record)
+                if (key in relevantKeys && !statuses.containsKey(key)) {
+                    statuses[key] = record.optString("status", "taken")
+                }
+                if (statuses.size == relevantKeys.size) break
+            }
+        }
 
         for (dose in todayDoses.orEmpty()) {
             val medicationId = dose.optInt("medicationId", -1)
@@ -296,13 +319,7 @@ class MedicationWidgetProvider : AppWidgetProvider() {
             if (medicationId < 0 || parts.size != 2) continue
             val minutes = (parts[0].toIntOrNull() ?: continue) * 60 + (parts[1].toIntOrNull() ?: continue)
             total++
-            var status: String? = null
-            for (k in 0 until history.length()) {
-                val record = history.optJSONObject(k) ?: continue
-                if (sameDose(record, medicationId, today, time, utc)) {
-                    status = record.optString("status", "taken"); break
-                }
-            }
+            val status = statuses[doseKey(medicationId, today, time, utc)]
             if (status == "taken") takenCount++
             if (status == null) slots.add(Slot(medicationId,
                 dose.optString("name", "Medicamento"), dose.optString("amount", ""), time, minutes, utc))

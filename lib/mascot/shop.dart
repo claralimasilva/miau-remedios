@@ -77,6 +77,7 @@ class CoinShopContent extends StatelessWidget {
                       'trocar o visual do seu gatinho.'),
               _ShopGrid(children: [
                 _ShopResetTile(
+                  key: const ValueKey('shop-reset-skin'),
                   label: 'Gato padrão',
                   inUse: skin == mascotDefaultId,
                   onUse: () => store.equipSkin(mascotDefaultId),
@@ -101,6 +102,7 @@ class CoinShopContent extends StatelessWidget {
                   subtitle: 'Um por vez, por cima do gatinho.'),
               _ShopGrid(children: [
                 _ShopResetTile(
+                  key: const ValueKey('shop-reset-accessory'),
                   label: 'Sem acessório',
                   inUse: accessory == mascotDefaultId,
                   onUse: () => store.equipItem(mascotDefaultId),
@@ -417,6 +419,7 @@ class _ShopProductCard extends StatelessWidget {
 /// "Gato padrão" e "Sem acessório": grátis, trocam na hora.
 class _ShopResetTile extends StatelessWidget {
   const _ShopResetTile({
+    super.key,
     required this.label,
     required this.inUse,
     required this.onUse,

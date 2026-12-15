@@ -320,12 +320,18 @@ class ScheduleHistory {
   /// The version in force on [day]; before the first one, none applies.
   ScheduleVersion? versionOn(DateTime day) {
     final date = civilDay(day);
-    ScheduleVersion? found;
-    for (final version in versions) {
-      if (version.effectiveFrom.isAfter(date)) break;
-      found = version;
+    // Upper bound: select the last version effective on or before this day.
+    var low = 0;
+    var high = versions.length;
+    while (low < high) {
+      final mid = low + ((high - low) ~/ 2);
+      if (versions[mid].effectiveFrom.isAfter(date)) {
+        high = mid;
+      } else {
+        low = mid + 1;
+      }
     }
-    return found;
+    return low == 0 ? null : versions[low - 1];
   }
 
   /// Version shown and edited now: in force today, or the first future one.

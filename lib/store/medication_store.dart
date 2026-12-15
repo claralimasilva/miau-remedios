@@ -18,6 +18,7 @@ class MedicationStore extends ChangeNotifier {
   static const _equippedSkinKey = 'miau_equipped_skin_v1';
   final List<Medication> items = [];
   final List<DoseRecord> history = [];
+  final _persistence = SerialDoseActions();
   bool isLoaded = false;
   String profileName = '';
   String themePreference = 'system'; // system, light, dark
@@ -31,8 +32,10 @@ class MedicationStore extends ChangeNotifier {
   Future<void> setThemePreference(String value) async {
     if (!['system', 'light', 'dark'].contains(value)) return;
     themePreference = value;
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setString(_themeKey, value);
+    await _persistence.run(() async {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(_themeKey, value);
+    });
     notifyListeners();
     await _refreshMedicationWidget();
   }
@@ -41,103 +44,113 @@ class MedicationStore extends ChangeNotifier {
     final cleaned = value.trim();
     if (cleaned.isEmpty) return;
     profileName = cleaned;
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setString(_profileKey, cleaned);
+    await _persistence.run(() async {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(_profileKey, cleaned);
+    });
     notifyListeners();
     await _refreshMedicationWidget();
   }
 
   Future<void> load() async {
-    try {
-      final prefs = await SharedPreferences.getInstance();
-      await prefs.reload(); // Lê também alterações feitas pelo widget nativo.
-      profileName = prefs.getString(_profileKey) ?? '';
-      defaultReminderMode =
-          ReminderMode.fromStorage(prefs.getString('default_reminder_mode'));
-      themePreference = prefs.getString(_themeKey) ?? 'system';
-      coins = prefs.getInt(_coinsKey) ?? 0;
-      ownedItems = (prefs.getStringList(_ownedKey) ?? ['default']).toSet();
-      ownedSkins = (prefs.getStringList(_ownedSkinsKey) ?? ['default']).toSet();
-      // IDs desconhecidos ou não comprados voltam ao padrão para exibição;
-      // as compras em ownedItems/ownedSkins são mantidas.
-      equippedItem =
-          displayableAccessory(prefs.getString(_equippedKey), ownedItems);
-      equippedSkin =
-          displayableSkin(prefs.getString(_equippedSkinKey), ownedSkins);
-      var historyNeedsPersistence = false;
-      final rawHistory = prefs.getString(_historyKey);
-      if (rawHistory != null) {
-        final decodedHistory = (jsonDecode(rawHistory) as List)
-            .map((entry) => DoseRecord.fromJson(entry as Map<String, dynamic>))
-            .toList();
-        final normalizedHistory = deduplicateDoseRecords(decodedHistory);
-        history
-          ..clear()
-          ..addAll(normalizedHistory);
-        historyNeedsPersistence =
-            normalizedHistory.length != decodedHistory.length;
-      } else {
-        history.clear();
-      }
+    await _persistence.run(() async {
+      try {
+        final prefs = await SharedPreferences.getInstance();
+        await prefs.reload(); // Lê também alterações feitas pelo widget nativo.
+        profileName = prefs.getString(_profileKey) ?? '';
+        defaultReminderMode =
+            ReminderMode.fromStorage(prefs.getString('default_reminder_mode'));
+        themePreference = prefs.getString(_themeKey) ?? 'system';
+        coins = prefs.getInt(_coinsKey) ?? 0;
+        ownedItems = (prefs.getStringList(_ownedKey) ?? ['default']).toSet();
+        ownedSkins =
+            (prefs.getStringList(_ownedSkinsKey) ?? ['default']).toSet();
+        // IDs desconhecidos ou não comprados voltam ao padrão para exibição;
+        // as compras em ownedItems/ownedSkins são mantidas.
+        equippedItem =
+            displayableAccessory(prefs.getString(_equippedKey), ownedItems);
+        equippedSkin =
+            displayableSkin(prefs.getString(_equippedSkinKey), ownedSkins);
+        var historyNeedsPersistence = false;
+        final rawHistory = prefs.getString(_historyKey);
+        if (rawHistory != null) {
+          final decodedHistory = (jsonDecode(rawHistory) as List)
+              .map(
+                  (entry) => DoseRecord.fromJson(entry as Map<String, dynamic>))
+              .toList();
+          final normalizedHistory = deduplicateDoseRecords(decodedHistory);
+          history
+            ..clear()
+            ..addAll(normalizedHistory);
+          historyNeedsPersistence =
+              normalizedHistory.length != decodedHistory.length;
+        } else {
+          history.clear();
+        }
 
-      final raw = prefs.getString(_key);
-      if (raw != null) {
-        final list = (jsonDecode(raw) as List)
-            .map((e) => Medication.fromJson(e))
-            .toList();
-        items
-          ..clear()
-          ..addAll(list);
+        final raw = prefs.getString(_key);
+        if (raw != null) {
+          final list = (jsonDecode(raw) as List)
+              .map((e) => Medication.fromJson(e))
+              .toList();
+          items
+            ..clear()
+            ..addAll(list);
 
-        // Migra somente o estado antigo que ainda existe. Versões anteriores
-        // não guardavam histórico diário; portanto, não inventamos datas/horas.
-        for (final medication in items) {
-          final oldDate = medication.takenDate;
-          if (medication.taken &&
-              oldDate != null &&
-              !history.any((record) =>
-                  record.medicationId == medication.id &&
-                  record.dateKey == oldDate)) {
-            history.add(DoseRecord(
-              medicationId: medication.id,
-              medicationName: medication.name,
-              amount: medication.amount,
-              scheduledTime: medication.time,
-              dateKey: oldDate,
-              takenAt: null,
-              coinsAwarded: true,
-              stockConsumed: medication.stockRemaining == null
-                  ? 0
-                  : medication.unitsPerDose,
-            ));
-            historyNeedsPersistence = true;
+          // Migra somente o estado antigo que ainda existe. Versões anteriores
+          // não guardavam histórico diário; portanto, não inventamos datas/horas.
+          final recordedDays = {
+            for (final record in history) (record.medicationId, record.dateKey)
+          };
+          for (final medication in items) {
+            final oldDate = medication.takenDate;
+            if (medication.taken &&
+                oldDate != null &&
+                recordedDays.add((medication.id, oldDate))) {
+              history.add(DoseRecord(
+                medicationId: medication.id,
+                medicationName: medication.name,
+                amount: medication.amount,
+                scheduledTime: medication.time,
+                dateKey: oldDate,
+                takenAt: null,
+                coinsAwarded: true,
+                stockConsumed: medication.stockRemaining == null
+                    ? 0
+                    : medication.unitsPerDose,
+              ));
+              historyNeedsPersistence = true;
+            }
+          }
+
+          final index = DoseHistoryIndex(history);
+          for (final medication in items) {
+            _refreshTakenToday(medication, index: index);
           }
         }
-
-        for (final medication in items) {
-          _refreshTakenToday(medication);
+        if (historyNeedsPersistence) {
+          await prefs.setString(
+            _historyKey,
+            jsonEncode(history.map((record) => record.toJson()).toList()),
+          );
         }
+      } catch (_) {
+        debugPrint('Não foi possível carregar os medicamentos salvos.');
       }
-      if (historyNeedsPersistence) {
-        await prefs.setString(
-          _historyKey,
-          jsonEncode(history.map((record) => record.toJson()).toList()),
-        );
-      }
-    } catch (_) {
-      debugPrint('Não foi possível carregar os medicamentos salvos.');
-    }
+    });
     notifyListeners();
     // Recria os alarmes ao abrir o app, inclusive após reinicialização do aparelho.
     await reconcileAlarms();
     isLoaded = true;
-    try {
-      final prefs = await SharedPreferences.getInstance();
-      await prefs.setString(
-          widgetOccurrencesKey, widgetOccurrencesJson(DateTime.now()));
-    } catch (_) {
-      debugPrint('Não foi possível atualizar os dados do widget.');
-    }
+    await _persistence.run(() async {
+      try {
+        final prefs = await SharedPreferences.getInstance();
+        await prefs.setString(
+            widgetOccurrencesKey, widgetOccurrencesJson(DateTime.now()));
+      } catch (_) {
+        debugPrint('Não foi possível atualizar os dados do widget.');
+      }
+    });
     await _refreshMedicationWidget();
     await NotificationService.processPendingResponse();
   }
@@ -147,26 +160,35 @@ class MedicationStore extends ChangeNotifier {
     history
       ..clear()
       ..addAll(normalizedHistory);
-    final prefs = await SharedPreferences.getInstance();
-    Future<void> persist(Future<bool> operation) async {
-      if (!await operation && strict) {
-        throw StateError('Não foi possível salvar todos os dados.');
+    // Capture one coherent state before yielding. A later save cannot
+    // interleave its preference writes with this one.
+    final snapshot = <String, Object>{
+      _key: jsonEncode(items.map((e) => e.toJson()).toList()),
+      _historyKey: jsonEncode(history.map((e) => e.toJson()).toList()),
+      _profileKey: profileName,
+      _themeKey: themePreference,
+      _coinsKey: coins,
+      _ownedKey: ownedItems.toList(),
+      _equippedKey: equippedItem,
+      _ownedSkinsKey: ownedSkins.toList(),
+      _equippedSkinKey: equippedSkin,
+      widgetOccurrencesKey: widgetOccurrencesJson(DateTime.now()),
+    };
+    await _persistence.run(() async {
+      final prefs = await SharedPreferences.getInstance();
+      for (final entry in snapshot.entries) {
+        final value = entry.value;
+        final saved = await switch (value) {
+          String v => prefs.setString(entry.key, v),
+          int v => prefs.setInt(entry.key, v),
+          List<String> v => prefs.setStringList(entry.key, v),
+          _ => throw StateError('Tipo de preferência inválido.'),
+        };
+        if (!saved && strict) {
+          throw StateError('Não foi possível salvar todos os dados.');
+        }
       }
-    }
-
-    await persist(prefs.setString(
-        _key, jsonEncode(items.map((e) => e.toJson()).toList())));
-    await persist(prefs.setString(
-        _historyKey, jsonEncode(history.map((e) => e.toJson()).toList())));
-    await persist(prefs.setString(_profileKey, profileName));
-    await persist(prefs.setString(_themeKey, themePreference));
-    await persist(prefs.setInt(_coinsKey, coins));
-    await persist(prefs.setStringList(_ownedKey, ownedItems.toList()));
-    await persist(prefs.setString(_equippedKey, equippedItem));
-    await persist(prefs.setStringList(_ownedSkinsKey, ownedSkins.toList()));
-    await persist(prefs.setString(_equippedSkinKey, equippedSkin));
-    await persist(prefs.setString(
-        widgetOccurrencesKey, widgetOccurrencesJson(DateTime.now())));
+    });
     notifyListeners();
     await _refreshMedicationWidget();
   }
@@ -312,9 +334,11 @@ class MedicationStore extends ChangeNotifier {
   ReminderMode defaultReminderMode = ReminderMode.miau;
 
   Future<void> setDefaultReminderMode(ReminderMode value) async {
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setString('default_reminder_mode', value.name);
-    defaultReminderMode = value;
+    await _persistence.run(() async {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString('default_reminder_mode', value.name);
+      defaultReminderMode = value;
+    });
   }
 
   Future<void> handleNotificationAction(NotificationResponse response) async {
@@ -485,21 +509,15 @@ class MedicationStore extends ChangeNotifier {
     await reconcileAlarms();
   }
 
-  bool _isTaken(int medicationId, String dateKey, String time,
-          {int? occurrenceUtc}) =>
-      history.any((record) =>
-          record.identity ==
-              doseIdentity(medicationId, dateKey, time, occurrenceUtc) &&
-          record.status == 'taken');
-
   /// `taken` means every dose expected today was taken; a day without
   /// expected doses (pause, other weekday, as-needed) is never "taken".
-  void _refreshTakenToday(Medication medication) {
+  void _refreshTakenToday(Medication medication, {DoseHistoryIndex? index}) {
     final now = DateTime.now();
     final today = doseDateKey(now);
     final slots = medication.slotsOn(now);
+    final lookup = index ?? DoseHistoryIndex(history);
     final all = slots.isNotEmpty &&
-        slots.every((slot) => _isTaken(medication.id, today, slot.time,
+        slots.every((slot) => lookup.isTaken(medication.id, today, slot.time,
             occurrenceUtc: slot.occurrenceUtc));
     medication.taken = all;
     medication.takenDate = all ? today : null;
@@ -525,26 +543,27 @@ class MedicationStore extends ChangeNotifier {
     for (var offset = 0; offset < widgetDays; offset++) {
       final day = DateTime(now.year, now.month, now.day + offset);
       final key = doseDateKey(day);
-      final repeats = {
-        for (final m in items)
-          if (m.schedules.repeatsDailyFrom(day)) m.id
-      };
+      final doses = dosesOn(day);
+      final counts = <int, bool>{};
+      final repeats = <int, bool>{};
       days[key] = [
-        for (final dose in dosesOn(day))
+        for (final dose in doses)
           {
             'medicationId': dose.medication.id,
             'time': dose.time,
             if (dose.occurrenceUtc != null) 'occurrenceUtc': dose.occurrenceUtc,
             'name': dose.medication.name,
             'amount': dose.medication.amount,
-            'counts': dose.medication.schedules.countsOn(day),
+            'counts': counts.putIfAbsent(dose.medication.id,
+                () => dose.medication.schedules.countsOn(day)),
             'cancelIds': [
               for (final stage in const [1, 6, 24])
                 followUpAlarmId(dose.medication.id, dose.time, key, stage,
                     occurrenceUtc: dose.occurrenceUtc),
               snoozeAlarmId(dose.medication.id, dose.time, key,
                   occurrenceUtc: dose.occurrenceUtc),
-              if (!repeats.contains(dose.medication.id))
+              if (!repeats.putIfAbsent(dose.medication.id,
+                  () => dose.medication.schedules.repeatsDailyFrom(day)))
                 occurrenceAlarmId(dose.medication.id, key, dose.time,
                     occurrenceUtc: dose.occurrenceUtc),
             ],
@@ -594,8 +613,9 @@ class MedicationStore extends ChangeNotifier {
   int get takenCount {
     final now = DateTime.now();
     final today = doseDateKey(now);
+    final index = DoseHistoryIndex(history);
     return dosesOn(now)
-        .where((dose) => _isTaken(dose.medication.id, today, dose.time,
+        .where((dose) => index.isTaken(dose.medication.id, today, dose.time,
             occurrenceUtc: dose.occurrenceUtc))
         .length;
   }

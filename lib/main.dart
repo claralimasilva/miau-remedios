@@ -33,6 +33,7 @@ part 'screens/alarm_screen.dart';
 part 'app_update_service.dart';
 part 'models/medication.dart';
 part 'store/medication_store.dart';
+part 'reports/history_export.dart';
 part 'screens/medication_dialog.dart';
 part 'screens/schedule_editor.dart';
 part 'mascot/cat_painter.dart';
@@ -200,10 +201,44 @@ const _miauTypography = TextTheme(
 class RemediosApp extends StatelessWidget {
   const RemediosApp({super.key});
 
+  static final _lightTheme = ThemeData(
+    useMaterial3: true,
+    brightness: Brightness.light,
+    scaffoldBackgroundColor: const Color(0xFFFFF3F7),
+    colorScheme: ColorScheme.fromSeed(
+        seedColor: const Color(0xFFC0447B),
+        brightness: Brightness.light,
+        surface: const Color(0xFFFFF3F7)),
+    fontFamily: 'Nunito',
+    textTheme: _miauTypography,
+    appBarTheme: AppBarTheme(
+        backgroundColor: Color(0xFFFFF3F7),
+        foregroundColor: Color(0xFF34232D),
+        elevation: 0),
+    cardTheme: const CardThemeData(color: Colors.white),
+  );
+  static final _darkTheme = ThemeData(
+    useMaterial3: true,
+    brightness: Brightness.dark,
+    scaffoldBackgroundColor: const Color(0xFF191419),
+    colorScheme: ColorScheme.fromSeed(
+        seedColor: const Color(0xFFE58AB2),
+        brightness: Brightness.dark,
+        surface: const Color(0xFF29212A)),
+    fontFamily: 'Nunito',
+    textTheme: _miauTypography,
+    appBarTheme: AppBarTheme(
+        backgroundColor: Color(0xFF191419),
+        foregroundColor: Color(0xFFF7EAF0),
+        elevation: 0),
+    cardTheme: const CardThemeData(color: Color(0xFF29212A)),
+  );
+
   @override
   Widget build(BuildContext context) => AnimatedBuilder(
         animation: store,
-        builder: (context, _) => MaterialApp(
+        child: const HomeScreen(),
+        builder: (context, child) => MaterialApp(
           navigatorKey: _alarmNavigatorKey,
           title: 'Miau Remédios',
           locale: const Locale('pt', 'BR'),
@@ -215,39 +250,9 @@ class RemediosApp extends StatelessWidget {
               : store.themePreference == 'light'
                   ? ThemeMode.light
                   : ThemeMode.system,
-          theme: ThemeData(
-            useMaterial3: true,
-            brightness: Brightness.light,
-            scaffoldBackgroundColor: const Color(0xFFFFF3F7),
-            colorScheme: ColorScheme.fromSeed(
-                seedColor: const Color(0xFFC0447B),
-                brightness: Brightness.light,
-                surface: const Color(0xFFFFF3F7)),
-            fontFamily: 'Nunito',
-            textTheme: _miauTypography,
-            appBarTheme: AppBarTheme(
-                backgroundColor: Color(0xFFFFF3F7),
-                foregroundColor: Color(0xFF34232D),
-                elevation: 0),
-            cardTheme: const CardThemeData(color: Colors.white),
-          ),
-          darkTheme: ThemeData(
-            useMaterial3: true,
-            brightness: Brightness.dark,
-            scaffoldBackgroundColor: const Color(0xFF191419),
-            colorScheme: ColorScheme.fromSeed(
-                seedColor: const Color(0xFFE58AB2),
-                brightness: Brightness.dark,
-                surface: const Color(0xFF29212A)),
-            fontFamily: 'Nunito',
-            textTheme: _miauTypography,
-            appBarTheme: AppBarTheme(
-                backgroundColor: Color(0xFF191419),
-                foregroundColor: Color(0xFFF7EAF0),
-                elevation: 0),
-            cardTheme: const CardThemeData(color: Color(0xFF29212A)),
-          ),
-          home: const HomeScreen(),
+          theme: _lightTheme,
+          darkTheme: _darkTheme,
+          home: child,
         ),
       );
 }
@@ -454,11 +459,12 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     return AnimatedBuilder(
       animation: store,
       builder: (context, _) {
-        final pages = [
-          _home(),
-          MedicationList(onAdd: _addMedication),
-          _history(),
-        ];
+        // Build only the active tab: reports can traverse months of doses.
+        final page = switch (tab) {
+          0 => _home(),
+          1 => MedicationList(onAdd: _addMedication),
+          _ => _history(),
+        };
         return Scaffold(
           body: SafeArea(
               child: Column(
@@ -479,7 +485,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                         ? const SizedBox.shrink()
                         : _alarmLimitBanner(plan),
               ),
-              Expanded(child: pages[tab]),
+              Expanded(child: page),
             ],
           )),
           floatingActionButton: tab == 1
@@ -602,12 +608,20 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     // Only doses expected today per each schedule (pauses and other days
     // do not appear and never become pending).
     final scheduleDay = DateTime.now();
+    final dayKey = doseDateKey(scheduleDay);
+    final historyIndex = DoseHistoryIndex(store.history);
     final scheduleEntries = store.dosesOn(scheduleDay)
       ..sort((a, b) => scheduledInstant(scheduleDay, a.time, a.occurrenceUtc)
           .compareTo(scheduledInstant(scheduleDay, b.time, b.occurrenceUtc)));
+    final takenToday = scheduleEntries
+        .where((entry) => historyIndex.isTaken(
+            entry.medication.id, dayKey, entry.time,
+            occurrenceUtc: entry.occurrenceUtc))
+        .length;
+    final totalToday = scheduleEntries.length;
     final next = scheduleEntries
         .where((entry) =>
-            store.recordFor(entry.medication, DateTime.now(), entry.time,
+            historyIndex.recordFor(entry.medication.id, dayKey, entry.time,
                 occurrenceUtc: entry.occurrenceUtc) ==
             null)
         .firstOrNull;
@@ -651,8 +665,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
               color: surfaceColor, borderRadius: BorderRadius.circular(28)),
           child:
               Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text(
-                '${store.takenCount} de ${store.totalDoseCount} doses tomadas hoje',
+            Text('${takenToday} de ${totalToday} doses tomadas hoje',
                 style: TextStyle(
                     fontSize: 17, fontWeight: FontWeight.w700, color: ink)),
             const SizedBox(height: 14),
@@ -660,10 +673,9 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                 borderRadius: BorderRadius.circular(20),
                 child: LinearProgressIndicator(
                   minHeight: 11,
-                  value: store.totalDoseCount == 0
+                  value: totalToday == 0
                       ? 0
-                      : (store.takenCount / store.totalDoseCount)
-                          .clamp(0.0, 1.0),
+                      : (takenToday / totalToday).clamp(0.0, 1.0),
                   backgroundColor: progressTrack,
                   color: pink,
                 )),
@@ -695,7 +707,10 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         else
           ...scheduleEntries.map((entry) => _doseTile(
               entry.medication, entry.time,
-              occurrenceUtc: entry.occurrenceUtc)),
+              occurrenceUtc: entry.occurrenceUtc,
+              record: historyIndex.recordFor(
+                  entry.medication.id, dayKey, entry.time,
+                  occurrenceUtc: entry.occurrenceUtc))),
       ],
     );
   }
@@ -804,9 +819,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         ]),
       );
 
-  Widget _doseTile(Medication m, String scheduledTime, {int? occurrenceUtc}) {
-    final record = store.recordFor(m, DateTime.now(), scheduledTime,
-        occurrenceUtc: occurrenceUtc);
+  Widget _doseTile(Medication m, String scheduledTime,
+      {int? occurrenceUtc, required DoseRecord? record}) {
     final isTaken = record?.status == 'taken';
     return Container(
       margin: const EdgeInsets.only(bottom: 10),
@@ -1247,17 +1261,13 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
           ifAbsent: () => 1);
     }
 
+    final historyIndex = DoseHistoryIndex(store.history);
     // Estima doses vencidas sem registro apenas a partir do primeiro registro
     // conhecido de cada medicamento, para evitar presumir horários anteriores.
     for (final medication in store.items) {
-      final medicationDates = store.history
-          .where((record) => record.medicationId == medication.id)
-          .map((record) => record.dateKey)
-          .toList()
-        ..sort();
-      final trackingStart = medicationDates.isEmpty
-          ? todayDate
-          : DateTime.parse(medicationDates.first);
+      final firstDate = historyIndex.firstDateFor(medication.id);
+      final trackingStart =
+          firstDate == null ? todayDate : DateTime.parse(firstDate);
       final start =
           trackingStart.isAfter(periodStart) ? trackingStart : periodStart;
       for (var day = start;
@@ -1266,7 +1276,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         final key = doseDateKey(day);
         if (hasHistoricalScheduleMismatchForDay(
           medication: medication,
-          records: store.history,
+          records: historyIndex.recordsOn(medication.id, key),
           dateKey: key,
         )) {
           // Há registros feitos na agenda antiga; não inventamos pendências
@@ -1284,7 +1294,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
               : DateTime.fromMillisecondsSinceEpoch(slot.occurrenceUtc!,
                   isUtc: true);
           if (!due.isBefore(today)) continue;
-          final record = store.recordFor(medication, day, slot.time,
+          final record = historyIndex.recordFor(medication.id, key, slot.time,
               occurrenceUtc: slot.occurrenceUtc);
           if (record != null) continue;
           byMedicationUnrecorded.update(medication.name, (value) => value + 1,
@@ -1363,8 +1373,9 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         byDayUnrecorded.values.fold<int>(0, (sum, value) => sum + value);
     // Adherence counts only doses expected by the schedule in force that
     // day: as-needed use and cycle pauses neither help nor hurt it.
+    final adherenceLookup = DoseAdherenceLookup(store.items);
     int counted(List<DoseRecord> records) =>
-        records.where(store.countsForAdherence).length;
+        records.where(adherenceLookup.counts).length;
     final countedTaken = counted(takenRecords);
     final totalDue = countedTaken +
         counted(skippedRecords) +
@@ -1779,33 +1790,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       );
 
   Future<void> _exportHistoryCsv() async {
-    final rows = <List<String>>[
-      [
-        'Data',
-        'Medicamento',
-        'Dose',
-        'Horário previsto',
-        'Horário real',
-        'Status'
-      ],
-      ...store.history.map((record) => [
-            record.dateKey,
-            record.medicationName,
-            record.amount,
-            record.scheduledTime,
-            record.takenAt == null
-                ? ''
-                : DateFormat('HH:mm').format(record.takenAt!),
-            record.status == 'taken'
-                ? 'Tomada'
-                : record.status == 'skipped'
-                    ? 'Pulada'
-                    : 'Esquecida',
-          ]),
-    ];
-    String quote(String value) => '"${value.replaceAll('"', '""')}"';
-    final csv = rows.map((row) => row.map(quote).join(';')).join('\r\n');
-    final bytes = Uint8List.fromList(utf8.encode('\uFEFF$csv'));
+    final bytes = buildHistoryCsv(store.history);
     await SharePlus.instance.share(ShareParams(
       files: [
         XFile.fromData(bytes,
@@ -1816,445 +1801,14 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   }
 
   Future<void> _exportHistoryPdf() async {
-    final document = pw.Document();
-    final now = DateTime.now();
-    final today = DateTime(now.year, now.month, now.day);
-    final reportStart = today.subtract(Duration(days: _reportDays - 1));
-    final startKey = doseDateKey(reportStart);
-    final endKey = doseDateKey(today);
-    final normalizedHistory = deduplicateDoseRecords(store.history);
-    final periodRecords = normalizedHistory
-        .where((record) =>
-            record.dateKey.compareTo(startKey) >= 0 &&
-            record.dateKey.compareTo(endKey) <= 0)
-        .toList()
-      ..sort((a, b) {
-        final dateOrder = b.dateKey.compareTo(a.dateKey);
-        if (dateOrder != 0) return dateOrder;
-        return a.scheduledTime.compareTo(b.scheduledTime);
-      });
-
-    final taken = periodRecords.where((r) => r.status == 'taken').length;
-    final skipped = periodRecords.where((r) => r.status == 'skipped').length;
-    final missed = periodRecords.where((r) => r.status == 'missed').length;
-    // Same rule as the screen: as-needed use and pauses do not count.
-    final counted = periodRecords.where(store.countsForAdherence).toList();
-    final total = counted.length;
-    final adherence = total == 0
-        ? 0.0
-        : counted.where((r) => r.status == 'taken').length / total * 100;
-    final suggestions = buildDoseTimeSuggestions(
-      medications: store.items,
-      records: periodRecords.where((r) => r.status == 'taken'),
+    final bytes = await buildHistoryPdf(
+      history: List.of(store.history),
+      medications: List.of(store.items),
+      now: DateTime.now(),
+      reportDays: _reportDays,
     );
-
-    const blush = pdf.PdfColor.fromInt(0xFFFFF3F7);
-    const deepPink = pdf.PdfColor.fromInt(0xFFAD356B);
-    const ink = pdf.PdfColor.fromInt(0xFF34232D);
-    const muted = pdf.PdfColor.fromInt(0xFF927985);
-    const white = pdf.PdfColor.fromInt(0xFFFFFFFF);
-    const softPink = pdf.PdfColor.fromInt(0xFFF8D7E5);
-    const borderRose = pdf.PdfColor.fromInt(0xFFF1D1DE);
-    const paleGreen = pdf.PdfColor.fromInt(0xFFEAF5EE);
-    const green = pdf.PdfColor.fromInt(0xFF397A55);
-    const paleAmber = pdf.PdfColor.fromInt(0xFFFFF3DB);
-    const amber = pdf.PdfColor.fromInt(0xFF93631C);
-    const paleRed = pdf.PdfColor.fromInt(0xFFFFE9E9);
-    const red = pdf.PdfColor.fromInt(0xFFAC4545);
-
-    pw.Widget metricCard(String label, String value, String detail,
-        pdf.PdfColor background, pdf.PdfColor accent) {
-      return pw.Expanded(
-        child: pw.Container(
-          padding: const pw.EdgeInsets.all(10),
-          decoration: pw.BoxDecoration(
-            color: background,
-            borderRadius: pw.BorderRadius.circular(13),
-            border: pw.Border.all(color: borderRose, width: 0.6),
-          ),
-          child: pw.Column(
-            crossAxisAlignment: pw.CrossAxisAlignment.start,
-            children: [
-              pw.Text(label,
-                  style: pw.TextStyle(
-                    color: muted,
-                    fontSize: 7,
-                    fontWeight: pw.FontWeight.bold,
-                  )),
-              pw.SizedBox(height: 5),
-              pw.Text(value,
-                  style: pw.TextStyle(
-                    color: accent,
-                    fontSize: 19,
-                    fontWeight: pw.FontWeight.bold,
-                  )),
-              pw.SizedBox(height: 3),
-              pw.Text(detail,
-                  style: const pw.TextStyle(color: muted, fontSize: 6.5)),
-            ],
-          ),
-        ),
-      );
-    }
-
-    pw.Widget sectionTitle(String title, String subtitle) => pw.Padding(
-          padding: const pw.EdgeInsets.only(bottom: 8),
-          child: pw.Column(
-            crossAxisAlignment: pw.CrossAxisAlignment.start,
-            children: [
-              pw.Text(title,
-                  style: pw.TextStyle(
-                    color: deepPink,
-                    fontSize: 12,
-                    fontWeight: pw.FontWeight.bold,
-                  )),
-              pw.SizedBox(height: 2),
-              pw.Text(subtitle,
-                  style: const pw.TextStyle(color: muted, fontSize: 7.5)),
-            ],
-          ),
-        );
-
-    final historyRows = periodRecords.map((record) {
-      final date = DateTime.tryParse(record.dateKey);
-      final status = switch (record.status) {
-        'taken' => 'Tomada',
-        'skipped' => 'Pulada',
-        'missed' => 'Esquecida',
-        _ => 'Sem confirmação',
-      };
-      return [
-        date == null ? record.dateKey : DateFormat('dd/MM/yy').format(date),
-        record.medicationName,
-        record.amount.isEmpty ? '—' : record.amount,
-        record.scheduledTime,
-        record.takenAt == null
-            ? '—'
-            : DateFormat('HH:mm').format(record.takenAt!),
-        status,
-      ];
-    }).toList();
-
-    document.addPage(pw.MultiPage(
-      pageFormat: pdf.PdfPageFormat.a4,
-      margin: const pw.EdgeInsets.fromLTRB(32, 34, 32, 42),
-      theme: pw.ThemeData.withFont(
-        base: pw.Font.helvetica(),
-        bold: pw.Font.helveticaBold(),
-      ),
-      header: (context) => pw.Container(
-        padding: const pw.EdgeInsets.only(bottom: 9),
-        decoration: const pw.BoxDecoration(
-          border:
-              pw.Border(bottom: pw.BorderSide(color: borderRose, width: 0.8)),
-        ),
-        child: pw.Row(
-          mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
-          children: [
-            pw.Text('MIAU REMÉDIOS',
-                style: pw.TextStyle(
-                  color: deepPink,
-                  fontSize: 9,
-                  fontWeight: pw.FontWeight.bold,
-                  letterSpacing: 1.2,
-                )),
-            pw.Text('RELATÓRIO DE ACOMPANHAMENTO',
-                style: const pw.TextStyle(color: muted, fontSize: 7)),
-          ],
-        ),
-      ),
-      footer: (context) => pw.Container(
-        alignment: pw.Alignment.centerRight,
-        padding: const pw.EdgeInsets.only(top: 8),
-        decoration: const pw.BoxDecoration(
-          border: pw.Border(top: pw.BorderSide(color: borderRose, width: 0.6)),
-        ),
-        child: pw.Text(
-          'Página ${context.pageNumber} de ${context.pagesCount}',
-          style: const pw.TextStyle(color: muted, fontSize: 7),
-        ),
-      ),
-      build: (context) => [
-        pw.Container(
-          width: double.infinity,
-          padding: const pw.EdgeInsets.all(19),
-          decoration: pw.BoxDecoration(
-            color: blush,
-            borderRadius: pw.BorderRadius.circular(18),
-            border: pw.Border.all(color: borderRose, width: 0.8),
-          ),
-          child: pw.Column(
-            crossAxisAlignment: pw.CrossAxisAlignment.start,
-            children: [
-              pw.Container(
-                padding:
-                    const pw.EdgeInsets.symmetric(horizontal: 9, vertical: 4),
-                decoration: pw.BoxDecoration(
-                  color: softPink,
-                  borderRadius: pw.BorderRadius.circular(20),
-                ),
-                child: pw.Text('RESUMO DE SAÚDE',
-                    style: pw.TextStyle(
-                      color: deepPink,
-                      fontSize: 7,
-                      fontWeight: pw.FontWeight.bold,
-                      letterSpacing: 0.8,
-                    )),
-              ),
-              pw.SizedBox(height: 10),
-              pw.Text('Seu tratamento, em perspectiva',
-                  style: pw.TextStyle(
-                      color: ink,
-                      fontSize: 19,
-                      fontWeight: pw.FontWeight.bold)),
-              pw.SizedBox(height: 5),
-              pw.Text(
-                '${DateFormat('dd/MM/yyyy').format(reportStart)} a ${DateFormat('dd/MM/yyyy').format(today)}  •  $_reportDays dias',
-                style: const pw.TextStyle(color: muted, fontSize: 8),
-              ),
-              pw.SizedBox(height: 4),
-              pw.Text(
-                'Gerado em ${DateFormat('dd/MM/yyyy às HH:mm').format(now)}',
-                style: const pw.TextStyle(color: muted, fontSize: 7.5),
-              ),
-            ],
-          ),
-        ),
-        pw.SizedBox(height: 15),
-        sectionTitle('Visão geral',
-            'Resumo dos registros encontrados no período selecionado'),
-        pw.Row(
-          crossAxisAlignment: pw.CrossAxisAlignment.stretch,
-          children: [
-            metricCard('ADESÃO REGISTRADA', '${adherence.toStringAsFixed(0)}%',
-                '$taken de $total doses', blush, deepPink),
-            pw.SizedBox(width: 7),
-            metricCard(
-                'TOMADAS', '$taken', 'Doses confirmadas', paleGreen, green),
-            pw.SizedBox(width: 7),
-            metricCard('PULADAS', '$skipped', 'Marcadas como puladas',
-                paleAmber, amber),
-            pw.SizedBox(width: 7),
-            metricCard('ESQUECIDAS', '$missed', 'Marcadas como esquecidas',
-                paleRed, red),
-          ],
-        ),
-        pw.SizedBox(height: 8),
-        pw.Container(
-          padding: const pw.EdgeInsets.symmetric(horizontal: 12, vertical: 9),
-          decoration: pw.BoxDecoration(
-            color: white,
-            borderRadius: pw.BorderRadius.circular(11),
-            border: pw.Border.all(color: borderRose, width: 0.7),
-          ),
-          child: pw.Row(children: [
-            pw.Expanded(
-                child: pw.Text('Total de doses com registro',
-                    style: const pw.TextStyle(color: muted, fontSize: 8))),
-            pw.Text('$total',
-                style: pw.TextStyle(
-                  color: ink,
-                  fontSize: 11,
-                  fontWeight: pw.FontWeight.bold,
-                )),
-          ]),
-        ),
-        pw.SizedBox(height: 17),
-        sectionTitle('Medicamentos cadastrados',
-            'Posologia e informações registradas no aplicativo'),
-        if (store.items.isEmpty)
-          pw.Text('Nenhum medicamento cadastrado.',
-              style: const pw.TextStyle(color: muted, fontSize: 9))
-        else
-          ...store.items.map((medication) => pw.Container(
-                margin: const pw.EdgeInsets.only(bottom: 7),
-                padding: const pw.EdgeInsets.all(11),
-                decoration: pw.BoxDecoration(
-                  color: white,
-                  borderRadius: pw.BorderRadius.circular(13),
-                  border: pw.Border.all(color: borderRose, width: 0.7),
-                ),
-                child: pw.Column(
-                  crossAxisAlignment: pw.CrossAxisAlignment.start,
-                  children: [
-                    pw.Text(medication.name,
-                        style: pw.TextStyle(
-                          color: deepPink,
-                          fontSize: 9,
-                          fontWeight: pw.FontWeight.bold,
-                        )),
-                    pw.SizedBox(height: 5),
-                    pw.Wrap(spacing: 5, runSpacing: 4, children: [
-                      pw.Container(
-                        padding: const pw.EdgeInsets.symmetric(
-                            horizontal: 7, vertical: 4),
-                        decoration: pw.BoxDecoration(
-                            color: blush,
-                            borderRadius: pw.BorderRadius.circular(8)),
-                        child: pw.Text('Dose: ${medication.amount}',
-                            style:
-                                const pw.TextStyle(color: ink, fontSize: 7.5)),
-                      ),
-                      pw.Container(
-                        padding: const pw.EdgeInsets.symmetric(
-                            horizontal: 7, vertical: 4),
-                        decoration: pw.BoxDecoration(
-                            color: blush,
-                            borderRadius: pw.BorderRadius.circular(8)),
-                        child: pw.Text(
-                            medication.isContinuous
-                                ? 'Intervalo contínuo: ${medication.currentVersion.intervalMinutes} min'
-                                : 'Horários: ${medication.times.join(' • ')}',
-                            style:
-                                const pw.TextStyle(color: ink, fontSize: 7.5)),
-                      ),
-                      if (medication.stockRemaining != null)
-                        pw.Container(
-                          padding: const pw.EdgeInsets.symmetric(
-                              horizontal: 7, vertical: 4),
-                          decoration: pw.BoxDecoration(
-                              color: blush,
-                              borderRadius: pw.BorderRadius.circular(8)),
-                          child: pw.Text(
-                              'Estoque: ${formatQuantity(medication.stockRemaining!)} ${medication.stockUnit}',
-                              style: const pw.TextStyle(
-                                  color: ink, fontSize: 7.5)),
-                        ),
-                    ]),
-                    if (medication.note.trim().isNotEmpty) ...[
-                      pw.SizedBox(height: 6),
-                      pw.Text('Observações: ${medication.note}',
-                          style:
-                              const pw.TextStyle(color: muted, fontSize: 7.5)),
-                    ],
-                  ],
-                ),
-              )),
-        if (suggestions.isNotEmpty) ...[
-          pw.SizedBox(height: 9),
-          sectionTitle('Padrões de horário observados',
-              'Médias calculadas a partir de pelo menos 3 doses tomadas e registradas'),
-          ...suggestions.map((suggestion) => pw.Container(
-                margin: const pw.EdgeInsets.only(bottom: 6),
-                padding: const pw.EdgeInsets.all(10),
-                decoration: pw.BoxDecoration(
-                  color: blush,
-                  borderRadius: pw.BorderRadius.circular(12),
-                  border: pw.Border.all(color: borderRose, width: 0.7),
-                ),
-                child: pw.Column(
-                  crossAxisAlignment: pw.CrossAxisAlignment.start,
-                  children: [
-                    pw.Text(suggestion.medication.name,
-                        style: pw.TextStyle(
-                          color: deepPink,
-                          fontSize: 8.5,
-                          fontWeight: pw.FontWeight.bold,
-                        )),
-                    pw.SizedBox(height: 4),
-                    pw.Text(
-                      'Programado: ${suggestion.scheduledTime}  •  Média registrada: ${suggestion.averageTakenTime}',
-                      style: const pw.TextStyle(color: ink, fontSize: 7.5),
-                    ),
-                    pw.Text('${suggestion.sampleCount} registros considerados',
-                        style: const pw.TextStyle(color: muted, fontSize: 7)),
-                    if (suggestion.conflictsWithExistingTime)
-                      pw.Text(
-                          'A média coincide com outro horário já cadastrado.',
-                          style: const pw.TextStyle(color: amber, fontSize: 7)),
-                  ],
-                ),
-              )),
-        ],
-        pw.SizedBox(height: 15),
-        sectionTitle('Histórico de doses',
-            'Data, dose prevista, horário registrado e situação'),
-        if (historyRows.isEmpty)
-          pw.Container(
-            padding: const pw.EdgeInsets.all(14),
-            decoration: pw.BoxDecoration(
-                color: blush, borderRadius: pw.BorderRadius.circular(12)),
-            child: pw.Text('Não há doses registradas neste período.',
-                style: const pw.TextStyle(color: muted, fontSize: 9)),
-          )
-        else
-          pw.Table(
-            border: pw.TableBorder(
-              horizontalInside:
-                  const pw.BorderSide(color: borderRose, width: 0.45),
-              bottom: const pw.BorderSide(color: borderRose, width: 0.7),
-            ),
-            columnWidths: const {
-              0: pw.FlexColumnWidth(1.05),
-              1: pw.FlexColumnWidth(1.8),
-              2: pw.FlexColumnWidth(1.25),
-              3: pw.FlexColumnWidth(0.72),
-              4: pw.FlexColumnWidth(0.72),
-              5: pw.FlexColumnWidth(0.9),
-            },
-            children: [
-              pw.TableRow(
-                decoration: const pw.BoxDecoration(color: softPink),
-                children:
-                    ['DATA', 'MEDICAMENTO', 'DOSE', 'PREV.', 'REAL', 'STATUS']
-                        .map((label) => pw.Padding(
-                              padding: const pw.EdgeInsets.symmetric(
-                                  horizontal: 4, vertical: 8),
-                              child: pw.Text(label,
-                                  style: pw.TextStyle(
-                                    color: deepPink,
-                                    fontSize: 6.5,
-                                    fontWeight: pw.FontWeight.bold,
-                                  )),
-                            ))
-                        .toList(),
-              ),
-              ...historyRows.asMap().entries.map((entry) => pw.TableRow(
-                    decoration: pw.BoxDecoration(
-                        color: entry.key.isEven ? white : blush),
-                    children: entry.value
-                        .map((value) => pw.Padding(
-                              padding: const pw.EdgeInsets.symmetric(
-                                  horizontal: 4, vertical: 7),
-                              child: pw.Text(value,
-                                  style: const pw.TextStyle(
-                                      color: ink, fontSize: 7)),
-                            ))
-                        .toList(),
-                  )),
-            ],
-          ),
-        pw.SizedBox(height: 15),
-        pw.Container(
-          padding: const pw.EdgeInsets.all(11),
-          decoration: pw.BoxDecoration(
-            color: blush,
-            borderRadius: pw.BorderRadius.circular(12),
-            border: pw.Border.all(color: borderRose, width: 0.6),
-          ),
-          child: pw.Column(
-            crossAxisAlignment: pw.CrossAxisAlignment.start,
-            children: [
-              pw.Text('Nota importante',
-                  style: pw.TextStyle(
-                    color: deepPink,
-                    fontSize: 8,
-                    fontWeight: pw.FontWeight.bold,
-                  )),
-              pw.SizedBox(height: 4),
-              pw.Text(
-                'Este documento reúne informações registradas pelo usuário no Miau Remédios. Não substitui receita, prontuário ou avaliação profissional. A porcentagem considera apenas doses com registro no período; doses sem registro não são classificadas automaticamente como esquecidas.',
-                style: const pw.TextStyle(
-                    color: muted, fontSize: 7, lineSpacing: 2),
-              ),
-            ],
-          ),
-        ),
-      ],
-    ));
-
     await Printing.sharePdf(
-      bytes: await document.save(),
+      bytes: bytes,
       filename: 'miau-remedios-relatorio.pdf',
     );
   }
