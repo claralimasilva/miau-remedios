@@ -592,8 +592,9 @@ class MedicationStore extends ChangeNotifier {
           'Este arquivo não é um backup válido do Miau Remédios.');
     }
     final restoredItems = (data['medications'] as List)
-        .map((entry) =>
-            Medication.fromJson(Map<String, dynamic>.from(entry as Map)))
+        .map((entry) => Medication.fromJson(
+            Map<String, dynamic>.from(entry as Map),
+            strictSchedules: true))
         .toList();
     final restoredHistory = (data['history'] as List)
         .map((entry) =>

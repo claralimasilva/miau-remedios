@@ -184,7 +184,9 @@ class Medication {
         'schedules': schedules.toJson(),
       };
 
-  factory Medication.fromJson(Map<String, dynamic> json) => Medication(
+  factory Medication.fromJson(Map<String, dynamic> json,
+          {bool strictSchedules = false}) =>
+      Medication(
         id: json['id'],
         name: json['name'],
         amount: json['amount'],
@@ -201,17 +203,23 @@ class Medication {
         unitsPerDose: (json['unitsPerDose'] as num?)?.toDouble() ?? 1.0,
         form: MedicationForm.fromStorage(json['form']),
         reminderMode: ReminderMode.fromStorage(json['reminderMode']),
-        schedules: _schedulesFromJson(json['schedules']),
+        schedules: _schedulesFromJson(json['schedules'],
+            strict: strictSchedules && json.containsKey('schedules')),
       );
 
   /// Invalid or missing schedules fall back to the legacy daily schedule
   /// built from `times`, so an unexpected file never hides a medication.
-  static ScheduleHistory? _schedulesFromJson(Object? raw) {
-    if (raw is! List || raw.isEmpty) return null;
+  static ScheduleHistory? _schedulesFromJson(Object? raw,
+      {bool strict = false}) {
+    if (raw is! List || raw.isEmpty) {
+      if (strict) throw const FormatException('Agenda inválida no backup.');
+      return null;
+    }
     try {
       return ScheduleHistory(raw.map((entry) =>
           ScheduleVersion.fromJson(Map<String, dynamic>.from(entry as Map))));
     } catch (_) {
+      if (strict) throw const FormatException('Agenda inválida no backup.');
       debugPrint('Agenda salva inválida; usando horários diários.');
       return null;
     }

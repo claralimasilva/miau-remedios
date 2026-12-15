@@ -354,6 +354,39 @@ void main() {
       expect(store.countsForAdherence(store.history.single), isFalse);
     });
 
+    test('late manual record keeps scheduled day and actual instant', () async {
+      final store = MedicationStore();
+      final planned = DateTime(2026, 1, 10);
+      final taken = DateTime(2026, 1, 11, 0, 15);
+      final daily = med(6, MedicationSchedule.daily(planned), times: ['23:00']);
+      store.items.add(daily);
+      expect(
+          await store.recordDose(daily, taken,
+              scheduledTime: '23:00', scheduledDateKey: '2026-01-10'),
+          isTrue);
+      expect(store.history.single.dateKey, '2026-01-10');
+      expect(store.history.single.takenAt, taken);
+      expect(
+          await store.recordDose(daily, taken,
+              scheduledTime: '23:00', scheduledDateKey: '2026-01-10'),
+          isFalse);
+      expect(store.history, hasLength(1));
+    });
+
+    test('invalid explicit schedule cannot overwrite existing backup data',
+        () async {
+      final store = MedicationStore();
+      store.items.add(med(1, MedicationSchedule.daily(DateTime(2026, 1, 1))));
+      final backup = store.createBackupData();
+      final row = (backup['medications'] as List).single as Map;
+      row['schedules'] = [
+        {'intervalMinutes': 480, 'intervalAnchor': 'invalid'}
+      ];
+      await expectLater(store.restoreBackupData(backup), throwsFormatException);
+      expect(store.items.single.id, 1);
+      expect(store.items.single.schedule.isDaily, isTrue);
+    });
+
     test('regular doses still earn coins', () async {
       final store = MedicationStore();
       final now = DateTime.now();
@@ -403,7 +436,7 @@ void main() {
               frequency: MedicationFrequency.monthly,
               start: DateTime(2026, 1, 31))));
       final backup = store.createBackupData();
-      expect(backup['schemaVersion'], 2);
+      expect(backup['schemaVersion'], 3);
 
       final other = MedicationStore();
       await other.restoreBackupData(

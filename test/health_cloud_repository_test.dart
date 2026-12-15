@@ -55,6 +55,31 @@ void main() {
     expect(await repository.read(), isNull);
   });
 
+  test('legacy encrypted v2 snapshot is still readable', () async {
+    final key = await HealthEnvelope.newKey();
+    final snapshot = {
+      'schemaVersion': 2,
+      'medications': <String, dynamic>{},
+      'history': <String, dynamic>{},
+      'preferences': <String, dynamic>{},
+    };
+    final envelope = await HealthEnvelope.seal(
+        {'revision': 1, 'snapshot': snapshot}, key, 'account-a');
+    final repository = HealthCloudRepository(
+      accountId: 'account-a',
+      key: key,
+      request: (_, __, ___) async => [
+        {
+          'user_id': 'account-a',
+          'app_id': 'miau-remedios',
+          'revision': 1,
+          'payload': envelope,
+        }
+      ],
+    );
+    expect((await repository.read())!.payload, snapshot);
+  });
+
   test('rejects a manipulated revision before returning any snapshot',
       () async {
     final key = await HealthEnvelope.newKey();
