@@ -75,11 +75,12 @@ AndroidNotificationDetails _alarmDetails({
 String _dosePayload(int medicationId, String time, String dateKey,
         {String kind = 'snooze',
         ReminderMode mode = ReminderMode.miau,
-        DateTime? snoozeAt}) =>
+        DateTime? snoozeAt, int? occurrenceUtc}) =>
     jsonEncode({
       'medicationId': medicationId,
       'scheduledTime': time,
       'dateKey': dateKey,
+      if (occurrenceUtc != null) 'occurrenceUtc': occurrenceUtc,
       'kind': kind,
       'reminderMode': mode.name,
       'alarmUi': 2,
@@ -130,6 +131,7 @@ void notificationBackgroundResponse(NotificationResponse response) async {
     if (medicationId == null || scheduledTime == null) return;
     final dateKey = data['dateKey'] as String? ??
         _inferDoseDateKey(scheduledTime, DateTime.now());
+    final occurrenceUtc = data['occurrenceUtc'] as int?;
 
     await configureLocalTimezone();
     final plugin = FlutterLocalNotificationsPlugin();
@@ -147,22 +149,22 @@ void notificationBackgroundResponse(NotificationResponse response) async {
             .where((m) => m.id == medicationId)
             .firstOrNull;
     if (saved == null ||
-        !saved.timesOn(DateTime.parse(dateKey)).contains(scheduledTime)) {
+        !saved.hasOccurrence(dateKey, scheduledTime, occurrenceUtc)) {
       return;
     }
     final records =
         jsonDecode(prefs.getString(MedicationStore._historyKey) ?? '[]')
             as List;
-    if (records.any((r) =>
-        r['medicationId'] == medicationId &&
-        r['dateKey'] == dateKey &&
-        r['scheduledTime'] == scheduledTime)) {
+    if (records.any((r) => DoseRecord.fromJson(Map<String, dynamic>.from(r as Map)).identity ==
+        doseIdentity(medicationId, dateKey, scheduledTime, occurrenceUtc))) {
       return;
     }
     final mode = saved.reminderMode;
     final at = tz.TZDateTime.now(tz.local).add(const Duration(minutes: 15));
+    final id = snoozeAlarmId(medicationId, scheduledTime, dateKey, occurrenceUtc: occurrenceUtc);
+    await NotificationService.ensurePendingCapacity(plugin, id);
     await plugin.zonedSchedule(
-      snoozeAlarmId(medicationId, scheduledTime, dateKey),
+      id,
       'Miau Remédios · Lembrete adiado',
       label == null
           ? 'Dose prevista para $scheduledTime'
@@ -170,11 +172,19 @@ void notificationBackgroundResponse(NotificationResponse response) async {
       at,
       NotificationDetails(android: _alarmDetails(mode: mode)),
       payload: _dosePayload(medicationId, scheduledTime, dateKey,
-          mode: mode, snoozeAt: at),
+          mode: mode, snoozeAt: at, occurrenceUtc: occurrenceUtc),
       androidScheduleMode: AndroidScheduleMode.exactAllowWhileIdle,
     );
   } catch (_) {
     debugPrint('Falha ao adiar dose pela notificação.');
+    try {
+      await FlutterLocalNotificationsPlugin().show(900000002,
+          'Miau Remédios · Adiamento não confirmado',
+          'Abra o app para conferir o lembrete. Utilize um aviso alternativo.',
+          NotificationDetails(android: _alarmDetails(withActions: false)));
+    } catch (_) {
+      debugPrint('Não foi possível exibir o aviso de falha.');
+    }
   }
 }
 
@@ -279,12 +289,13 @@ class NotificationService {
     if (id == null || medicationId == null || time == null) return;
     final date =
         data['dateKey'] as String? ?? _inferDoseDateKey(time, DateTime.now());
+    final occurrenceUtc = data['occurrenceUtc'] as int?;
     final medication =
         store.items.where((m) => m.id == medicationId).firstOrNull;
     if (medication == null ||
         !medication.reminderMode.isLoud ||
-        !medication.timesOn(DateTime.parse(date)).contains(time) ||
-        store.recordFor(medication, DateTime.parse(date), time) != null) {
+        !medication.hasOccurrence(date, time, occurrenceUtc) ||
+        store.recordFor(medication, DateTime.parse(date), time, occurrenceUtc: occurrenceUtc) != null) {
       await _alarmUiChannel.invokeMethod<void>('dismissDisplayed', id);
       return;
     }
@@ -292,7 +303,7 @@ class NotificationService {
       transitionDuration: Duration.zero,
       reverseTransitionDuration: Duration.zero,
       pageBuilder: (_, animation, secondaryAnimation) => _AlarmScreen(
-          id: id, medicationId: medicationId, time: time, dateKey: date),
+          id: id, medicationId: medicationId, time: time, dateKey: date, occurrenceUtc: occurrenceUtc),
     ));
   }
 
@@ -321,30 +332,49 @@ class NotificationService {
     Medication medication,
     String time,
     String dateKey,
-    int minutes,
+    int minutes, {int? occurrenceUtc}
   ) async {
     await initialize();
     await _scheduleSnoozeAt(medication, time, dateKey,
-        tz.TZDateTime.now(tz.local).add(Duration(minutes: minutes)));
+        tz.TZDateTime.now(tz.local).add(Duration(minutes: minutes)), occurrenceUtc: occurrenceUtc);
   }
 
   static Future<void> _scheduleSnoozeAt(
     Medication medication,
     String time,
     String dateKey,
-    tz.TZDateTime at,
+    tz.TZDateTime at, {int? occurrenceUtc}
   ) async {
+    final id = snoozeAlarmId(medication.id, time, dateKey, occurrenceUtc: occurrenceUtc);
+    await ensurePendingCapacity(notifications, id);
     await notifications.zonedSchedule(
-      snoozeAlarmId(medication.id, time, dateKey),
+      id,
       'Miau Remédios · Lembrete adiado',
       '${medication.name} · ${medication.amount} · horário previsto $time',
       at,
       NotificationDetails(
           android: _alarmDetails(mode: medication.reminderMode)),
       payload: _dosePayload(medication.id, time, dateKey,
-          mode: medication.reminderMode, snoozeAt: at),
+          mode: medication.reminderMode, snoozeAt: at, occurrenceUtc: occurrenceUtc),
       androidScheduleMode: AndroidScheduleMode.exactAllowWhileIdle,
     );
+  }
+
+  /// Count all plugin alarms, not only the ones in the current plan.
+  /// The remaining 100 slots below the commonly observed Android limit are
+  /// reserved for native widget/maintenance work and platform variance.
+  static Future<void> ensurePendingCapacity(
+      FlutterLocalNotificationsPlugin plugin, int id) async {
+    final pending = await plugin.pendingNotificationRequests();
+    if (!pending.any((p) => p.id == id) && pending.length >= defaultAlarmBudget) {
+      throw StateError('Limite global de lembretes atingido; nenhum novo alarme foi confirmado.');
+    }
+  }
+
+  static Future<int> reservedPendingCount() async {
+    await initialize();
+    final pending = await notifications.pendingNotificationRequests();
+    return pending.where((p) => !isManagedAlarmId(p.id)).length;
   }
 
   /// Makes the scheduled alarms match [medications] and [history]:
@@ -384,22 +414,29 @@ class NotificationService {
       );
     }
     final handled = {
-      for (final record in history)
-        '${record.medicationId}:${record.dateKey}:${record.scheduledTime}'
+      for (final record in history) record.identity
     };
+    final pending = await notifications.pendingNotificationRequests();
     final plan = planAlarms(
       medications: [
         for (final m in medications) m.toAlarmMedication(DateTime.now())
       ],
       handled: handled,
       now: tz.TZDateTime.now(tz.local),
+      reservedPending: pending.where((p) => !isManagedAlarmId(p.id)).length,
     );
     final desired = {for (final alarm in plan.alarms) alarm.id: alarm};
-    final pending = await notifications.pendingNotificationRequests();
     final pendingPayload = {for (final p in pending) p.id: p.payload};
 
     final modes = {for (final m in medications) m.id: m.reminderMode};
     var failures = 0;
+    // At capacity, reclaim only obsolete managed IDs before adding new ones.
+    // Prioritize main alarms; never evict a retained snooze or a wanted alarm.
+    final reclaimable = pending.where((p) =>
+        isManagedAlarmId(p.id) && !desired.containsKey(p.id)).toList()
+      ..sort((a, b) => (b.id >= followUpIdStart ? 1 : 0)
+          .compareTo(a.id >= followUpIdStart ? 1 : 0));
+    final reclaimed = <int>{};
     for (final alarm in plan.alarms) {
       final selected =
           modes[alarm.payload['medicationId']] ?? ReminderMode.miau;
@@ -412,6 +449,13 @@ class NotificationService {
           {...alarm.payload, 'reminderMode': mode.name, 'alarmUi': 2});
       if (pendingPayload[alarm.id] == payload) continue;
       try {
+        final current = await notifications.pendingNotificationRequests();
+        if (!current.any((p) => p.id == alarm.id) && current.length >= defaultAlarmBudget && reclaimable.isNotEmpty) {
+          final stale = reclaimable.removeAt(0);
+          await notifications.cancel(stale.id);
+          reclaimed.add(stale.id);
+        }
+        await ensurePendingCapacity(notifications, alarm.id);
         await notifications.zonedSchedule(
           alarm.id,
           alarm.title,
@@ -431,7 +475,9 @@ class NotificationService {
     }
     if (failures > 0) {
       // Keep whatever is still scheduled; a later reconciliation retries.
-      lastPlan.value = plan;
+      lastPlan.value = AlarmPlan(alarms: plan.alarms, windowDays: plan.windowDays,
+          droppedMain: plan.droppedMain + failures, droppedFollowUps: plan.droppedFollowUps,
+          coveredUntil: null);
       throw StateError('Não foi possível agendar $failures lembrete(s).');
     }
 
@@ -450,14 +496,14 @@ class NotificationService {
       if (isSnoozeAlarmId(id)) {
         // A snooze stays until its dose is handled or its medication removed.
         if (medicationId == null) return false;
-        final key =
-            '$medicationId:${data?['dateKey']}:${data?['scheduledTime']}';
+        final utc = data?['occurrenceUtc'] as int?;
+        final key = doseIdentity(medicationId, data?['dateKey'] as String? ?? '', data?['scheduledTime'] as String? ?? '', utc);
         final medication =
             medications.where((m) => m.id == medicationId).firstOrNull;
         final date = DateTime.tryParse(data?['dateKey'] as String? ?? '');
         return medication == null ||
             date == null ||
-            !medication.timesOn(date).contains(data?['scheduledTime']) ||
+            !medication.hasOccurrence(data?['dateKey'] as String, data?['scheduledTime'] as String? ?? '', utc) ||
             handled.contains(key);
       }
       // Managed ranges, plus alarms of older versions identified by payload.
@@ -465,6 +511,7 @@ class NotificationService {
     }
 
     for (final request in pending) {
+      if (reclaimed.contains(request.id)) continue;
       if (obsolete(request.id, request.payload)) {
         await notifications.cancel(request.id);
       } else if (isSnoozeAlarmId(request.id)) {
@@ -480,7 +527,7 @@ class NotificationService {
               at.isAfter(DateTime.now()) &&
               data['reminderMode'] != med.reminderMode.name) {
             await _scheduleSnoozeAt(med, data['scheduledTime'] as String,
-                data['dateKey'] as String, tz.TZDateTime.from(at, tz.local));
+                data['dateKey'] as String, tz.TZDateTime.from(at, tz.local), occurrenceUtc: data['occurrenceUtc'] as int?);
           }
         } catch (_) {
           debugPrint(
@@ -522,7 +569,7 @@ class NotificationService {
         final dateKey = data['dateKey'] as String? ??
             _inferDoseDateKey(time, DateTime.now());
         if (!activeIds.contains(medicationId) ||
-            handled.contains('$medicationId:$dateKey:$time')) {
+            handled.contains(doseIdentity(medicationId, dateKey, time, data['occurrenceUtc'] as int?))) {
           // Cancel only the displayed notification if its ID is scheduled again.
           if (desired.containsKey(id)) {
             try {
@@ -615,6 +662,7 @@ class NotificationService {
     // ID zero is reserved for tests, outside all medication alarm ranges.
     final request = ReminderTestRequest(mode);
     await notifications.cancel(ReminderTestRequest.notificationId);
+    await ensurePendingCapacity(notifications, ReminderTestRequest.notificationId);
     await notifications.zonedSchedule(
       ReminderTestRequest.notificationId,
       'Miau Remédios · Teste',

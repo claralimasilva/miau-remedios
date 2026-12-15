@@ -110,11 +110,6 @@ class Medication {
     return slotsOn(local).any((s) => s.occurrenceUtc == occurrenceUtc);
   }
 
-  /// Never guess an instant for an old record whose source timezone is unknown.
-  int? uniqueOccurrenceUtc(DateTime day, String time) {
-    final matches = slotsOn(day).where((slot) => slot.time == time).toList();
-    return matches.length == 1 ? matches.single.occurrenceUtc : null;
-  }
 
   /// Slots of [day] that count for adherence; pauses and as-needed never do.
   List<String> countedTimesOn(DateTime day) =>

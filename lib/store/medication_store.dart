@@ -519,8 +519,10 @@ class MedicationStore extends ChangeNotifier {
       final day = DateTime(now.year, now.month, now.day + offset);
       ({Medication medication, DateTime day, String time})? best;
       for (final medication in items) {
-        for (final time in medication.timesOn(day)) {
-          if (offset == 0 && time.compareTo(nowTime) <= 0) continue;
+        for (final slot in medication.slotsOn(day)) {
+          final time = slot.time;
+          if (slot.occurrenceUtc != null ? slot.occurrenceUtc! <= now.millisecondsSinceEpoch :
+              offset == 0 && time.compareTo(nowTime) <= 0) continue;
           if (best == null || time.compareTo(best.time) < 0) {
             best = (medication: medication, day: day, time: time);
           }

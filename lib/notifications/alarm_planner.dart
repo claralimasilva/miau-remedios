@@ -176,7 +176,7 @@ AlarmPlan planAlarms({
   int windowDays = defaultWindowDays,
   int reservedPending = 0,
 }) {
-  budget = (budget - reservedPending).clamp(0, defaultAlarmBudget);
+  budget = (budget - reservedPending).clamp(0, defaultAlarmBudget).toInt();
   final location = now.location;
   final today = DateTime(now.year, now.month, now.day);
   DateTime dayAt(int offset) =>

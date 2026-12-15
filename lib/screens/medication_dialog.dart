@@ -440,7 +440,7 @@ class _MedicationDialogState extends State<MedicationDialog> {
               onPressed: () => Navigator.pop(context), child: Text('Cancelar')),
           FilledButton(
             style: FilledButton.styleFrom(backgroundColor: pink),
-            onPressed: () {
+            onPressed: () async {
               final stockText = stockRemaining.text.trim();
               double? parseQuantity(String value) =>
                   double.tryParse(value.trim().replaceAll(',', '.'));
@@ -526,6 +526,15 @@ class _MedicationDialogState extends State<MedicationDialog> {
                   candidate,
                 ];
                 final planNow = tz.TZDateTime.now(tz.local);
+                int reserved;
+                try {
+                  reserved = await NotificationService.reservedPendingCount();
+                } catch (_) {
+                  // A platform without a notification plugin (e.g. widget tests)
+                  // still uses the conservative minimum window check.
+                  reserved = 0;
+                }
+                if (!mounted) return;
                 final preview = planAlarms(
                   medications: [
                     for (final medication in proposed)
@@ -534,6 +543,7 @@ class _MedicationDialogState extends State<MedicationDialog> {
                   handled: const <String>{},
                   now: planNow,
                   windowDays: minimumWindowDays,
+                  reservedPending: reserved,
                 );
                 if (!preview.complete) {
                   setState(() => validationError =
