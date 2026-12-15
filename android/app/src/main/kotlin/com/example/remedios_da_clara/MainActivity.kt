@@ -7,6 +7,7 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.view.Gravity
+import android.view.View
 import android.view.ViewGroup
 import android.widget.Button
 import android.widget.LinearLayout
@@ -39,6 +40,10 @@ class MainActivity : FlutterActivity() {
     private var playingTest = false
     private var activityVisible = false
     private var lockCover: LinearLayout? = null
+    private var previousAccessibility: Int? = null
+    private var previousFocusability: Int? = null
+    private var coverAddedSecureFlag = false
+    private var lockedSnoozeUnavailable = false
     private val handler = Handler(Looper.getMainLooper())
 
     private fun deviceLocked(): Boolean =
@@ -102,6 +107,14 @@ class MainActivity : FlutterActivity() {
         val cover = lockCover ?: return
         (cover.parent as? ViewGroup)?.removeView(cover)
         lockCover = null
+        findViewById<ViewGroup>(android.R.id.content)?.let { content ->
+            previousAccessibility?.let { content.importantForAccessibility = it }
+            previousFocusability?.let { content.descendantFocusability = it }
+        }
+        previousAccessibility = null
+        previousFocusability = null
+        if (coverAddedSecureFlag) window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        coverAddedSecureFlag = false
     }
 
     private val refreshCover = object : Runnable {
@@ -131,9 +144,21 @@ class MainActivity : FlutterActivity() {
             setBackgroundColor(Color.rgb(255, 243, 247))
             isClickable = true
             isFocusable = true
+            // Prevent keyboard navigation and accessibility services from
+            // reading the Flutter surface behind the generic lock screen.
+            findViewById<ViewGroup>(android.R.id.content)?.let { content ->
+                previousAccessibility = content.importantForAccessibility
+                previousFocusability = content.descendantFocusability
+                content.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
+                content.descendantFocusability = ViewGroup.FOCUS_BLOCK_DESCENDANTS
+            }
+            coverAddedSecureFlag =
+                (window.attributes.flags and WindowManager.LayoutParams.FLAG_SECURE) == 0
+            if (coverAddedSecureFlag) window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
             root.addView(this, ViewGroup.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
             lockCover = this
+            requestFocus()
         }
         cover.bringToFront()
         cover.removeAllViews()
@@ -153,7 +178,7 @@ class MainActivity : FlutterActivity() {
                 })
             }
             addControl("Desligar alarme", null)
-            if (!playingTest) {
+            if (!playingTest && !lockedSnoozeUnavailable) {
                 for (minutes in listOf(5, 10, 15)) {
                     addControl("Adiar $minutes min", minutes)
                 }
@@ -212,6 +237,7 @@ class MainActivity : FlutterActivity() {
         playingId = null
         pendingAlarmId = null
         playingTest = false
+        lockedSnoozeUnavailable = false
         handler.removeCallbacks(pendingTimeout)
         // Cover the app BEFORE removing the lock-screen window flags.
         if (lockCover != null) renderCover(false)
@@ -257,6 +283,7 @@ class MainActivity : FlutterActivity() {
                             player.isLooping = true
                             player.start()
                             playingId = id
+                            lockedSnoozeUnavailable = false
                             playingTest = call.argument<Boolean>("test") == true
                             pendingAlarmId = null
                             handler.removeCallbacks(pendingTimeout)
@@ -272,9 +299,11 @@ class MainActivity : FlutterActivity() {
                         "stop" -> { stopAlarmUi(); result.success(null) }
                         "lockedError" -> {
                             if (lockCover != null && playingId != null) {
+                                lockedSnoozeUnavailable =
+                                    call.argument<Boolean>("unavailable") == true
                                 renderCover(true)
                                 lockCover?.addView(TextView(this).apply {
-                                    text = call.arguments as? String ?: "Não foi possível adiar."
+                                    text = call.argument<String>("message") ?: "Não foi possível adiar."
                                     gravity = Gravity.CENTER
                                     setTextColor(Color.rgb(76, 35, 55))
                                 })
