@@ -302,7 +302,7 @@ class MedicationStore extends ChangeNotifier {
         !current.hasOccurrence(dateKey, scheduledTime, occurrenceUtc) ||
         recordFor(current, date, scheduledTime, occurrenceUtc: occurrenceUtc) !=
             null) {
-      throw StateError('Esta dose não está mais pendente.');
+      throw const SnoozeFailure(SnoozeFailureKind.notPending);
     }
     await NotificationService.scheduleSnooze(
         current, scheduledTime, dateKey, minutes,
