@@ -137,14 +137,18 @@ void notificationBackgroundResponse(NotificationResponse response) async {
             .where((m) => m.id == medicationId)
             .firstOrNull;
     if (saved == null ||
-        !saved.timesOn(DateTime.parse(dateKey)).contains(scheduledTime)) return;
+        !saved.timesOn(DateTime.parse(dateKey)).contains(scheduledTime)) {
+      return;
+    }
     final records =
         jsonDecode(prefs.getString(MedicationStore._historyKey) ?? '[]')
             as List;
     if (records.any((r) =>
         r['medicationId'] == medicationId &&
         r['dateKey'] == dateKey &&
-        r['scheduledTime'] == scheduledTime)) return;
+        r['scheduledTime'] == scheduledTime)) {
+      return;
+    }
     final mode = saved.reminderMode;
     final at = tz.TZDateTime.now(tz.local).add(const Duration(minutes: 15));
     await plugin.zonedSchedule(

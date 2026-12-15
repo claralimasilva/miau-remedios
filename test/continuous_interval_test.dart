@@ -55,8 +55,8 @@ void main() {
     );
     final history = ScheduleHistory([old]).withVersion(next);
     expect(history.timesOn(DateTime(2026, 12, 14)), ['09:00']);
-    expect(history.timesOn(DateTime(2026, 12, 16)), ['05:00', '12:00', '19:00']);
+    expect(
+        history.timesOn(DateTime(2026, 12, 16)), ['05:00', '12:00', '19:00']);
     expect(history.timesOn(DateTime(2026, 12, 17)), isEmpty);
   });
-
 }
