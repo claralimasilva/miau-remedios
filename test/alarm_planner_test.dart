@@ -70,6 +70,22 @@ void main() {
         '${watch.elapsedMicroseconds} us');
   });
 
+  test('full budget counts omitted follow-ups without scheduling them', () {
+    final now = tz.TZDateTime(saoPaulo, 2026, 12, 14, 7);
+    final medications = [daily(1, ['08:00'])];
+    final full = planAlarms(
+        medications: medications, handled: {}, now: now, budget: 1,
+        windowDays: 1);
+    final ample = planAlarms(
+        medications: medications, handled: {}, now: now, budget: 30,
+        windowDays: 1);
+    expect(full.alarms.map((a) => a.kind), [AlarmKind.daily]);
+    expect(full.droppedFollowUps, 4);
+    expect(full.droppedFollowUps,
+        ample.alarms.where((a) => a.kind == AlarmKind.followUp).length);
+    expect(ample.droppedFollowUps, 0);
+  });
+
   group('alarm ids', () {
     test('keep the ranges used by earlier versions', () {
       // Values computed by 1.0.35 for the same inputs.
