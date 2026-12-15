@@ -129,7 +129,7 @@ void main() {
     ]);
     expect(http.requests[2].headers['Authorization'], 'Bearer rec');
     expect(http.requests.last.uri.queryParameters['grant_type'], 'password');
-    expect(http.requests.last.body,
+    expect(jsonDecode(http.requests.last.body!),
         {'email': emailA, 'password': 'nova-senha-ficticia'});
     final stored =
         jsonDecode(storage.values['miau_remedios_account_v1']!) as Map;
