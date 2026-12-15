@@ -117,7 +117,8 @@ class HealthVault {
         revision is! int ||
         revision < 1 ||
         decoded['snapshot'] is! Map ||
-        (decoded['snapshot'] as Map)['schemaVersion'] != 2) {
+        !HealthSnapshot.supportsSnapshotVersion(
+            (decoded['snapshot'] as Map)['schemaVersion'])) {
       throw const FormatException('Checkpoint inválido.');
     }
     return (

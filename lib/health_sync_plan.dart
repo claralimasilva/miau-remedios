@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'health_merge.dart';
+import 'health_snapshot.dart';
 
 class HealthSyncPlan {
   const HealthSyncPlan({required this.payload, required this.conflicts});
@@ -21,11 +22,13 @@ class HealthSyncPlan {
     required Map<String, dynamic> remote,
   }) {
     for (final snapshot in [base, local, remote]) {
-      if (snapshot['schemaVersion'] != 2) {
+      if (!HealthSnapshot.supportsSnapshotVersion(snapshot['schemaVersion'])) {
         throw const FormatException('Versão incompatível.');
       }
     }
-    final payload = <String, dynamic>{'schemaVersion': 2};
+    final payload = <String, dynamic>{
+      'schemaVersion': HealthSnapshot.currentSchemaVersion,
+    };
     final conflicts = <String>{};
     for (final group in ['medications', 'history']) {
       final result = mergeHealthRecords(

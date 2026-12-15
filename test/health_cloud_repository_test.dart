@@ -32,7 +32,7 @@ void main() {
       },
     );
     final snapshot = <String, dynamic>{
-      'schemaVersion': 2,
+      'schemaVersion': 3,
       'medications': {
         '1': {'name': 'private-name'}
       },
@@ -42,6 +42,11 @@ void main() {
     expect(await repository.read(), isNull);
     expect(await repository.write(snapshot, expectedRevision: null), 1);
     expect((await repository.read())!.payload, snapshot);
+    await expectLater(
+        repository.write({...snapshot, 'schemaVersion': 2},
+            expectedRevision: 1),
+        throwsFormatException);
+    expect((await repository.read())!.revision, 1);
     expect(await repository.write(snapshot, expectedRevision: 1), 2);
     await expectLater(repository.delete(expectedRevision: 1),
         throwsA(isA<HealthCloudConflict>()));

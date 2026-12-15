@@ -68,4 +68,4 @@ Todas as notificações usam visibilidade **privada** e título genérico ("Miau
   - lembretes: a partir de 1B.
 - **Widget:** o Flutter grava `widget_occurrences_v1` (7 dias de doses já calculadas e os IDs a cancelar). O Kotlin só lê esses dados, nunca calcula agenda.
 - **Segundo plano:** `AlarmReconcileReceiver.kt` sobe um `FlutterEngine` sem interface no ponto de entrada Dart `miauBackgroundReconcile`.
-- **Backup:** `schemaVersion` 2 guarda `schedules` em cada medicamento. A versão 1 continua sendo restaurada como agenda diária.
+- **Backup:** `schemaVersion` 3 exige clientes que entendem intervalos contínuos e guarda `schedules` em cada medicamento. Versões 1 e 2 continuam importáveis; a versão 1 é restaurada como agenda diária. A Conta Miau lê snapshots 2/3, mas grava somente 3. Clientes antigos rejeitam snapshots 3 e não devem sincronizar após a atualização. O formato não altera o consentimento de backup de saúde nem migra os IDs legados de doses.

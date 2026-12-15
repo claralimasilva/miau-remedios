@@ -564,8 +564,8 @@ class MedicationStore extends ChangeNotifier {
 
   Map<String, dynamic> createBackupData() => {
         'format': 'miau-remedios-backup',
-        // 2: medications carry `schedules`. Version 1 files still restore.
-        'schemaVersion': 2,
+        // v3 requires interval-aware clients; legacy v1/v2 still restore.
+        'schemaVersion': HealthSnapshot.currentSchemaVersion,
         'exportedAt': DateTime.now().toIso8601String(),
         'medications': items.map((item) => item.toJson()).toList(),
         'history': history.map((record) => record.toJson()).toList(),
@@ -581,7 +581,8 @@ class MedicationStore extends ChangeNotifier {
   Future<void> restoreBackupData(Map<String, dynamic> data,
       {bool requireAlarmSuccess = false}) async {
     if (data['format'] != 'miau-remedios-backup' ||
-        !const [1, 2].contains(data['schemaVersion']) ||
+        !const [1, 2, HealthSnapshot.currentSchemaVersion]
+            .contains(data['schemaVersion']) ||
         data['medications'] is! List ||
         data['history'] is! List) {
       throw const FormatException(

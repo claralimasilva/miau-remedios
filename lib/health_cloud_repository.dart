@@ -1,6 +1,7 @@
 import 'package:cryptography/cryptography.dart';
 
 import 'health_envelope.dart';
+import 'health_snapshot.dart';
 
 typedef HealthCloudRequest = Future<List<Map<String, dynamic>>> Function(
   String method,
@@ -103,7 +104,8 @@ class HealthCloudRepository {
     }
     if (decoded['revision'] != revision ||
         decoded['snapshot'] is! Map ||
-        (decoded['snapshot'] as Map)['schemaVersion'] != 2) {
+        !HealthSnapshot.supportsSnapshotVersion(
+            (decoded['snapshot'] as Map)['schemaVersion'])) {
       throw const FormatException('Revisão ou formato incompatível.');
     }
     return HealthCloudBackup(
@@ -118,7 +120,7 @@ class HealthCloudRepository {
     Map<String, dynamic> snapshot, {
     required int? expectedRevision,
   }) async {
-    if (snapshot['schemaVersion'] != 2 ||
+    if (snapshot['schemaVersion'] != HealthSnapshot.currentSchemaVersion ||
         (expectedRevision != null && expectedRevision < 1)) {
       throw const FormatException('Backup inválido.');
     }

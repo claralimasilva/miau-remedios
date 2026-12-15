@@ -82,7 +82,7 @@ void main() {
     );
     final remote = (await service.previewRestore())!;
     await service.restore(remote);
-    expect(local, {...legacy('remote'), 'schemaVersion': 2});
+    expect(local, {...legacy('remote'), 'schemaVersion': 3});
     expect(vault.journal, legacy('local'));
     expect(vault.saved?.revision, 1);
   });
