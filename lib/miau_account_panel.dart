@@ -193,6 +193,7 @@ class _MiauAccountPanelState extends State<MiauAccountPanel> {
     final first = await _form('Recuperar senha',
         intro: 'Enviaremos um código para o e-mail da Conta Miau.',
         fields: const [_emailField],
+        initial: {'email': account.pendingConfirmationEmail ?? ''},
         confirm: 'Enviar código');
     if (!mounted || first == null) return;
     final email = first['email']!.trim();
@@ -213,8 +214,7 @@ class _MiauAccountPanelState extends State<MiauAccountPanel> {
         confirm: 'Alterar senha');
     if (!mounted || second == null) return;
     await _run(() async {
-      await account.verifyRecoveryCode(email, second['code']!);
-      await account.updatePassword(second['password']!);
+      await account.recoverPassword(email, second['code']!, second['password']!);
       return 'Senha alterada. Conta Miau conectada.';
     });
   }
