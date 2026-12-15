@@ -52,8 +52,8 @@ class MedicationStore extends ChangeNotifier {
       final prefs = await SharedPreferences.getInstance();
       await prefs.reload(); // Lê também alterações feitas pelo widget nativo.
       profileName = prefs.getString(_profileKey) ?? '';
-      defaultReminderMode = ReminderMode.fromStorage(
-          prefs.getString('default_reminder_mode'));
+      defaultReminderMode =
+          ReminderMode.fromStorage(prefs.getString('default_reminder_mode'));
       themePreference = prefs.getString(_themeKey) ?? 'system';
       coins = prefs.getInt(_coinsKey) ?? 0;
       ownedItems = (prefs.getStringList(_ownedKey) ?? ['default']).toSet();

@@ -480,7 +480,6 @@ class _MedicationDialogState extends State<MedicationDialog> {
       );
 }
 
-
 /// The suggestion is a draft only; the medication form still needs saving.
 class _IntervalDialog extends StatefulWidget {
   const _IntervalDialog({required this.prefs});
@@ -579,7 +578,9 @@ class _IntervalDialogState extends State<_IntervalDialog> {
                 'Escolha um intervalo que divida 24 horas exatamente e horários de sono distintos. Outros intervalos ainda não são suportados pela agenda diária.')
           else ...[
             Text(
-              suggestion.minutes.map((value) => formatTimeOfDay(asTime(value))).join(' · '),
+              suggestion.minutes
+                  .map((value) => formatTimeOfDay(asTime(value)))
+                  .join(' · '),
               style: const TextStyle(fontWeight: FontWeight.bold),
             ),
             Text(suggestion.duringSleep == 0
@@ -587,7 +588,8 @@ class _IntervalDialogState extends State<_IntervalDialog> {
                 : '${suggestion.duringSleep} dose(s) no horário de sono. Não é possível evitar todas mantendo o intervalo.'),
           ],
           const SizedBox(height: 8),
-          const Text('Não altere os horários de um tratamento já iniciado sem confirmar com o profissional que o orientou.'),
+          const Text(
+              'Não altere os horários de um tratamento já iniciado sem confirmar com o profissional que o orientou.'),
         ]),
       ),
       actions: [
@@ -602,7 +604,8 @@ class _IntervalDialogState extends State<_IntervalDialog> {
                   await widget.prefs.setInt('reminder_wake_minute', wake);
                   await widget.prefs.setInt('reminder_sleep_minute', sleep);
                   if (context.mounted) {
-                    Navigator.pop(context, suggestion.minutes.map(asTime).toList());
+                    Navigator.pop(
+                        context, suggestion.minutes.map(asTime).toList());
                   }
                 },
           child: const Text('Aplicar horários'),

@@ -33,29 +33,29 @@ AndroidNotificationDetails _alarmDetails({
 }) {
   final sound = _reminderSound(mode);
   return AndroidNotificationDetails(
-      _reminderChannel(mode),
-      mode == ReminderMode.miau ? 'Alarmes de medicamentos' : mode.label,
-      channelDescription: 'Lembretes de medicamentos',
-      importance: Importance.max,
-      priority: Priority.high,
-      playSound: sound != null,
-      sound: sound == null ? null : RawResourceAndroidNotificationSound(sound),
-      enableVibration: true,
-      vibrationPattern: Int64List.fromList([0, 260, 140, 260]),
-      audioAttributesUsage: mode.isLoud
-          ? AudioAttributesUsage.alarm
-          : AudioAttributesUsage.notification,
-      category: mode.isLoud
-          ? AndroidNotificationCategory.alarm
-          : AndroidNotificationCategory.reminder,
-      // FLAG_INSISTENT: Android repeats the sound until the notification
-      // is cancelled or the notification shade is opened.
-      additionalFlags: mode.isLoud ? Int32List.fromList([4]) : null,
-      visibility: NotificationVisibility.private,
-      ticker: 'Miau Remédios · Lembrete',
-      icon: 'ic_stat_miau',
-      actions: withActions ? NotificationService._doseActions : null,
-    );
+    _reminderChannel(mode),
+    mode == ReminderMode.miau ? 'Alarmes de medicamentos' : mode.label,
+    channelDescription: 'Lembretes de medicamentos',
+    importance: Importance.max,
+    priority: Priority.high,
+    playSound: sound != null,
+    sound: sound == null ? null : RawResourceAndroidNotificationSound(sound),
+    enableVibration: true,
+    vibrationPattern: Int64List.fromList([0, 260, 140, 260]),
+    audioAttributesUsage: mode.isLoud
+        ? AudioAttributesUsage.alarm
+        : AudioAttributesUsage.notification,
+    category: mode.isLoud
+        ? AndroidNotificationCategory.alarm
+        : AndroidNotificationCategory.reminder,
+    // FLAG_INSISTENT: Android repeats the sound until the notification
+    // is cancelled or the notification shade is opened.
+    additionalFlags: mode.isLoud ? Int32List.fromList([4]) : null,
+    visibility: NotificationVisibility.private,
+    ticker: 'Miau Remédios · Lembrete',
+    icon: 'ic_stat_miau',
+    actions: withActions ? NotificationService._doseActions : null,
+  );
 }
 
 /// Payload for a dose notification. It carries identifiers only: the name
@@ -221,8 +221,10 @@ class NotificationService {
       'Miau Remédios · Lembrete adiado',
       '${medication.name} · ${medication.amount} · horário previsto $time',
       tz.TZDateTime.now(tz.local).add(Duration(minutes: minutes)),
-      NotificationDetails(android: _alarmDetails(mode: medication.reminderMode)),
-      payload: _dosePayload(medication.id, time, dateKey, mode: medication.reminderMode),
+      NotificationDetails(
+          android: _alarmDetails(mode: medication.reminderMode)),
+      payload: _dosePayload(medication.id, time, dateKey,
+          mode: medication.reminderMode),
       androidScheduleMode: AndroidScheduleMode.exactAllowWhileIdle,
     );
   }
@@ -281,7 +283,8 @@ class NotificationService {
     final modes = {for (final m in medications) m.id: m.reminderMode};
     var failures = 0;
     for (final alarm in plan.alarms) {
-      final selected = modes[alarm.payload['medicationId']] ?? ReminderMode.miau;
+      final selected =
+          modes[alarm.payload['medicationId']] ?? ReminderMode.miau;
       // Follow-ups stay brief (or silent) instead of repeatedly sounding
       // the alarm for an old dose. The window notice keeps its own sound.
       final mode = alarm.kind == AlarmKind.followUp && selected.isLoud
@@ -423,14 +426,16 @@ class NotificationService {
       audioAttributesUsage: AudioAttributesUsage.notification,
     );
     await androidPlugin?.createNotificationChannel(channel);
-    for (final mode in ReminderMode.values.where((m) => m != ReminderMode.miau)) {
+    for (final mode
+        in ReminderMode.values.where((m) => m != ReminderMode.miau)) {
       final sound = _reminderSound(mode);
       await androidPlugin?.createNotificationChannel(AndroidNotificationChannel(
         _reminderChannel(mode),
         mode.label,
         importance: Importance.max,
         playSound: sound != null,
-        sound: sound == null ? null : RawResourceAndroidNotificationSound(sound),
+        sound:
+            sound == null ? null : RawResourceAndroidNotificationSound(sound),
         enableVibration: true,
         audioAttributesUsage: mode.isLoud
             ? AudioAttributesUsage.alarm

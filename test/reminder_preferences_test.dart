@@ -29,8 +29,10 @@ void main() {
   });
 
   test('rejects intervals that cannot repeat exactly every day', () {
-    expect(suggestDailyInterval(
-        intervalMinutes: 300, wakeMinute: 360, sleepMinute: 1380), isNull);
+    expect(
+        suggestDailyInterval(
+            intervalMinutes: 300, wakeMinute: 360, sleepMinute: 1380),
+        isNull);
   });
 
   test('supports awake intervals spanning midnight', () {
