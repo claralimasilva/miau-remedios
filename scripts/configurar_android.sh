@@ -23,6 +23,8 @@ cp "$PROJECT_DIR/android-res/mipmap-anydpi-v26/ic_launcher_round.xml" "$RES_DIR/
 rm -f "$RES_DIR/drawable/ic_launcher_foreground.xml"
 cp "$PROJECT_DIR/android-res/drawable/ic_stat_miau.xml" "$RES_DIR/drawable/ic_stat_miau.xml"
 cp "$PROJECT_DIR/android-res/raw/miau_alerta.wav" "$RES_DIR/raw/miau_alerta.wav"
+cp "$PROJECT_DIR/android-res/raw/miau_alarme.wav" "$RES_DIR/raw/miau_alarme.wav"
+python3 "$PROJECT_DIR/scripts/combinar_alarmes.py" "$RES_DIR/raw"
 cp "$PROJECT_DIR/android-res/raw/keep.xml" "$RES_DIR/raw/keep.xml"
 cp "$PROJECT_DIR/android-res/values/ic_launcher_background.xml" "$RES_DIR/values/ic_launcher_background.xml"
 python3 - "$MANIFEST" "$APP_LABEL" <<'PY'

@@ -119,6 +119,7 @@ class _MedicationDialogState extends State<MedicationDialog> {
   late final TextEditingController unitsPerDose;
   late List<TimeOfDay> times;
   late MedicationForm form;
+  late ReminderMode reminderMode;
   String? validationError;
   MedicationSchedule? schedule;
   String? scheduleError;
@@ -130,6 +131,7 @@ class _MedicationDialogState extends State<MedicationDialog> {
     final medication = widget.medication;
     name = TextEditingController(text: medication?.name ?? '');
     form = medication?.form ?? MedicationForm.unspecified;
+    reminderMode = medication?.reminderMode ?? store.defaultReminderMode;
     amount = TextEditingController(text: medication?.amount ?? '');
     note = TextEditingController(text: medication?.note ?? '');
     stockRemaining = TextEditingController(
@@ -167,6 +169,20 @@ class _MedicationDialogState extends State<MedicationDialog> {
     stockAlertAt.dispose();
     unitsPerDose.dispose();
     super.dispose();
+  }
+
+  Future<void> _suggestTimes() async {
+    final prefs = await SharedPreferences.getInstance();
+    if (!mounted) return;
+    final result = await showMiauDialog<List<TimeOfDay>>(
+      context: context,
+      builder: (_) => _IntervalDialog(prefs: prefs),
+    );
+    if (!mounted || result == null) return;
+    setState(() {
+      times = result;
+      validationError = null;
+    });
   }
 
   @override
@@ -288,6 +304,24 @@ class _MedicationDialogState extends State<MedicationDialog> {
                     style: TextStyle(
                         color: deepPink, fontWeight: FontWeight.w800))),
             const SizedBox(height: 7),
+            DropdownButtonFormField<ReminderMode>(
+              initialValue: reminderMode,
+              isExpanded: true,
+              decoration: const InputDecoration(labelText: 'Tipo de lembrete'),
+              items: [
+                for (final mode in ReminderMode.values)
+                  DropdownMenuItem(value: mode, child: Text(mode.label)),
+              ],
+              onChanged: (mode) {
+                if (mode != null) setState(() => reminderMode = mode);
+              },
+            ),
+            if (schedule?.frequency == MedicationFrequency.daily)
+              OutlinedButton.icon(
+                onPressed: _suggestTimes,
+                icon: const Icon(Icons.auto_awesome),
+                label: const Text('Sugerir horários por intervalo'),
+              ),
             Wrap(spacing: 8, runSpacing: 6, children: [
               ...times.map((scheduled) => InputChip(
                     avatar: Icon(Icons.alarm, size: 16, color: deepPink),
@@ -436,6 +470,7 @@ class _MedicationDialogState extends State<MedicationDialog> {
                     stockAlertAt: alert,
                     unitsPerDose: doseUnits,
                     form: form,
+                    reminderMode: reminderMode,
                     schedules: schedules,
                   ));
             },
@@ -443,4 +478,136 @@ class _MedicationDialogState extends State<MedicationDialog> {
           ),
         ],
       );
+}
+
+
+/// The suggestion is a draft only; the medication form still needs saving.
+class _IntervalDialog extends StatefulWidget {
+  const _IntervalDialog({required this.prefs});
+  final SharedPreferences prefs;
+
+  @override
+  State<_IntervalDialog> createState() => _IntervalDialogState();
+}
+
+class _IntervalDialogState extends State<_IntervalDialog> {
+  final hours = TextEditingController(text: '8');
+  final minutes = TextEditingController(text: '0');
+  late int wake;
+  late int sleep;
+
+  @override
+  void initState() {
+    super.initState();
+    wake = widget.prefs.getInt('reminder_wake_minute') ?? 360;
+    sleep = widget.prefs.getInt('reminder_sleep_minute') ?? 1380;
+  }
+
+  @override
+  void dispose() {
+    hours.dispose();
+    minutes.dispose();
+    super.dispose();
+  }
+
+  TimeOfDay asTime(int value) =>
+      TimeOfDay(hour: value ~/ 60, minute: value % 60);
+
+  Future<void> pick(bool isWake) async {
+    final value = await showTimePicker(
+      context: context,
+      initialTime: asTime(isWake ? wake : sleep),
+    );
+    if (!mounted || value == null) return;
+    setState(() {
+      final minute = value.hour * 60 + value.minute;
+      if (isWake) {
+        wake = minute;
+      } else {
+        sleep = minute;
+      }
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final h = int.tryParse(hours.text);
+    final m = int.tryParse(minutes.text);
+    final suggestion = h == null || m == null || h < 0 || m < 0 || m > 59
+        ? null
+        : suggestDailyInterval(
+            intervalMinutes: h * 60 + m,
+            wakeMinute: wake,
+            sleepMinute: sleep,
+          );
+    return AlertDialog(
+      title: const Text('Sugerir horários'),
+      content: SingleChildScrollView(
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          const Text('Informe o intervalo da sua prescrição.'),
+          Row(children: [
+            Expanded(
+              child: TextField(
+                controller: hours,
+                keyboardType: TextInputType.number,
+                decoration: const InputDecoration(labelText: 'Horas'),
+                onChanged: (_) => setState(() {}),
+              ),
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: TextField(
+                controller: minutes,
+                keyboardType: TextInputType.number,
+                decoration: const InputDecoration(labelText: 'Minutos'),
+                onChanged: (_) => setState(() {}),
+              ),
+            ),
+          ]),
+          TextButton.icon(
+            onPressed: () => pick(true),
+            icon: const Icon(Icons.wb_sunny_outlined),
+            label: Text('Acordo às ${formatTimeOfDay(asTime(wake))}'),
+          ),
+          TextButton.icon(
+            onPressed: () => pick(false),
+            icon: const Icon(Icons.bedtime_outlined),
+            label: Text('Durmo às ${formatTimeOfDay(asTime(sleep))}'),
+          ),
+          if (suggestion == null)
+            const Text(
+                'Escolha um intervalo que divida 24 horas exatamente e horários de sono distintos. Outros intervalos ainda não são suportados pela agenda diária.')
+          else ...[
+            Text(
+              suggestion.minutes.map((value) => formatTimeOfDay(asTime(value))).join(' · '),
+              style: const TextStyle(fontWeight: FontWeight.bold),
+            ),
+            Text(suggestion.duringSleep == 0
+                ? 'Nenhuma dose no horário de sono.'
+                : '${suggestion.duringSleep} dose(s) no horário de sono. Não é possível evitar todas mantendo o intervalo.'),
+          ],
+          const SizedBox(height: 8),
+          const Text('Não altere os horários de um tratamento já iniciado sem confirmar com o profissional que o orientou.'),
+        ]),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('Cancelar'),
+        ),
+        FilledButton(
+          onPressed: suggestion == null
+              ? null
+              : () async {
+                  await widget.prefs.setInt('reminder_wake_minute', wake);
+                  await widget.prefs.setInt('reminder_sleep_minute', sleep);
+                  if (context.mounted) {
+                    Navigator.pop(context, suggestion.minutes.map(asTime).toList());
+                  }
+                },
+          child: const Text('Aplicar horários'),
+        ),
+      ],
+    );
+  }
 }

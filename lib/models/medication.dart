@@ -51,6 +51,7 @@ class Medication {
     this.stockAlertAt = 5.0,
     this.unitsPerDose = 1.0,
     this.form = MedicationForm.unspecified,
+    this.reminderMode = ReminderMode.miau,
     ScheduleHistory? schedules,
   }) : schedules = schedules ??
             ScheduleHistory([
@@ -94,6 +95,7 @@ class Medication {
   final double stockAlertAt;
   final double unitsPerDose;
   final MedicationForm form;
+  final ReminderMode reminderMode;
 
   bool get needsRestock =>
       stockRemaining != null && stockRemaining! <= stockAlertAt;
@@ -141,6 +143,7 @@ class Medication {
         stockAlertAt: stockAlertAt,
         unitsPerDose: unitsPerDose,
         form: form,
+        reminderMode: reminderMode,
         schedules: next,
       );
 
@@ -158,6 +161,7 @@ class Medication {
         'stockAlertAt': stockAlertAt,
         'unitsPerDose': unitsPerDose,
         'form': form.name,
+        'reminderMode': reminderMode.name,
         'schedules': schedules.toJson(),
       };
 
@@ -177,6 +181,7 @@ class Medication {
         stockAlertAt: (json['stockAlertAt'] as num?)?.toDouble() ?? 5.0,
         unitsPerDose: (json['unitsPerDose'] as num?)?.toDouble() ?? 1.0,
         form: MedicationForm.fromStorage(json['form']),
+        reminderMode: ReminderMode.fromStorage(json['reminderMode']),
         schedules: _schedulesFromJson(json['schedules']),
       );
 

@@ -24,6 +24,8 @@ import 'package:intl/intl.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:timezone/timezone.dart' as tz;
 
+import 'reminder_preferences.dart';
+
 part 'notifications/notification_service.dart';
 part 'app_update_service.dart';
 part 'models/medication.dart';
@@ -2736,6 +2738,22 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                         icon: const Icon(Icons.notifications_active_outlined),
                         label: const Text('Ativar notificações e alarmes'),
                       )),
+                  const SizedBox(height: 6),
+                  DropdownButtonFormField<ReminderMode>(
+                    initialValue: store.defaultReminderMode,
+                    isExpanded: true,
+                    decoration: const InputDecoration(
+                        labelText: 'Lembrete padrão para novos remédios'),
+                    items: [
+                      for (final mode in ReminderMode.values)
+                        DropdownMenuItem(value: mode, child: Text(mode.label)),
+                    ],
+                    onChanged: (mode) async {
+                      if (mode == null) return;
+                      await store.setDefaultReminderMode(mode);
+                      if (dialogContext.mounted) setDialogState(() {});
+                    },
+                  ),
                   const SizedBox(height: 6),
                   Align(
                       alignment: Alignment.centerLeft,

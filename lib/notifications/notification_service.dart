@@ -16,34 +16,58 @@ Future<void> _refreshMedicationWidget() async {
 /// Every reminder shares these details. `private` keeps the content off the
 /// lock screen when Android is set to hide sensitive content: only the app
 /// name is shown there. The title and ticker never name the medication.
-AndroidNotificationDetails _alarmDetails({bool withActions = true}) =>
-    AndroidNotificationDetails(
-      NotificationService.channelId,
-      'Alarmes de medicamentos',
-      channelDescription: 'Lembretes com som Miau e vibração',
+String _reminderChannel(ReminderMode mode) => mode == ReminderMode.miau
+    ? NotificationService.channelId
+    : 'medication_reminders_${mode.name}_v1';
+
+String? _reminderSound(ReminderMode mode) => switch (mode) {
+      ReminderMode.miau => 'miau_alerta',
+      ReminderMode.alarm => 'miau_alarme',
+      ReminderMode.both => 'miau_alarme_com_miau',
+      ReminderMode.silent => null,
+    };
+
+AndroidNotificationDetails _alarmDetails({
+  bool withActions = true,
+  ReminderMode mode = ReminderMode.miau,
+}) {
+  final sound = _reminderSound(mode);
+  return AndroidNotificationDetails(
+      _reminderChannel(mode),
+      mode == ReminderMode.miau ? 'Alarmes de medicamentos' : mode.label,
+      channelDescription: 'Lembretes de medicamentos',
       importance: Importance.max,
       priority: Priority.high,
-      playSound: true,
-      sound: const RawResourceAndroidNotificationSound('miau_alerta'),
+      playSound: sound != null,
+      sound: sound == null ? null : RawResourceAndroidNotificationSound(sound),
       enableVibration: true,
       vibrationPattern: Int64List.fromList([0, 260, 140, 260]),
-      audioAttributesUsage: AudioAttributesUsage.notification,
-      category: AndroidNotificationCategory.reminder,
+      audioAttributesUsage: mode.isLoud
+          ? AudioAttributesUsage.alarm
+          : AudioAttributesUsage.notification,
+      category: mode.isLoud
+          ? AndroidNotificationCategory.alarm
+          : AndroidNotificationCategory.reminder,
+      // FLAG_INSISTENT: Android repeats the sound until the notification
+      // is cancelled or the notification shade is opened.
+      additionalFlags: mode.isLoud ? Int32List.fromList([4]) : null,
       visibility: NotificationVisibility.private,
       ticker: 'Miau Remédios · Lembrete',
       icon: 'ic_stat_miau',
       actions: withActions ? NotificationService._doseActions : null,
     );
+}
 
 /// Payload for a dose notification. It carries identifiers only: the name
 /// and amount are looked up locally when needed.
 String _dosePayload(int medicationId, String time, String dateKey,
-        {String kind = 'snooze'}) =>
+        {String kind = 'snooze', ReminderMode mode = ReminderMode.miau}) =>
     jsonEncode({
       'medicationId': medicationId,
       'scheduledTime': time,
       'dateKey': dateKey,
       'kind': kind,
+      'reminderMode': mode.name,
     });
 
 String _inferDoseDateKey(String scheduledTime, DateTime now) {
@@ -97,6 +121,7 @@ void notificationBackgroundResponse(NotificationResponse response) async {
       android: AndroidInitializationSettings('@mipmap/ic_launcher'),
     ));
     final label = await _savedMedicationLabel(medicationId);
+    final mode = ReminderMode.fromStorage(data['reminderMode']);
     await plugin.zonedSchedule(
       snoozeAlarmId(medicationId, scheduledTime, dateKey),
       'Miau Remédios · Lembrete adiado',
@@ -104,8 +129,8 @@ void notificationBackgroundResponse(NotificationResponse response) async {
           ? 'Dose prevista para $scheduledTime'
           : '$label · horário previsto $scheduledTime',
       tz.TZDateTime.now(tz.local).add(const Duration(minutes: 15)),
-      NotificationDetails(android: _alarmDetails()),
-      payload: _dosePayload(medicationId, scheduledTime, dateKey),
+      NotificationDetails(android: _alarmDetails(mode: mode)),
+      payload: _dosePayload(medicationId, scheduledTime, dateKey, mode: mode),
       androidScheduleMode: AndroidScheduleMode.exactAllowWhileIdle,
     );
   } catch (_) {
@@ -196,8 +221,8 @@ class NotificationService {
       'Miau Remédios · Lembrete adiado',
       '${medication.name} · ${medication.amount} · horário previsto $time',
       tz.TZDateTime.now(tz.local).add(Duration(minutes: minutes)),
-      NotificationDetails(android: _alarmDetails()),
-      payload: _dosePayload(medication.id, time, dateKey),
+      NotificationDetails(android: _alarmDetails(mode: medication.reminderMode)),
+      payload: _dosePayload(medication.id, time, dateKey, mode: medication.reminderMode),
       androidScheduleMode: AndroidScheduleMode.exactAllowWhileIdle,
     );
   }
@@ -253,9 +278,17 @@ class NotificationService {
     final pending = await notifications.pendingNotificationRequests();
     final pendingPayload = {for (final p in pending) p.id: p.payload};
 
+    final modes = {for (final m in medications) m.id: m.reminderMode};
     var failures = 0;
     for (final alarm in plan.alarms) {
-      if (pendingPayload[alarm.id] == alarm.payloadJson) continue;
+      final selected = modes[alarm.payload['medicationId']] ?? ReminderMode.miau;
+      // Follow-ups stay brief (or silent) instead of repeatedly sounding
+      // the alarm for an old dose. The window notice keeps its own sound.
+      final mode = alarm.kind == AlarmKind.followUp && selected.isLoud
+          ? ReminderMode.miau
+          : selected;
+      final payload = jsonEncode({...alarm.payload, 'reminderMode': mode.name});
+      if (pendingPayload[alarm.id] == payload) continue;
       try {
         await notifications.zonedSchedule(
           alarm.id,
@@ -264,8 +297,8 @@ class NotificationService {
           alarm.at,
           NotificationDetails(
               android: _alarmDetails(
-                  withActions: alarm.kind != AlarmKind.windowEnd)),
-          payload: alarm.payloadJson,
+                  withActions: alarm.kind != AlarmKind.windowEnd, mode: mode)),
+          payload: payload,
           androidScheduleMode: AndroidScheduleMode.exactAllowWhileIdle,
           matchDateTimeComponents:
               alarm.kind == AlarmKind.daily ? DateTimeComponents.time : null,
@@ -390,6 +423,20 @@ class NotificationService {
       audioAttributesUsage: AudioAttributesUsage.notification,
     );
     await androidPlugin?.createNotificationChannel(channel);
+    for (final mode in ReminderMode.values.where((m) => m != ReminderMode.miau)) {
+      final sound = _reminderSound(mode);
+      await androidPlugin?.createNotificationChannel(AndroidNotificationChannel(
+        _reminderChannel(mode),
+        mode.label,
+        importance: Importance.max,
+        playSound: sound != null,
+        sound: sound == null ? null : RawResourceAndroidNotificationSound(sound),
+        enableVibration: true,
+        audioAttributesUsage: mode.isLoud
+            ? AudioAttributesUsage.alarm
+            : AudioAttributesUsage.notification,
+      ));
+    }
     // A permissão é solicitada pela interface após a primeira tela carregar.
   }
 

@@ -52,6 +52,8 @@ class MedicationStore extends ChangeNotifier {
       final prefs = await SharedPreferences.getInstance();
       await prefs.reload(); // Lê também alterações feitas pelo widget nativo.
       profileName = prefs.getString(_profileKey) ?? '';
+      defaultReminderMode = ReminderMode.fromStorage(
+          prefs.getString('default_reminder_mode'));
       themePreference = prefs.getString(_themeKey) ?? 'system';
       coins = prefs.getInt(_coinsKey) ?? 0;
       ownedItems = (prefs.getStringList(_ownedKey) ?? ['default']).toSet();
@@ -271,6 +273,14 @@ class MedicationStore extends ChangeNotifier {
     if (![10, 15, 30].contains(minutes)) return;
     await NotificationService.scheduleSnooze(
         medication, scheduledTime, dateKey, minutes);
+  }
+
+  ReminderMode defaultReminderMode = ReminderMode.miau;
+
+  Future<void> setDefaultReminderMode(ReminderMode value) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString('default_reminder_mode', value.name);
+    defaultReminderMode = value;
   }
 
   Future<void> handleNotificationAction(NotificationResponse response) async {
