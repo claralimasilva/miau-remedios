@@ -9,6 +9,24 @@
 - O som contínuo é interrompido quando o despertador deixa de estar visível.
 - Erros de adiamento informam se a dose deixou de estar pendente, se faltam permissões ou se houve falha no agendamento.
 
+## [1.0.39] - 2026-12-15
+
+### Novidades
+
+- Keep absolute UTC identity across continuous dose planning and history
+- Preserve widget UTC identity and test DST folds and shared alarm capacity
+
+### Correções
+
+- Version health backups and sync snapshots for interval-aware clients
+- Preserve scheduled date in manual dose records and actual time edits
+- Carry UTC through notification actions and enforce a shared pending alarm budget
+- Initialize timezones before loading and reserve capacity for snoozes
+- Inject alarm capacity checks in widget tests and type UTC history fixtures
+- Register generated alarm WAV with AGP variant resources
+
+[Comparação completa](https://github.com/claralimasilva/miau-remedios/compare/v1.0.38...134ab6283c546151ccee7653773b561ee0dc5ad5)
+
 ## [1.0.38] - 2026-12-15
 
 ### Novidades
