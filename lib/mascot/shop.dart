@@ -97,6 +97,13 @@ Future<void> openCoinShop(BuildContext context) async {
                   'Compre uma aparência e equipe para trocar o visual do seu gatinho.',
                   style: TextStyle(color: muted, fontSize: 12)),
               const SizedBox(height: 8),
+              _ShopResetTile(
+                label: 'Gato padrão',
+                inUse: store.equippedSkin == 'default',
+                onUse: () => store.equipSkin('default'),
+                leading: CatFace(
+                    size: 52, skinId: 'default', accessoryId: 'default'),
+              ),
               ...skins.map((skin) {
                 final owned = store.ownedSkins.contains(skin.id);
                 final equipped = store.equippedSkin == skin.id;
@@ -134,6 +141,14 @@ Future<void> openCoinShop(BuildContext context) async {
                   style: TextStyle(
                       color: ink, fontWeight: FontWeight.w800, fontSize: 16)),
               const SizedBox(height: 4),
+              _ShopResetTile(
+                label: 'Sem acessório',
+                inUse: store.equippedItem == 'default',
+                onUse: () => store.equipItem('default'),
+                leading: CircleAvatar(
+                    backgroundColor: softPink,
+                    child: Icon(Icons.block, color: deepPink)),
+              ),
               ...goods.map((item) {
                 final owned = store.ownedItems.contains(item.id);
                 final equipped = store.equippedItem == item.id;
@@ -154,8 +169,7 @@ Future<void> openCoinShop(BuildContext context) async {
                       ? (equipped
                           ? const Icon(Icons.check_circle, color: Colors.green)
                           : TextButton(
-                              onPressed: () =>
-                                  store.buyItem(item.id, item.price),
+                              onPressed: () => store.equipItem(item.id),
                               child: const Text('Usar')))
                       : FilledButton.tonal(
                           onPressed: store.coins >= item.price
@@ -180,4 +194,31 @@ Future<void> openCoinShop(BuildContext context) async {
       ),
     ),
   );
+}
+
+class _ShopResetTile extends StatelessWidget {
+  const _ShopResetTile({
+    required this.label,
+    required this.inUse,
+    required this.onUse,
+    required this.leading,
+  });
+
+  final String label;
+  final bool inUse;
+  final VoidCallback onUse;
+  final Widget leading;
+
+  @override
+  Widget build(BuildContext context) => ListTile(
+        contentPadding: EdgeInsets.zero,
+        leading: leading,
+        title: Text(label,
+            style: TextStyle(color: ink, fontWeight: FontWeight.w700)),
+        subtitle: Text(inUse ? 'Em uso' : 'Grátis',
+            style: TextStyle(color: muted, fontSize: 11)),
+        trailing: inUse
+            ? const Icon(Icons.check_circle, color: Colors.green)
+            : TextButton(onPressed: onUse, child: const Text('Usar')),
+      );
 }

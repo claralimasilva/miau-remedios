@@ -484,9 +484,17 @@ class MedicationStore extends ChangeNotifier {
     return true;
   }
 
+  /// The default cat is always available, even when restored data lacks it.
   Future<void> equipSkin(String id) async {
-    if (!ownedSkins.contains(id)) return;
+    if (id != 'default' && !ownedSkins.contains(id)) return;
     equippedSkin = id;
+    await _save();
+  }
+
+  /// Equips an owned accessory, or removes it with `'default'`.
+  Future<void> equipItem(String id) async {
+    if (id != 'default' && !ownedItems.contains(id)) return;
+    equippedItem = id;
     await _save();
   }
 
