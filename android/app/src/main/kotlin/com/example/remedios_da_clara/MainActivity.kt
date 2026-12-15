@@ -107,6 +107,8 @@ class MainActivity : FlutterActivity() {
     private val refreshCover = object : Runnable {
         override fun run() {
             if (!deviceLocked()) {
+                // Do not keep showWhenLocked enabled once the user unlocks.
+                setAlarmWindow(false)
                 removeCover()
             } else if (lockCover != null) {
                 handler.postDelayed(this, 250)
@@ -176,7 +178,7 @@ class MainActivity : FlutterActivity() {
 
     private fun prepareLockedLaunch(intent: Intent?) {
         val id = loudIntentId(intent) ?: return
-        if (playingId != null) return // Never replace another active route.
+        if (playingId != null || !deviceLocked()) return // No lock flags for normal taps.
         pendingAlarmId = id
         renderCover(false)
         setAlarmWindow(true)
@@ -198,7 +200,10 @@ class MainActivity : FlutterActivity() {
     override fun onStart() {
         super.onStart()
         activityVisible = true
-        if (!deviceLocked()) removeCover()
+        if (!deviceLocked() && lockCover != null) {
+            setAlarmWindow(false)
+            removeCover()
+        }
     }
 
     private fun stopAlarmUi() {
@@ -209,7 +214,7 @@ class MainActivity : FlutterActivity() {
         playingTest = false
         handler.removeCallbacks(pendingTimeout)
         // Cover the app BEFORE removing the lock-screen window flags.
-        if (lockCover != null || deviceLocked()) renderCover(false)
+        if (lockCover != null) renderCover(false)
         setAlarmWindow(false)
     }
 
@@ -255,7 +260,7 @@ class MainActivity : FlutterActivity() {
                             playingTest = call.argument<Boolean>("test") == true
                             pendingAlarmId = null
                             handler.removeCallbacks(pendingTimeout)
-                            if (allowLock) {
+                            if (allowLock && deviceLocked()) {
                                 renderCover(true)
                                 setAlarmWindow(true)
                             } else {
@@ -277,7 +282,7 @@ class MainActivity : FlutterActivity() {
                             result.success(null)
                         }
                         "rejectLaunch" -> {
-                            if (playingId == null && pendingAlarmId == call.arguments as? Int) {
+                            if (playingId == null && pendingAlarmId == (call.arguments as? Int)) {
                                 stopAlarmUi()
                             }
                             result.success(null)
