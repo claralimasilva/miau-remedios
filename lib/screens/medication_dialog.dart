@@ -448,128 +448,137 @@ class _MedicationDialogState extends State<MedicationDialog> {
               onPressed: () => Navigator.pop(context), child: Text('Cancelar')),
           FilledButton(
             style: FilledButton.styleFrom(backgroundColor: pink),
-            onPressed: checkingAlarmBudget ? null : () async {
-              final stockText = stockRemaining.text.trim();
-              double? parseQuantity(String value) =>
-                  double.tryParse(value.trim().replaceAll(',', '.'));
-              final stock = stockText.isEmpty ? null : parseQuantity(stockText);
-              final alert = parseQuantity(stockAlertAt.text);
-              final doseUnits = parseQuantity(unitsPerDose.text);
-              if (name.text.trim().isEmpty || amount.text.trim().isEmpty) {
-                setState(() => validationError =
-                    'Informe o nome e a dose do medicamento.');
-                return;
-              }
-              if ((stockText.isNotEmpty &&
-                      (stock == null || !stock.isFinite || stock < 0)) ||
-                  alert == null ||
-                  !alert.isFinite ||
-                  alert < 0 ||
-                  doseUnits == null ||
-                  !doseUnits.isFinite ||
-                  doseUnits <= 0 ||
-                  stockUnit.text.trim().isEmpty) {
-                setState(() => validationError =
-                    'Confira os valores do estoque e informe uma unidade válida.');
-                return;
-              }
-              final rules = schedule;
-              if (rules == null) {
-                setState(() =>
-                    validationError = scheduleError ?? 'Confira a frequência.');
-                return;
-              }
-              final previous = widget.medication;
-              final id = previous?.id ??
-                  DateTime.now().microsecondsSinceEpoch.remainder(2147483647);
-              final now = DateTime.now();
-              final today = DateTime(now.year, now.month, now.day);
-              final newTimes = times.map(formatTimeOfDay).toList();
-              // New medications start today at the earliest, so days before
-              // registration never become pending; a cycle keeps its anchor.
-              final version = ScheduleVersion(
-                effectiveFrom:
-                    previous == null && rules.start.isAfter(civilDay(today))
-                        ? rules.start
-                        : today,
-                schedule: rules,
-                times: newTimes,
-                intervalMinutes: continuousMinutes,
-                intervalAnchor: continuousAnchor,
-              );
-              final unchanged = previous != null &&
-                  previous.schedule.sameRulesAs(rules) &&
-                  previous.times.join() == newTimes.join() &&
-                  previous.currentVersion.intervalMinutes ==
-                      continuousMinutes &&
-                  previous.currentVersion.intervalAnchor == continuousAnchor;
-              final schedules = previous == null
-                  ? ScheduleHistory([version])
-                  : unchanged
-                      ? previous.schedules
-                      : previous.schedules.withVersion(version);
-              final candidate = Medication(
-                id: id,
-                name: name.text.trim(),
-                amount: amount.text.trim(),
-                time: formatTimeOfDay(times.first),
-                times: times.map(formatTimeOfDay).toList(),
-                note: note.text.trim(),
-                taken: previous?.taken ?? false,
-                takenDate: previous?.takenDate,
-                stockRemaining: stock,
-                stockUnit: stockUnit.text.trim(),
-                stockAlertAt: alert,
-                unitsPerDose: doseUnits,
-                form: form,
-                reminderMode: reminderMode,
-                schedules: schedules,
-              );
-              // Check the shared alarm budget before committing a new schedule.
-              // Existing unchanged schedules can still be edited for stock/name.
-              if (!unchanged) {
-                final proposed = [
-                  for (final medication in store.items)
-                    if (medication.id != id) medication,
-                  candidate,
-                ];
-                final planNow = tz.TZDateTime.now(localAlarmLocation);
-                setState(() => checkingAlarmBudget = true);
-                int reserved;
-                try {
-                  reserved = await widget.readReservedAlarms();
-                } catch (_) {
-                  // Do not assume zero pending alarms when the platform cannot
-                  // confirm its current capacity.
-                  if (!mounted) return;
-                  setState(() {
-                    checkingAlarmBudget = false;
-                    validationError = 'Não foi possível verificar os lembretes do Android. Tente novamente.';
-                  });
-                  return;
-                }
-                if (!mounted) return;
-                setState(() => checkingAlarmBudget = false);
-                final preview = planAlarms(
-                  medications: [
-                    for (final medication in proposed)
-                      medication.toAlarmMedication(now),
-                  ],
-                  handled: const <String>{},
-                  now: planNow,
-                  windowDays: minimumWindowDays,
-                  reservedPending: reserved + snoozeHeadroom,
-                );
-                if (!preview.complete) {
-                  setState(() => validationError =
-                      'O limite de lembretes do Android não comporta todos os horários. '
-                          'Não altere a prescrição para caber no limite; use outro recurso de lembrete.');
-                  return;
-                }
-              }
-              Navigator.pop(context, candidate);
-            },
-            child: Text(checkingAlarmBudget ? 'Verificando lembretes...' : 'Salvar'),
+            onPressed: checkingAlarmBudget
+                ? null
+                : () async {
+                    final stockText = stockRemaining.text.trim();
+                    double? parseQuantity(String value) =>
+                        double.tryParse(value.trim().replaceAll(',', '.'));
+                    final stock =
+                        stockText.isEmpty ? null : parseQuantity(stockText);
+                    final alert = parseQuantity(stockAlertAt.text);
+                    final doseUnits = parseQuantity(unitsPerDose.text);
+                    if (name.text.trim().isEmpty ||
+                        amount.text.trim().isEmpty) {
+                      setState(() => validationError =
+                          'Informe o nome e a dose do medicamento.');
+                      return;
+                    }
+                    if ((stockText.isNotEmpty &&
+                            (stock == null || !stock.isFinite || stock < 0)) ||
+                        alert == null ||
+                        !alert.isFinite ||
+                        alert < 0 ||
+                        doseUnits == null ||
+                        !doseUnits.isFinite ||
+                        doseUnits <= 0 ||
+                        stockUnit.text.trim().isEmpty) {
+                      setState(() => validationError =
+                          'Confira os valores do estoque e informe uma unidade válida.');
+                      return;
+                    }
+                    final rules = schedule;
+                    if (rules == null) {
+                      setState(() => validationError =
+                          scheduleError ?? 'Confira a frequência.');
+                      return;
+                    }
+                    final previous = widget.medication;
+                    final id = previous?.id ??
+                        DateTime.now()
+                            .microsecondsSinceEpoch
+                            .remainder(2147483647);
+                    final now = DateTime.now();
+                    final today = DateTime(now.year, now.month, now.day);
+                    final newTimes = times.map(formatTimeOfDay).toList();
+                    // New medications start today at the earliest, so days before
+                    // registration never become pending; a cycle keeps its anchor.
+                    final version = ScheduleVersion(
+                      effectiveFrom: previous == null &&
+                              rules.start.isAfter(civilDay(today))
+                          ? rules.start
+                          : today,
+                      schedule: rules,
+                      times: newTimes,
+                      intervalMinutes: continuousMinutes,
+                      intervalAnchor: continuousAnchor,
+                    );
+                    final unchanged = previous != null &&
+                        previous.schedule.sameRulesAs(rules) &&
+                        previous.times.join() == newTimes.join() &&
+                        previous.currentVersion.intervalMinutes ==
+                            continuousMinutes &&
+                        previous.currentVersion.intervalAnchor ==
+                            continuousAnchor;
+                    final schedules = previous == null
+                        ? ScheduleHistory([version])
+                        : unchanged
+                            ? previous.schedules
+                            : previous.schedules.withVersion(version);
+                    final candidate = Medication(
+                      id: id,
+                      name: name.text.trim(),
+                      amount: amount.text.trim(),
+                      time: formatTimeOfDay(times.first),
+                      times: times.map(formatTimeOfDay).toList(),
+                      note: note.text.trim(),
+                      taken: previous?.taken ?? false,
+                      takenDate: previous?.takenDate,
+                      stockRemaining: stock,
+                      stockUnit: stockUnit.text.trim(),
+                      stockAlertAt: alert,
+                      unitsPerDose: doseUnits,
+                      form: form,
+                      reminderMode: reminderMode,
+                      schedules: schedules,
+                    );
+                    // Check the shared alarm budget before committing a new schedule.
+                    // Existing unchanged schedules can still be edited for stock/name.
+                    if (!unchanged) {
+                      final proposed = [
+                        for (final medication in store.items)
+                          if (medication.id != id) medication,
+                        candidate,
+                      ];
+                      final planNow = tz.TZDateTime.now(localAlarmLocation);
+                      setState(() => checkingAlarmBudget = true);
+                      int reserved;
+                      try {
+                        reserved = await widget.readReservedAlarms();
+                      } catch (_) {
+                        // Do not assume zero pending alarms when the platform cannot
+                        // confirm its current capacity.
+                        if (!mounted) return;
+                        setState(() {
+                          checkingAlarmBudget = false;
+                          validationError =
+                              'Não foi possível verificar os lembretes do Android. Tente novamente.';
+                        });
+                        return;
+                      }
+                      if (!mounted) return;
+                      setState(() => checkingAlarmBudget = false);
+                      final preview = planAlarms(
+                        medications: [
+                          for (final medication in proposed)
+                            medication.toAlarmMedication(now),
+                        ],
+                        handled: const <String>{},
+                        now: planNow,
+                        windowDays: minimumWindowDays,
+                        reservedPending: reserved + snoozeHeadroom,
+                      );
+                      if (!preview.complete) {
+                        setState(() => validationError =
+                            'O limite de lembretes do Android não comporta todos os horários. '
+                                'Não altere a prescrição para caber no limite; use outro recurso de lembrete.');
+                        return;
+                      }
+                    }
+                    Navigator.pop(context, candidate);
+                  },
+            child: Text(
+                checkingAlarmBudget ? 'Verificando lembretes...' : 'Salvar'),
           ),
         ],
       );

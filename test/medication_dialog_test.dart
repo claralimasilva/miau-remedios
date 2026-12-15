@@ -126,7 +126,8 @@ void main() {
     addTearDown(tester.view.resetPhysicalSize);
     final saved = await openDialog(tester, readReservedAlarms: () async => 384);
     expect(saved, isNull);
-    expect(find.textContaining('O limite de lembretes do Android'), findsOneWidget);
+    expect(find.textContaining('O limite de lembretes do Android'),
+        findsOneWidget);
     expect(find.text('Salvar'), findsOneWidget);
   });
 
@@ -138,7 +139,8 @@ void main() {
       throw StateError('Native alarm service unavailable');
     });
     expect(saved, isNull);
-    expect(find.textContaining('Não foi possível verificar os lembretes'), findsOneWidget);
+    expect(find.textContaining('Não foi possível verificar os lembretes'),
+        findsOneWidget);
     expect(find.text('Salvar'), findsOneWidget);
   });
 
