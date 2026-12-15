@@ -22,12 +22,10 @@ class MainActivity : FlutterActivity() {
     private val widgetChannelName = "miau_remedios/widget"
     private val channelName = "miau_remedios/notification_settings"
     private var alarmPlayer: MediaPlayer? = null
-    private var testPlayback = false
 
     private fun stopAlarmUi() {
         alarmPlayer?.release()
         alarmPlayer = null
-        testPlayback = false
         if (Build.VERSION.SDK_INT >= 27) {
             setShowWhenLocked(false)
             setTurnScreenOn(false)
@@ -69,7 +67,6 @@ class MainActivity : FlutterActivity() {
                                 .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build()
                             val player = MediaPlayer.create(this, resource, attrs, 0) ?: error("Alarm sound unavailable")
                             alarmPlayer = player
-                            testPlayback = call.argument<Boolean>("test") == true
                             player.isLooping = true
                             player.start()
                             dismissDisplayed(id)
@@ -110,8 +107,8 @@ class MainActivity : FlutterActivity() {
             }
     }
     override fun onStop() {
-        // A test must never leave an inaccessible looping sound.
-        if (testPlayback) stopAlarmUi()
+        // A loop is only allowed while its stop control is visible.
+        stopAlarmUi()
         super.onStop()
     }
     override fun onDestroy() {
