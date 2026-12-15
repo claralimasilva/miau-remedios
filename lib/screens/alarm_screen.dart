@@ -11,18 +11,21 @@ class _AlarmScreen extends StatefulWidget {
     required this.medicationId,
     required this.time,
     required this.dateKey,
+    this.occurrenceUtc,
   }) : testMode = null;
 
   const _AlarmScreen.test({required this.id, required ReminderMode mode})
       : testMode = mode,
         medicationId = -1,
         time = '',
-        dateKey = '';
+        dateKey = '',
+        occurrenceUtc = null;
   final ReminderMode? testMode;
   final int id;
   final int medicationId;
   final String time;
   final String dateKey;
+  final int? occurrenceUtc;
 
   @override
   State<_AlarmScreen> createState() => _AlarmScreenState();
@@ -70,7 +73,7 @@ class _AlarmScreenState extends State<_AlarmScreen> {
       if (minutes != null && widget.testMode == null) {
         final med = medication;
         if (med == null) throw StateError('Lembrete indisponível.');
-        await store.snoozeDose(med, widget.time, widget.dateKey, minutes);
+        await store.snoozeDose(med, widget.time, widget.dateKey, minutes, occurrenceUtc: widget.occurrenceUtc);
       }
       await _alarmUiChannel.invokeMethod<void>('stop');
       await _alarmUiChannel.invokeMethod<void>('dismissDisplayed', widget.id);

@@ -182,20 +182,16 @@ class MedicationStore extends ChangeNotifier {
     DateTime takenAt, {
     String? scheduledTime,
     String? scheduledDateKey,
+    int? occurrenceUtc,
   }) async {
     final date = scheduledDateKey ?? doseDateKey(takenAt);
     final doseSlot =
         scheduledTime ?? formatTimeOfDay(TimeOfDay.fromDateTime(takenAt));
+    final identity = doseIdentity(medication.id, date, doseSlot, occurrenceUtc);
     final hasTakenRecord = history.any((record) =>
-        record.medicationId == medication.id &&
-        record.dateKey == date &&
-        record.scheduledTime == doseSlot &&
-        record.status == 'taken');
+        record.identity == identity && record.status == 'taken');
     if (hasTakenRecord) return false;
-    history.removeWhere((record) =>
-        record.medicationId == medication.id &&
-        record.dateKey == date &&
-        record.scheduledTime == doseSlot);
+    history.removeWhere((record) => record.identity == identity);
 
     // Toda tomada confirmada pelo usuário, inclusive quando registrada
     // depois da meia-noite, recebe moedas. O histórico impede duplicidade.
@@ -224,6 +220,7 @@ class MedicationStore extends ChangeNotifier {
       scheduledTime: doseSlot,
       dateKey: date,
       takenAt: takenAt,
+      occurrenceUtc: occurrenceUtc,
       coinsAwarded: awardedCoins,
       stockConsumed: consumed,
     ));
@@ -241,24 +238,20 @@ class MedicationStore extends ChangeNotifier {
   }
 
   Future<bool> setDoseStatus(Medication medication, String scheduledTime,
-      String dateKey, String status) async {
+      String dateKey, String status, {int? occurrenceUtc}) async {
     if (!['skipped', 'missed'].contains(status)) return false;
+    final identity = doseIdentity(medication.id, dateKey, scheduledTime, occurrenceUtc);
     final hasTakenRecord = history.any((record) =>
-        record.medicationId == medication.id &&
-        record.dateKey == dateKey &&
-        record.scheduledTime == scheduledTime &&
-        record.status == 'taken');
+        record.identity == identity && record.status == 'taken');
     if (hasTakenRecord) return false;
-    history.removeWhere((record) =>
-        record.medicationId == medication.id &&
-        record.dateKey == dateKey &&
-        record.scheduledTime == scheduledTime);
+    history.removeWhere((record) => record.identity == identity);
     history.add(DoseRecord(
       medicationId: medication.id,
       medicationName: medication.name,
       amount: medication.amount,
       scheduledTime: scheduledTime,
       dateKey: dateKey,
+      occurrenceUtc: occurrenceUtc,
       status: status,
     ));
     history.sort((a, b) => b.dateKey.compareTo(a.dateKey));
@@ -268,22 +261,22 @@ class MedicationStore extends ChangeNotifier {
   }
 
   Future<bool> skipDose(
-          Medication medication, String scheduledTime, String dateKey) =>
-      setDoseStatus(medication, scheduledTime, dateKey, 'skipped');
+          Medication medication, String scheduledTime, String dateKey, {int? occurrenceUtc}) =>
+      setDoseStatus(medication, scheduledTime, dateKey, 'skipped', occurrenceUtc: occurrenceUtc);
 
   Future<void> snoozeDose(Medication medication, String scheduledTime,
-      String dateKey, int minutes) async {
+      String dateKey, int minutes, {int? occurrenceUtc}) async {
     if (![5, 10, 15, 30].contains(minutes)) return;
     final current = items.where((m) => m.id == medication.id).firstOrNull;
     final date = DateTime.tryParse(dateKey);
     if (current == null ||
         date == null ||
-        !current.timesOn(date).contains(scheduledTime) ||
-        recordFor(current, date, scheduledTime) != null) {
+        !current.hasOccurrence(dateKey, scheduledTime, occurrenceUtc) ||
+        recordFor(current, date, scheduledTime, occurrenceUtc: occurrenceUtc) != null) {
       throw StateError('Esta dose não está mais pendente.');
     }
     await NotificationService.scheduleSnooze(
-        current, scheduledTime, dateKey, minutes);
+        current, scheduledTime, dateKey, minutes, occurrenceUtc: occurrenceUtc);
   }
 
   ReminderMode defaultReminderMode = ReminderMode.miau;
@@ -316,27 +309,28 @@ class MedicationStore extends ChangeNotifier {
           : now;
       dateKey = doseDateKey(doseDate);
     }
+    final occurrenceUtc = data['occurrenceUtc'] as int?;
+    if (!medication.hasOccurrence(dateKey, scheduledTime, occurrenceUtc)) return;
     if (response.actionId == 'miau_dose_taken') {
       await recordDose(
         medication,
         DateTime.now(),
         scheduledTime: scheduledTime,
         scheduledDateKey: dateKey,
+        occurrenceUtc: occurrenceUtc,
       );
     } else if (response.actionId == 'miau_dose_skipped') {
-      await skipDose(medication, scheduledTime, dateKey);
+      await skipDose(medication, scheduledTime, dateKey, occurrenceUtc: occurrenceUtc);
     } else if (response.actionId == 'miau_dose_missed') {
-      await setDoseStatus(medication, scheduledTime, dateKey, 'missed');
+      await setDoseStatus(medication, scheduledTime, dateKey, 'missed', occurrenceUtc: occurrenceUtc);
     } else if (response.actionId == 'miau_dose_snooze') {
-      await snoozeDose(medication, scheduledTime, dateKey, 15);
+      await snoozeDose(medication, scheduledTime, dateKey, 15, occurrenceUtc: occurrenceUtc);
     }
   }
 
   Future<void> removeDoseRecord(DoseRecord record) async {
     final index = history.indexWhere((item) =>
-        item.medicationId == record.medicationId &&
-        item.dateKey == record.dateKey &&
-        item.scheduledTime == record.scheduledTime &&
+        item.identity == record.identity &&
         item.takenAt == record.takenAt);
     if (index < 0) return;
     final removed = history.removeAt(index);
@@ -359,21 +353,18 @@ class MedicationStore extends ChangeNotifier {
 
   Future<void> updateDoseTime(DoseRecord record, DateTime takenAt) async {
     final index = history.indexWhere((item) =>
-        item.medicationId == record.medicationId &&
-        item.dateKey == record.dateKey &&
-        item.scheduledTime == record.scheduledTime &&
+        item.identity == record.identity &&
         item.takenAt == record.takenAt);
     if (index < 0) return;
     final original = history[index];
-    final date = DateTime.parse(original.dateKey);
     history[index] = DoseRecord(
       medicationId: original.medicationId,
       medicationName: original.medicationName,
       amount: original.amount,
       scheduledTime: original.scheduledTime,
       dateKey: original.dateKey,
-      takenAt: DateTime(
-          date.year, date.month, date.day, takenAt.hour, takenAt.minute),
+      takenAt: takenAt,
+      occurrenceUtc: original.occurrenceUtc,
       coinsAwarded: original.coinsAwarded,
       stockConsumed: original.stockConsumed,
       status: original.status,
@@ -382,14 +373,9 @@ class MedicationStore extends ChangeNotifier {
   }
 
   DoseRecord? recordFor(
-      Medication medication, DateTime date, String scheduledTime) {
-    final key = doseDateKey(date);
-    return history
-        .where((record) =>
-            record.medicationId == medication.id &&
-            record.dateKey == key &&
-            record.scheduledTime == scheduledTime)
-        .firstOrNull;
+      Medication medication, DateTime date, String scheduledTime, {int? occurrenceUtc}) {
+    final key = doseIdentity(medication.id, doseDateKey(date), scheduledTime, occurrenceUtc);
+    return history.where((record) => record.identity == key).firstOrNull;
   }
 
   Future<void> update(Medication medication) async {
@@ -464,11 +450,9 @@ class MedicationStore extends ChangeNotifier {
     await reconcileAlarms();
   }
 
-  bool _isTaken(int medicationId, String dateKey, String time) =>
+  bool _isTaken(int medicationId, String dateKey, String time, {int? occurrenceUtc}) =>
       history.any((record) =>
-          record.medicationId == medicationId &&
-          record.dateKey == dateKey &&
-          record.scheduledTime == time &&
+          record.identity == doseIdentity(medicationId, dateKey, time, occurrenceUtc) &&
           record.status == 'taken');
 
   /// `taken` means every dose expected today was taken; a day without
@@ -476,18 +460,18 @@ class MedicationStore extends ChangeNotifier {
   void _refreshTakenToday(Medication medication) {
     final now = DateTime.now();
     final today = doseDateKey(now);
-    final times = medication.timesOn(now);
-    final all = times.isNotEmpty &&
-        times.every((time) => _isTaken(medication.id, today, time));
+    final slots = medication.slotsOn(now);
+    final all = slots.isNotEmpty &&
+        slots.every((slot) => _isTaken(medication.id, today, slot.time, occurrenceUtc: slot.occurrenceUtc));
     medication.taken = all;
     medication.takenDate = all ? today : null;
   }
 
   /// Doses expected today, per each medication's schedule.
-  List<({Medication medication, String time})> dosesOn(DateTime day) => [
+  List<({Medication medication, String time, int? occurrenceUtc})> dosesOn(DateTime day) => [
         for (final medication in items)
-          for (final time in medication.timesOn(day))
-            (medication: medication, time: time),
+          for (final slot in medication.slotsOn(day))
+            (medication: medication, time: slot.time, occurrenceUtc: slot.occurrenceUtc),
       ];
 
   /// Doses of the next [widgetDays] days for the widget, with the alarm IDs
@@ -506,15 +490,16 @@ class MedicationStore extends ChangeNotifier {
           {
             'medicationId': dose.medication.id,
             'time': dose.time,
+            if (dose.occurrenceUtc != null) 'occurrenceUtc': dose.occurrenceUtc,
             'name': dose.medication.name,
             'amount': dose.medication.amount,
             'counts': dose.medication.schedules.countsOn(day),
             'cancelIds': [
               for (final stage in const [1, 6, 24])
-                followUpAlarmId(dose.medication.id, dose.time, key, stage),
-              snoozeAlarmId(dose.medication.id, dose.time, key),
+                followUpAlarmId(dose.medication.id, dose.time, key, stage, occurrenceUtc: dose.occurrenceUtc),
+              snoozeAlarmId(dose.medication.id, dose.time, key, occurrenceUtc: dose.occurrenceUtc),
               if (!repeats.contains(dose.medication.id))
-                occurrenceAlarmId(dose.medication.id, key, dose.time),
+                occurrenceAlarmId(dose.medication.id, key, dose.time, occurrenceUtc: dose.occurrenceUtc),
             ],
           }
       ]..sort((a, b) => (a['time'] as String).compareTo(b['time'] as String));
@@ -559,7 +544,7 @@ class MedicationStore extends ChangeNotifier {
     final now = DateTime.now();
     final today = doseDateKey(now);
     return dosesOn(now)
-        .where((dose) => _isTaken(dose.medication.id, today, dose.time))
+        .where((dose) => _isTaken(dose.medication.id, today, dose.time, occurrenceUtc: dose.occurrenceUtc))
         .length;
   }
 

@@ -21,6 +21,13 @@ class HealthSnapshot {
         !RegExp(r'^(?:[01]\d|2[0-3]):[0-5]\d$').hasMatch(time)) {
       throw const FormatException('Ocorrência inválida.');
     }
+    final utc = row['occurrenceUtc'];
+    if (utc != null) {
+      if (utc is! int || utc.abs() > 8640000000000000) {
+        throw const FormatException('Instante de ocorrência inválido.');
+      }
+      return jsonEncode([id, 'utc', utc]);
+    }
     return jsonEncode([id, day, time]);
   }
 

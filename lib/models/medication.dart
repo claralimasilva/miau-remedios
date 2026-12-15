@@ -83,11 +83,42 @@ class Medication {
 
   /// Slots with a reminder on [day] (local civil date), per the version
   /// that was in force on that day.
-  List<String> timesOn(DateTime day) => schedules.timesOn(day);
+  List<String> timesOn(DateTime day) => slotsOn(day).map((slot) => slot.time).toList();
+
+  /// Civil schedules keep a wall-clock identity. Continuous schedules retain
+  /// every instant, including two identical clock labels during a DST fold.
+  List<({String time, int? occurrenceUtc})> slotsOn(DateTime day) {
+    final version = schedules.versionOn(day);
+    if (version == null || !version.schedule.occursOn(day)) return [];
+    if (!version.isContinuous) {
+      return [for (final time in version.times) (time: time, occurrenceUtc: null)];
+    }
+    return [
+      for (final at in version.occurrencesOn(day, location: tz.local))
+        (time: formatTimeOfDay(TimeOfDay.fromDateTime(at)),
+         occurrenceUtc: at.millisecondsSinceEpoch),
+    ];
+  }
+
+  bool hasOccurrence(String dateKey, String time, int? occurrenceUtc) {
+    final day = DateTime.tryParse(dateKey);
+    if (day == null) return false;
+    if (occurrenceUtc == null) {
+      return slotsOn(day).any((s) => s.time == time && s.occurrenceUtc == null);
+    }
+    final local = tz.TZDateTime.fromMillisecondsSinceEpoch(tz.local, occurrenceUtc);
+    return slotsOn(local).any((s) => s.occurrenceUtc == occurrenceUtc);
+  }
+
+  /// Never guess an instant for an old record whose source timezone is unknown.
+  int? uniqueOccurrenceUtc(DateTime day, String time) {
+    final matches = slotsOn(day).where((slot) => slot.time == time).toList();
+    return matches.length == 1 ? matches.single.occurrenceUtc : null;
+  }
 
   /// Slots of [day] that count for adherence; pauses and as-needed never do.
   List<String> countedTimesOn(DateTime day) =>
-      schedules.countsOn(day) ? schedules.timesOn(day) : const [];
+      schedules.countsOn(day) ? timesOn(day) : const [];
   final String note;
   bool taken;
   String? takenDate;
@@ -124,23 +155,17 @@ class Medication {
 
   /// What the alarm planner needs. The planner never computes schedules.
   AlarmMedication toAlarmMedication(DateTime today) {
-    final occurrences = <String, Map<String, DateTime>>{};
+    final cache = <String, List<DateTime>>{};
     return AlarmMedication(
       id: id,
       name: name,
       amount: amount,
       timesOn: timesOn,
-      occurrenceAt: (day, time) {
+      continuousOn: (day, location) {
         final version = schedules.versionOn(day);
         if (version == null || !version.isContinuous) return null;
-        return occurrences.putIfAbsent(civilDateKey(day), () {
-          final byTime = <String, DateTime>{};
-          for (final at in version.occurrencesOn(day)) {
-            byTime.putIfAbsent(
-                formatTimeOfDay(TimeOfDay.fromDateTime(at)), () => at);
-          }
-          return byTime;
-        })[time];
+        return cache.putIfAbsent('${location.name}:${civilDateKey(day)}',
+            () => version.occurrencesOn(day, location: location));
       },
       dailyTimes: schedules.repeatsDailyFrom(today)
           ? schedules.versionOn(today)!.times
@@ -234,6 +259,7 @@ class DoseRecord {
     required this.scheduledTime,
     required this.dateKey,
     this.takenAt,
+    this.occurrenceUtc,
     this.coinsAwarded = false,
     this.stockConsumed = 0,
     this.status = 'taken',
@@ -245,6 +271,8 @@ class DoseRecord {
   final String scheduledTime;
   final String dateKey;
   final DateTime? takenAt;
+  final int? occurrenceUtc;
+  String get identity => doseIdentity(medicationId, dateKey, scheduledTime, occurrenceUtc);
   final bool coinsAwarded;
   final double stockConsumed;
   final String status;
@@ -256,6 +284,7 @@ class DoseRecord {
         'scheduledTime': scheduledTime,
         'dateKey': dateKey,
         'takenAt': takenAt?.toIso8601String(),
+        if (occurrenceUtc != null) 'occurrenceUtc': occurrenceUtc,
         'coinsAwarded': coinsAwarded,
         'stockConsumed': stockConsumed,
         'status': status,
@@ -270,6 +299,7 @@ class DoseRecord {
         takenAt: json['takenAt'] == null
             ? null
             : DateTime.tryParse(json['takenAt'] as String),
+        occurrenceUtc: json['occurrenceUtc'] as int?,
         coinsAwarded: json['coinsAwarded'] as bool? ?? false,
         stockConsumed: (json['stockConsumed'] as num?)?.toDouble() ?? 0,
         status: json['status'] as String? ?? 'taken',
@@ -297,8 +327,7 @@ bool hasHistoricalScheduleMismatchForDay({
 List<DoseRecord> deduplicateDoseRecords(Iterable<DoseRecord> records) {
   final byDose = <String, DoseRecord>{};
   for (final record in records) {
-    final key =
-        '${record.medicationId}:${record.dateKey}:${record.scheduledTime}';
+    final key = record.identity;
     final existing = byDose[key];
     if (existing == null) {
       byDose[key] = record;
