@@ -131,6 +131,8 @@ class _MedicationDialogState extends State<MedicationDialog> {
   bool checkingAlarmBudget = false;
   int? continuousMinutes;
   DateTime? continuousAnchor;
+  int? previousContinuousMinutes;
+  DateTime? previousContinuousAnchor;
   MedicationSchedule? schedule;
   String? scheduleError;
   late final MedicationSchedule initialSchedule;
@@ -184,17 +186,25 @@ class _MedicationDialogState extends State<MedicationDialog> {
   }
 
   Future<void> _suggestTimes() async {
+    final rules = schedule;
+    if (rules == null || !rules.isDaily) return;
     final prefs = await SharedPreferences.getInstance();
     if (!mounted) return;
     final result = await showMiauDialog<_IntervalDraft>(
       context: context,
-      builder: (_) => _IntervalDialog(prefs: prefs, start: schedule!.start),
+      builder: (_) => _IntervalDialog(
+        prefs: prefs,
+        start: rules.start,
+        end: rules.end,
+        initialMinutes: continuousMinutes ?? previousContinuousMinutes ?? 480,
+      ),
     );
     if (!mounted || result == null) return;
     setState(() {
-      times = result.times;
-      continuousMinutes = result.continuous?.intervalMinutes;
-      continuousAnchor = result.continuous?.anchor.toUtc();
+      continuousMinutes = result.continuous.intervalMinutes;
+      continuousAnchor = result.continuous.anchor.toUtc();
+      previousContinuousMinutes = continuousMinutes;
+      previousContinuousAnchor = continuousAnchor;
       validationError = null;
     });
   }
@@ -295,10 +305,11 @@ class _MedicationDialogState extends State<MedicationDialog> {
                 style: TextStyle(color: muted, fontSize: 12),
               )),
           const SizedBox(height: 12),
-          if (continuousMinutes == null)
-            ScheduleEditor(
+          ScheduleEditor(
               initial: initialSchedule,
               times: times.map(formatTimeOfDay).toList(),
+              intervalMinutes: continuousMinutes,
+              intervalAnchor: continuousAnchor,
               onChanged: (value, error) => setState(() {
                 schedule = value;
                 scheduleError = error;
@@ -308,14 +319,26 @@ class _MedicationDialogState extends State<MedicationDialog> {
             Text(
                 'Intervalo contínuo: ${continuousMinutes! ~/ 60}h ${continuousMinutes! % 60}min'),
             Text(
-                'Primeira dose: ${DateFormat('dd/MM/yyyy HH:mm').format(continuousAnchor!.toLocal())}'),
+                'Âncora do intervalo: ${DateFormat('dd/MM/yyyy HH:mm').format(tz.TZDateTime.from(continuousAnchor!, localAlarmLocation))}'),
             TextButton(
                 onPressed: () => setState(() {
+                      previousContinuousMinutes = continuousMinutes;
+                      previousContinuousAnchor = continuousAnchor;
                       continuousMinutes = null;
                       continuousAnchor = null;
                     }),
                 child: const Text('Voltar a horários fixos')),
           ],
+          if (continuousMinutes == null &&
+              previousContinuousMinutes != null &&
+              schedule?.isDaily == true)
+            TextButton(
+              onPressed: () => setState(() {
+                continuousMinutes = previousContinuousMinutes;
+                continuousAnchor = previousContinuousAnchor;
+              }),
+              child: const Text('Retomar intervalo contínuo'),
+            ),
           if (widget.medication != null)
             Padding(
               padding: const EdgeInsets.only(top: 6),
@@ -367,7 +390,9 @@ class _MedicationDialogState extends State<MedicationDialog> {
               OutlinedButton.icon(
                 onPressed: _suggestTimes,
                 icon: const Icon(Icons.auto_awesome),
-                label: const Text('Sugerir horários por intervalo'),
+                label: Text(continuousMinutes == null
+                    ? 'Sugerir horários por intervalo'
+                    : 'Alterar intervalo e primeira dose'),
               ),
             if (continuousMinutes == null) ...[
               Wrap(spacing: 8, runSpacing: 6, children: [
@@ -490,7 +515,13 @@ class _MedicationDialogState extends State<MedicationDialog> {
                             .remainder(2147483647);
                     final now = DateTime.now();
                     final today = DateTime(now.year, now.month, now.day);
-                    final newTimes = times.map(formatTimeOfDay).toList();
+                    final newTimes = continuousAnchor == null
+                        ? times.map(formatTimeOfDay).toList()
+                        : previous != null &&
+                                previous.currentVersion.intervalAnchor == continuousAnchor
+                            ? previous.times
+                            : [formatTimeOfDay(TimeOfDay.fromDateTime(
+                                tz.TZDateTime.from(continuousAnchor!, localAlarmLocation)))];
                     // New medications start today at the earliest, so days before
                     // registration never become pending; a cycle keeps its anchor.
                     final version = ScheduleVersion(
@@ -519,8 +550,8 @@ class _MedicationDialogState extends State<MedicationDialog> {
                       id: id,
                       name: name.text.trim(),
                       amount: amount.text.trim(),
-                      time: formatTimeOfDay(times.first),
-                      times: times.map(formatTimeOfDay).toList(),
+                      time: newTimes.first,
+                      times: newTimes,
                       note: note.text.trim(),
                       taken: previous?.taken ?? false,
                       takenDate: previous?.takenDate,
@@ -586,29 +617,33 @@ class _MedicationDialogState extends State<MedicationDialog> {
 
 /// The suggestion is a draft only; the medication form still needs saving.
 class _IntervalDraft {
-  const _IntervalDraft(this.times, [this.continuous]);
-  final List<TimeOfDay> times;
-  final ContinuousIntervalSuggestion? continuous;
+  const _IntervalDraft(this.continuous);
+  final ContinuousIntervalSuggestion continuous;
 }
 
 class _IntervalDialog extends StatefulWidget {
-  const _IntervalDialog({required this.prefs, required this.start});
+  const _IntervalDialog({required this.prefs, required this.start,
+    required this.end, required this.initialMinutes});
   final SharedPreferences prefs;
   final DateTime start;
+  final DateTime? end;
+  final int initialMinutes;
 
   @override
   State<_IntervalDialog> createState() => _IntervalDialogState();
 }
 
 class _IntervalDialogState extends State<_IntervalDialog> {
-  final hours = TextEditingController(text: '8');
-  final minutes = TextEditingController(text: '0');
+  late final TextEditingController hours;
+  late final TextEditingController minutes;
   late int wake;
   late int sleep;
 
   @override
   void initState() {
     super.initState();
+    hours = TextEditingController(text: '${widget.initialMinutes ~/ 60}');
+    minutes = TextEditingController(text: '${widget.initialMinutes % 60}');
     wake = widget.prefs.getInt('reminder_wake_minute') ?? 360;
     sleep = widget.prefs.getInt('reminder_sleep_minute') ?? 1380;
   }
@@ -643,16 +678,20 @@ class _IntervalDialogState extends State<_IntervalDialog> {
   Widget build(BuildContext context) {
     final h = int.tryParse(hours.text);
     final m = int.tryParse(minutes.text);
-    final now = DateTime.now();
-    final treatmentStart =
-        DateTime(widget.start.year, widget.start.month, widget.start.day);
+    final now = tz.TZDateTime.now(localAlarmLocation);
+    final treatmentStart = tz.TZDateTime(localAlarmLocation,
+        widget.start.year, widget.start.month, widget.start.day);
+    final end = widget.end;
+    final treatmentEnd = end == null ? null : tz.TZDateTime(
+        localAlarmLocation, end.year, end.month, end.day + 1);
     final continuous = h == null || m == null || h < 0 || m < 0 || m > 59
         ? null
         : suggestContinuousInterval(
             intervalMinutes: h * 60 + m,
             wakeMinute: wake,
             sleepMinute: sleep,
-            notBefore: treatmentStart.isAfter(now) ? treatmentStart : now);
+            notBefore: treatmentStart.isAfter(now) ? treatmentStart : now,
+            treatmentEndExclusive: treatmentEnd);
     return AlertDialog(
       title: const Text('Sugerir horários'),
       content: SingleChildScrollView(
@@ -689,14 +728,16 @@ class _IntervalDialogState extends State<_IntervalDialog> {
           ),
           if (continuous == null)
             const Text(
-                'Informe um intervalo de 1 minuto a 7 dias e horários de sono distintos.')
+                'Informe um intervalo de 1 minuto a 7 dias e horários de sono distintos. É necessário haver ao menos uma dose dentro do tratamento.')
           else ...[
             const Text(
                 'O intervalo exato é mantido, inclusive à noite e em mudanças de horário.'),
             for (final at in continuous.preview.take(12))
               Text(DateFormat('dd/MM HH:mm').format(at)),
             Text(
-                '${continuous.duringSleep} dose(s) durante o sono na amostra analisada.'),
+                continuous.duringSleep == 0
+                    ? 'Nenhuma dose durante o sono na amostra analisada.'
+                    : '${continuous.duringSleep} dose(s) durante o sono na amostra analisada; não foi possível evitá-las mantendo o intervalo e o número de doses.'),
           ],
           const SizedBox(height: 8),
           const Text(
@@ -717,10 +758,7 @@ class _IntervalDialogState extends State<_IntervalDialog> {
                   if (context.mounted) {
                     Navigator.pop(
                         context,
-                        _IntervalDraft(
-                          [TimeOfDay.fromDateTime(continuous.anchor)],
-                          continuous,
-                        ));
+                        _IntervalDraft(continuous));
                   }
                 },
           child: const Text('Aplicar horários'),
