@@ -198,6 +198,19 @@ void main() {
       expect(miau.signedIn, isFalse);
     });
 
+    test('stale refresh failure does not remove a newly signed-in session', () async {
+      final miau = await signedIn(expiresInSeconds: 10);
+      final gate = Completer<MiauHttpResponse>();
+      http.replyWith((_) => gate.future);
+      final refresh = miau.refreshSession();
+      await Future<void>.delayed(Duration.zero);
+      http.reply(200, session('new', user: userB));
+      await miau.signIn(emailA, 'senha-ficticia');
+      gate.complete(MiauHttpResponse(401, '{}'));
+      await refresh;
+      expect(miau.userId, userB);
+    });
+
     test('network failure during refresh keeps the session', () async {
       final miau = await signedIn(expiresInSeconds: 10);
       http.failNetwork();
@@ -362,6 +375,44 @@ void main() {
       expect(update.uri.path, '/auth/v1/user');
       expect(update.headers['Authorization'], 'Bearer rec');
       expect(http.bodyOf(2), {'password': 'nova-senha-ficticia'});
+    });
+
+    test('recovery persists only a fresh password login', () async {
+      final miau = account();
+      http.reply(200, session('rec'));
+      http.reply(200, {'id': userA, 'email': emailA});
+      http.reply(200, session('new'));
+      await miau.recoverPassword(emailA, '654321', 'nova-senha');
+      expect(http.requests[1].headers['Authorization'], 'Bearer rec');
+      expect(http.requests[2].uri.queryParameters['grant_type'], 'password');
+      expect(http.bodyOf(2)['password'], 'nova-senha');
+      final stored = jsonDecode(
+          (await storage.read(key: 'miau_remedios_account_v1'))!) as Map;
+      expect(stored['access_token'], 'new');
+    });
+
+    test('failed password change does not persist recovery session', () async {
+      final miau = account();
+      http.reply(200, session('rec'));
+      http.reply(422, {'code': 'weak_password'});
+      await expectLater(
+          miau.recoverPassword(emailA, '654321', 'nova-senha'),
+          throwsA(isA<MiauAuthFailure>().having(
+              (e) => e.code, 'code', 'weak_password')));
+      expect(miau.signedIn, isFalse);
+      expect(await storage.read(key: 'miau_remedios_account_v1'), isNull);
+    });
+
+    test('wrong recovery account is rejected before updating password', () async {
+      final miau = account();
+      final wrong = session('rec');
+      wrong['user'] = {'id': userB, 'email': 'other@example.invalid'};
+      http.reply(200, wrong);
+      await expectLater(
+          miau.recoverPassword(emailA, '654321', 'nova-senha'),
+          throwsA(isA<MiauAuthFailure>()));
+      expect(http.requests, hasLength(1));
+      expect(miau.signedIn, isFalse);
     });
 
     test('expired code and weak password report clear errors', () async {
