@@ -11,13 +11,16 @@ Entre os recursos do aplicativo estão:
 - Cadastro e gerenciamento de medicamentos, com um ou mais horários.
 - Frequências: diária, dias da semana, a cada N dias, mensal, cartela com pausa e uso eventual, com início e término opcional ([detalhes](docs/frequencias.md)).
 - Notificações locais no fuso do aparelho, sem o nome do medicamento na tela bloqueada.
+- Quatro modos de lembrete: Som Miau, Alarme, Miau + alarme e Apenas notificação.
+- Intervalos contínuos com âncora temporal, sugestões considerando o período de sono e edição das datas de tratamento sem alterar automaticamente o intervalo prescrito.
+- Despertador dedicado com opções de desligar e adiar ([detalhes](docs/batch-2-despertador.md)).
 - Registro das doses, histórico, relatórios e PDF. Pausas e uso eventual não contam contra a adesão.
 - Widget de tela inicial com a próxima dose.
 - Perfil, moedas e loja do gatinho ([detalhes](docs/loja.md)).
 
 ## Capturas de tela
 
-As imagens mostram o app com dados fictícios.
+As imagens mostram o app com dados fictícios. São capturas de uma versão anterior às melhorias do despertador e do editor de intervalos; a atualização da galeria está planejada.
 
 ### Modo claro
 
