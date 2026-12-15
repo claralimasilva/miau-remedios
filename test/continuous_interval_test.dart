@@ -78,6 +78,77 @@ void main() {
           s.preview[i].difference(s.preview[i - 1]), const Duration(hours: 5));
     }
   });
+  test('25h interval in a short treatment has only valid doses', () {
+    final start = DateTime.utc(2027, 1, 1);
+    final end = DateTime.utc(2027, 1, 2);
+    final s = suggestContinuousInterval(
+      intervalMinutes: 1500,
+      wakeMinute: 360,
+      sleepMinute: 1380,
+      notBefore: start,
+      treatmentEndExclusive: end,
+    )!;
+    expect(s.preview, hasLength(1));
+    expect(s.preview.single.isBefore(end), isTrue);
+    expect(s.preview.single.isBefore(start), isFalse);
+    expect(
+        suggestContinuousInterval(
+          intervalMinutes: 1500,
+          wakeMinute: 360,
+          sleepMinute: 1380,
+          notBefore: end,
+          treatmentEndExclusive: end,
+        ),
+        isNull);
+  });
+
+  test('short window cannot avoid sleep by dropping a dose', () {
+    final start = DateTime.utc(2027, 1, 1, 23);
+    final end = DateTime.utc(2027, 1, 2, 2);
+    final s = suggestContinuousInterval(
+      intervalMinutes: 120,
+      wakeMinute: 360,
+      sleepMinute: 1380,
+      notBefore: start,
+      treatmentEndExclusive: end,
+    )!;
+    expect(s.preview, hasLength(2));
+    expect(s.duringSleep, 2);
+    expect(
+        s.preview.last.difference(s.preview.first), const Duration(hours: 2));
+    expect(s.preview.last.isBefore(end), isTrue);
+  });
+
+  test('night shift and DST suggestion match saved occurrences', () {
+    final zone = resolveLocation('America/New_York');
+    final start = tz.TZDateTime(zone, 2027, 3, 13, 22);
+    final end = tz.TZDateTime(zone, 2027, 3, 15);
+    final s = suggestContinuousInterval(
+      intervalMinutes: 420,
+      wakeMinute: 1200,
+      sleepMinute: 480,
+      notBefore: start,
+      treatmentEndExclusive: end,
+    )!;
+    final version = ScheduleVersion(
+      effectiveFrom: start,
+      schedule: MedicationSchedule(
+        frequency: MedicationFrequency.daily,
+        start: start,
+        end: DateTime(2027, 3, 14),
+      ),
+      times: ['22:00'],
+      intervalMinutes: 420,
+      intervalAnchor: s.anchor,
+    );
+    final actual = [
+      ...version.occurrencesOn(DateTime(2027, 3, 13), location: zone),
+      ...version.occurrencesOn(DateTime(2027, 3, 14), location: zone),
+    ];
+    expect(actual.map((d) => d.millisecondsSinceEpoch),
+        s.preview.map((d) => d.millisecondsSinceEpoch));
+  });
+
   test('continuous schedule respects previous versions and treatment end', () {
     final old = ScheduleVersion(
       effectiveFrom: DateTime(2026, 12, 1),

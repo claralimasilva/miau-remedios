@@ -122,6 +122,7 @@ ContinuousIntervalSuggestion? suggestContinuousInterval({
   required int wakeMinute,
   required int sleepMinute,
   required DateTime notBefore,
+  DateTime? treatmentEndExclusive,
 }) {
   if (intervalMinutes < 1 ||
       intervalMinutes > 10080 ||
@@ -132,10 +133,18 @@ ContinuousIntervalSuggestion? suggestContinuousInterval({
       wakeMinute == sleepMinute) {
     return null;
   }
-  final start = DateTime(notBefore.year, notBefore.month, notBefore.day,
-          notBefore.hour, notBefore.minute)
-      .add(const Duration(minutes: 1));
-  final end = start.add(const Duration(days: 7));
+  // Round up, never backwards; a future midnight is a valid first dose.
+  final remainder = notBefore.millisecondsSinceEpoch % 60000;
+  final start = remainder == 0 && notBefore.microsecond == 0
+      ? notBefore
+      : notBefore.add(Duration(
+          microseconds: 60000000 - remainder * 1000 - notBefore.microsecond));
+  final horizon = start.add(const Duration(days: 7));
+  final end =
+      treatmentEndExclusive != null && treatmentEndExclusive.isBefore(horizon)
+          ? treatmentEndExclusive
+          : horizon;
+  if (!start.isBefore(end)) return null;
   final step = Duration(minutes: intervalMinutes);
   bool awake(DateTime at) {
     final minute = at.hour * 60 + at.minute;
@@ -145,13 +154,14 @@ ContinuousIntervalSuggestion? suggestContinuousInterval({
   }
 
   ContinuousIntervalSuggestion? best;
-  // Compare equal numbers of occurrences (not a shorter treatment window).
-  final count = (end.difference(start).inMinutes ~/ intervalMinutes)
-      .clamp(1, 10080)
-      .toInt();
+  // Compare only candidates with the same number of valid occurrences.
+  // Delaying the first dose must not win by silently omitting a dose.
+  final elapsed = end.difference(start).inMicroseconds;
+  final count = (elapsed + step.inMicroseconds - 1) ~/ step.inMicroseconds;
   final offsets = intervalMinutes < 1440 ? intervalMinutes : 1440;
   for (var offset = 0; offset < offsets; offset++) {
     final anchor = start.add(Duration(minutes: offset));
+    if (!anchor.add(step * (count - 1)).isBefore(end)) break;
     final preview = [for (var i = 0; i < count; i++) anchor.add(step * i)];
     final sleeping = preview.where((at) => !awake(at)).length;
     if (best == null || sleeping < best.duringSleep) {

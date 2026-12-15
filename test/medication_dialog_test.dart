@@ -144,6 +144,56 @@ void main() {
     expect(find.text('Salvar'), findsOneWidget);
   });
 
+  testWidgets('continuous dates and anchor survive mode round trip',
+      (tester) async {
+    tester.view.physicalSize = const Size(1200, 2400);
+    addTearDown(tester.view.resetPhysicalSize);
+    final today = DateTime.now();
+    final start = DateTime(today.year, today.month, today.day - 1);
+    final anchor = DateTime.utc(start.year, start.month, start.day, 8);
+    final version = ScheduleVersion(
+      effectiveFrom: start,
+      schedule: MedicationSchedule(
+        frequency: MedicationFrequency.daily,
+        start: start,
+        end: DateTime(today.year, today.month, today.day + 1),
+      ),
+      times: ['08:00'],
+      intervalMinutes: 480,
+      intervalAnchor: anchor,
+    );
+    final original = Medication(
+        id: 7,
+        name: 'Teste',
+        amount: '1',
+        time: '08:00',
+        note: '',
+        schedules: ScheduleHistory([version]));
+    final saved =
+        await openDialog(tester, medication: original, edit: (tester) async {
+      final remove = find.byTooltip('Remover término');
+      await tester.ensureVisible(remove);
+      await tester.tap(remove);
+      await tester.pumpAndSettle();
+      final fixed = find.text('Voltar a horários fixos');
+      await tester.ensureVisible(fixed);
+      await tester.tap(fixed);
+      await tester.pumpAndSettle();
+      final resume = find.text('Retomar intervalo contínuo');
+      await tester.ensureVisible(resume);
+      await tester.tap(resume);
+      await tester.pumpAndSettle();
+      expect(find.text('Sem data de término'), findsOneWidget);
+      expect(find.text('Próximas doses'), findsOneWidget);
+    });
+    expect(saved, isNotNull);
+    expect(saved!.schedule.end, isNull);
+    expect(saved.currentVersion.intervalAnchor, anchor);
+    expect(saved.currentVersion.intervalMinutes, 480);
+    expect(saved.schedules.versions.first.schedule.end, version.schedule.end);
+    expect(saved.schedules.versions, hasLength(2));
+  });
+
   testWidgets('saving without changes keeps the same versions', (tester) async {
     tester.view.physicalSize = const Size(1200, 2400);
     addTearDown(tester.view.resetPhysicalSize);
