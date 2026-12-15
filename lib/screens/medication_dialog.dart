@@ -103,8 +103,15 @@ class MedicationList extends StatelessWidget {
 }
 
 class MedicationDialog extends StatefulWidget {
-  const MedicationDialog({super.key, this.medication});
+  const MedicationDialog({
+    super.key,
+    this.medication,
+    this.readReservedAlarms = NotificationService.reservedPendingCount,
+  });
   final Medication? medication;
+
+  /// Native pending-alarm count, injectable for deterministic widget tests.
+  final Future<int> Function() readReservedAlarms;
   @override
   State<MedicationDialog> createState() => _MedicationDialogState();
 }
@@ -121,6 +128,7 @@ class _MedicationDialogState extends State<MedicationDialog> {
   late MedicationForm form;
   late ReminderMode reminderMode;
   String? validationError;
+  bool checkingAlarmBudget = false;
   int? continuousMinutes;
   DateTime? continuousAnchor;
   MedicationSchedule? schedule;
@@ -440,7 +448,7 @@ class _MedicationDialogState extends State<MedicationDialog> {
               onPressed: () => Navigator.pop(context), child: Text('Cancelar')),
           FilledButton(
             style: FilledButton.styleFrom(backgroundColor: pink),
-            onPressed: () async {
+            onPressed: checkingAlarmBudget ? null : () async {
               final stockText = stockRemaining.text.trim();
               double? parseQuantity(String value) =>
                   double.tryParse(value.trim().replaceAll(',', '.'));
@@ -526,15 +534,22 @@ class _MedicationDialogState extends State<MedicationDialog> {
                   candidate,
                 ];
                 final planNow = tz.TZDateTime.now(localAlarmLocation);
+                setState(() => checkingAlarmBudget = true);
                 int reserved;
                 try {
-                  reserved = await NotificationService.reservedPendingCount();
+                  reserved = await widget.readReservedAlarms();
                 } catch (_) {
-                  // A platform without a notification plugin (e.g. widget tests)
-                  // still uses the conservative minimum window check.
-                  reserved = 0;
+                  // Do not assume zero pending alarms when the platform cannot
+                  // confirm its current capacity.
+                  if (!mounted) return;
+                  setState(() {
+                    checkingAlarmBudget = false;
+                    validationError = 'Não foi possível verificar os lembretes do Android. Tente novamente.';
+                  });
+                  return;
                 }
                 if (!mounted) return;
+                setState(() => checkingAlarmBudget = false);
                 final preview = planAlarms(
                   medications: [
                     for (final medication in proposed)
@@ -554,7 +569,7 @@ class _MedicationDialogState extends State<MedicationDialog> {
               }
               Navigator.pop(context, candidate);
             },
-            child: Text('Salvar'),
+            child: Text(checkingAlarmBudget ? 'Verificando lembretes...' : 'Salvar'),
           ),
         ],
       );

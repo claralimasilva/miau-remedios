@@ -61,15 +61,14 @@ void main() {
 
   test('UTC identity survives zone changes and preserves repeated hours', () {
     final backup = source();
-    final history = backup['history'] as List;
-    final first = {
-      ...history.single as Map<String, dynamic>,
-      'occurrenceUtc': 1793511000000
+    final original = (backup['history'] as List).single as Map;
+    final first = <String, dynamic>{
+      ...Map<String, dynamic>.from(original),
+      'occurrenceUtc': 1793511000000,
     };
     final second = {...first, 'occurrenceUtc': 1793514600000};
-    history
-      ..clear()
-      ..addAll([first, second]);
+    final history = <Map<String, dynamic>>[first, second];
+    backup['history'] = history;
     final staged = HealthSnapshot.stageLegacy(backup);
     expect(staged['history'], hasLength(2));
     expect(
