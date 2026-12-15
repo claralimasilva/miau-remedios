@@ -2,11 +2,15 @@
 
 ## [Não lançado]
 
+## [1.0.44] - 2026-12-15
+
 - Retirada da coroa de flores da loja e dos gatinhos, preservando registros de compras antigas e saldo.
 
 - Loja mais legível em telas pequenas e com fontes ampliadas, com prévias adaptáveis.
 - A aparência Agenda em dia não sobrepõe dois laços; os acessórios comprados continuam guardados.
 - Melhoria no contraste dos textos secundários no tema claro e atualização da documentação.
+
+[Comparação completa](https://github.com/claralimasilva/miau-remedios/compare/v1.0.43...f4294be85022737085deb02b6da7314dac30703a)
 
 ## [1.0.43] - 2026-12-15
 
