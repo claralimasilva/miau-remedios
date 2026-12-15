@@ -123,7 +123,9 @@ class Medication {
   }
 
   /// What the alarm planner needs. The planner never computes schedules.
-  AlarmMedication toAlarmMedication(DateTime today) => AlarmMedication(
+  AlarmMedication toAlarmMedication(DateTime today) {
+    final occurrences = <String, Map<String, DateTime>>{};
+    return AlarmMedication(
         id: id,
         name: name,
         amount: amount,
@@ -131,16 +133,20 @@ class Medication {
         occurrenceAt: (day, time) {
           final version = schedules.versionOn(day);
           if (version == null || !version.isContinuous) return null;
-          return version
-              .occurrencesOn(day)
-              .where(
-                  (at) => formatTimeOfDay(TimeOfDay.fromDateTime(at)) == time)
-              .firstOrNull;
+          return occurrences.putIfAbsent(civilDateKey(day), () {
+            final byTime = <String, DateTime>{};
+            for (final at in version.occurrencesOn(day)) {
+              byTime.putIfAbsent(
+                  formatTimeOfDay(TimeOfDay.fromDateTime(at)), () => at);
+            }
+            return byTime;
+          })[time];
         },
         dailyTimes: schedules.repeatsDailyFrom(today)
             ? schedules.versionOn(today)!.times
             : const [],
       );
+  }
 
   /// Same medication with another schedule history (edits keep the rest).
   Medication withSchedules(ScheduleHistory next) => Medication(

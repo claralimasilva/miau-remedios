@@ -2,6 +2,18 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:remedios_da_clara/reminder_preferences.dart';
 
 void main() {
+  test('test payload is isolated and preserves each of the four modes', () {
+    for (final mode in ReminderMode.values) {
+      final request = ReminderTestRequest(mode);
+      expect(request.toJson(), {'kind': 'test', 'reminderMode': mode.name});
+      expect(ReminderTestRequest.tryParse(0, request.toJson())?.mode, mode);
+      expect(ReminderTestRequest.tryParse(1, request.toJson()), isNull);
+    }
+    expect(ReminderTestRequest.tryParse(0, {'kind': 'test', 'reminderMode': 'invalid'}), isNull);
+    expect(ReminderTestRequest.tryParse(0, {'kind': 'test', 'reminderMode': 'alarm', 'medicationId': 1}), isNull);
+    expect(ReminderTestRequest.tryParse(0, {'kind': 'occurrence', 'reminderMode': 'alarm'}), isNull);
+  });
+
   test('legacy and unknown modes retain Miau', () {
     expect(ReminderMode.fromStorage(null), ReminderMode.miau);
     expect(ReminderMode.fromStorage('unknown'), ReminderMode.miau);

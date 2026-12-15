@@ -523,7 +523,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
             Expanded(
               child: Text(
                 '${plan.droppedMain} lembrete(s) dos próximos dias não couberam no limite de alarmes do Android. '
-                'Abra o app diariamente para que sejam agendados, ou reduza a quantidade de horários.',
+                'Algumas doses podem ficar sem aviso. Abra o app para tentar renovar a agenda e utilize um lembrete alternativo. Não altere sua prescrição para caber no limite.',
                 style: TextStyle(color: ink, fontSize: 12),
               ),
             ),
@@ -2698,7 +2698,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
               allPermissions ? 'Alarmes autorizados' : 'Falta uma autorização'),
           content: Text(
             allPermissions
-                ? 'Permissões liberadas. $scheduledCount de ${store.totalDoseCount} horários foram programados com horário exato, som Miau e vibração. Faça um teste pelo botão de notificação de teste.'
+                ? 'Permissões liberadas. $scheduledCount de ${store.totalDoseCount} horários foram programados. Teste cada modo de lembrete pelo botão de teste.'
                 : 'Para os lembretes funcionarem pontualmente, habilite as duas permissões: notificações e “Alarmes e lembretes”. Se o Android abriu a tela especial, ative o acesso, volte ao Miau Remédios e toque novamente em “Ativar notificações e alarmes” para reprogramar os horários.',
             style: TextStyle(color: ink),
           ),

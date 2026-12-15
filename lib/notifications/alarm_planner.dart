@@ -175,6 +175,16 @@ AlarmPlan planAlarms({
   var used = 0;
   var droppedMain = 0;
 
+  final oneShot = active.where((m) => !m.repeatsDaily).toList();
+  bool hasDosesAhead(AlarmMedication m) {
+    for (var offset = 0; offset <= 366; offset++) {
+      if (m.timesOn(dayAt(offset)).isNotEmpty) return true;
+    }
+    return false;
+  }
+  final needsNotice = oneShot.any(hasDosesAhead);
+  final noticeCost = needsNotice && budget > 0 ? 1 : 0;
+
   // 1. Repeating daily alarms: one per time, regardless of the window.
   for (final medication in active.where((m) => m.repeatsDaily)) {
     for (final time in medication.dailyTimes) {
@@ -183,7 +193,7 @@ AlarmPlan planAlarms({
           isHandled(medication, civilDateKey(today), time)) {
         first = _at(location, dayAt(1), time);
       }
-      if (used >= budget) {
+      if (used >= budget - noticeCost) {
         droppedMain++;
         continue;
       }
@@ -206,7 +216,6 @@ AlarmPlan planAlarms({
   }
 
   // 2. One-shot alarms for other schedules, shrinking the window to fit.
-  final oneShot = active.where((m) => !m.repeatsDaily).toList();
   List<_Occurrence> occurrencesFor(int days, {int fromOffset = 0}) {
     final result = <_Occurrence>[];
     for (var offset = fromOffset; offset < days; offset++) {
@@ -235,17 +244,6 @@ AlarmPlan planAlarms({
       !isHandled(o.medication, o.dateKey, o.time);
 
   var window = windowDays;
-  // The "open the app" notice is needed only if some one-shot schedule still
-  // has doses ahead (inside or beyond the window), up to a year away.
-  bool hasDosesAhead(AlarmMedication m) {
-    for (var offset = 0; offset <= 366; offset++) {
-      if (m.timesOn(dayAt(offset)).isNotEmpty) return true;
-    }
-    return false;
-  }
-
-  final needsNotice = oneShot.any(hasDosesAhead);
-  final noticeCost = needsNotice ? 1 : 0;
   var mains = occurrencesFor(window).where(needsMain).toList();
   while (
       window > minimumWindowDays && used + mains.length + noticeCost > budget) {
@@ -276,7 +274,7 @@ AlarmPlan planAlarms({
   }
 
   DateTime? coveredUntil;
-  if (needsNotice) {
+  if (noticeCost > 0) {
     coveredUntil = dayAt(window);
     final noticeDay = dayAt(window - 1);
     var at = tz.TZDateTime(

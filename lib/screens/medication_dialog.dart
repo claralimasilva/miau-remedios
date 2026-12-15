@@ -500,9 +500,7 @@ class _MedicationDialogState extends State<MedicationDialog> {
                   : unchanged
                       ? previous.schedules
                       : previous.schedules.withVersion(version);
-              Navigator.pop(
-                  context,
-                  Medication(
+              final candidate = Medication(
                     id: id,
                     name: name.text.trim(),
                     amount: amount.text.trim(),
@@ -518,7 +516,33 @@ class _MedicationDialogState extends State<MedicationDialog> {
                     form: form,
                     reminderMode: reminderMode,
                     schedules: schedules,
-                  ));
+                  );
+              // Check the shared alarm budget before committing a new schedule.
+              // Existing unchanged schedules can still be edited for stock/name.
+              if (!unchanged) {
+                final proposed = [
+                  for (final medication in store.items)
+                    if (medication.id != id) medication,
+                  candidate,
+                ];
+                final planNow = tz.TZDateTime.now(tz.local);
+                final preview = planAlarms(
+                  medications: [
+                    for (final medication in proposed)
+                      medication.toAlarmMedication(now),
+                  ],
+                  handled: const <String>{},
+                  now: planNow,
+                  windowDays: minimumWindowDays,
+                );
+                if (!preview.complete) {
+                  setState(() => validationError =
+                    'O limite de lembretes do Android não comporta todos os horários. '
+                    'Não altere a prescrição para caber no limite; use outro recurso de lembrete.');
+                  return;
+                }
+              }
+              Navigator.pop(context, candidate);
             },
             child: Text('Salvar'),
           ),

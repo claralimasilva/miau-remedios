@@ -264,12 +264,13 @@ class NotificationService {
     if (!ReminderMode.fromStorage(data['reminderMode']).isLoud) return;
     final id = response.id;
     if (data['kind'] == 'test') {
-      if (id != 0) return;
+      final test = ReminderTestRequest.tryParse(id, data);
+      if (test == null || id == null || !test.mode.isLoud) return;
       await _alarmNavigatorKey.currentState?.push<void>(PageRouteBuilder<void>(
         transitionDuration: Duration.zero,
         reverseTransitionDuration: Duration.zero,
         pageBuilder: (_, animation, secondaryAnimation) => _AlarmScreen.test(
-            id: id, mode: ReminderMode.fromStorage(data['reminderMode'])),
+            id: id, mode: test.mode),
       ));
       return;
     }
@@ -612,15 +613,16 @@ class NotificationService {
       throw StateError('Permita notificações e alarmes exatos.');
     }
     // ID zero is reserved for tests, outside all medication alarm ranges.
-    await notifications.cancel(0);
+    final request = ReminderTestRequest(mode);
+    await notifications.cancel(ReminderTestRequest.notificationId);
     await notifications.zonedSchedule(
-      0,
+      ReminderTestRequest.notificationId,
       'Miau Remédios · Teste',
       'Teste: ${mode.label}',
       tz.TZDateTime.now(tz.local).add(const Duration(seconds: 10)),
       NotificationDetails(
           android: _alarmDetails(withActions: false, isTest: true, mode: mode)),
-      payload: jsonEncode({'kind': 'test', 'reminderMode': mode.name}),
+      payload: jsonEncode(request.toJson()),
       androidScheduleMode: AndroidScheduleMode.exactAllowWhileIdle,
     );
   }

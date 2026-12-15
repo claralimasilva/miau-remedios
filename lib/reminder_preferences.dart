@@ -18,6 +18,30 @@ enum ReminderMode {
       );
 }
 
+/// Isolated notification payload. It contains no medication or occurrence IDs.
+class ReminderTestRequest {
+  const ReminderTestRequest(this.mode);
+  static const notificationId = 0;
+  final ReminderMode mode;
+
+  Map<String, Object> toJson() => {
+        'kind': 'test',
+        'reminderMode': mode.name,
+      };
+
+  static ReminderTestRequest? tryParse(int? id, Map<String, dynamic> data) {
+    if (id != notificationId || data['kind'] != 'test' ||
+        data.containsKey('medicationId') || data.containsKey('scheduledTime') ||
+        data.containsKey('dateKey')) {
+      return null;
+    }
+    for (final mode in ReminderMode.values) {
+      if (mode.name == data['reminderMode']) return ReminderTestRequest(mode);
+    }
+    return null;
+  }
+}
+
 class IntervalSuggestion {
   const IntervalSuggestion(this.minutes, this.duringSleep);
   final List<int> minutes;

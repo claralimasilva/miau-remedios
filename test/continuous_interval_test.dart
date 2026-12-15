@@ -3,6 +3,23 @@ import 'package:remedios_da_clara/medication_schedule.dart';
 import 'package:remedios_da_clara/reminder_preferences.dart';
 
 void main() {
+  test('divisor of 24 hours is also anchored and never repeats by civil time', () {
+    final first = DateTime(2026, 12, 15, 8);
+    final version = ScheduleVersion(
+      effectiveFrom: first,
+      schedule: MedicationSchedule.daily(first),
+      times: ['08:00'],
+      intervalMinutes: 480,
+      intervalAnchor: first,
+    );
+    final history = ScheduleHistory([ScheduleVersion.fromJson(version.toJson())]);
+    expect(history.repeatsDailyFrom(first), isFalse);
+    final all = [...version.occurrencesOn(first), ...version.occurrencesOn(DateTime(2026, 12, 16))];
+    for (var i = 1; i < all.length; i++) {
+      expect(all[i].difference(all[i - 1]), const Duration(hours: 8));
+    }
+  });
+
   test('7h interval advances through midnight and survives JSON', () {
     final first = DateTime(2026, 12, 15, 8);
     final v = ScheduleVersion(

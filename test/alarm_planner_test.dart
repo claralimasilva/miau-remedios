@@ -149,6 +149,17 @@ void main() {
       expect(mains.first.day, 14);
     });
 
+    test('window notice never exceeds global budget with repeating alarms', () {
+      final now = tz.TZDateTime(saoPaulo, 2026, 12, 14, 7);
+      final plan = planAlarms(
+        medications: [daily(1, ['08:00', '09:00']), everyOtherDay(2, ['10:00'])],
+        handled: {}, now: now, budget: 2,
+      );
+      expect(plan.alarms.length, lessThanOrEqualTo(2));
+      expect(plan.complete, isFalse);
+      expect(plan.alarms.where((a) => a.kind == AlarmKind.windowEnd), hasLength(1));
+    });
+
     test('as-needed medication never gets alarms', () {
       final now = tz.TZDateTime(saoPaulo, 2026, 12, 14, 7);
       final plan = planAlarms(
