@@ -91,13 +91,14 @@ class MedicationStore extends ChangeNotifier {
 
         // Migra somente o estado antigo que ainda existe. Versões anteriores
         // não guardavam histórico diário; portanto, não inventamos datas/horas.
+        final recordedDays = {
+          for (final record in history) (record.medicationId, record.dateKey)
+        };
         for (final medication in items) {
           final oldDate = medication.takenDate;
           if (medication.taken &&
               oldDate != null &&
-              !history.any((record) =>
-                  record.medicationId == medication.id &&
-                  record.dateKey == oldDate)) {
+              recordedDays.add((medication.id, oldDate))) {
             history.add(DoseRecord(
               medicationId: medication.id,
               medicationName: medication.name,
@@ -520,26 +521,27 @@ class MedicationStore extends ChangeNotifier {
     for (var offset = 0; offset < widgetDays; offset++) {
       final day = DateTime(now.year, now.month, now.day + offset);
       final key = doseDateKey(day);
-      final repeats = {
-        for (final m in items)
-          if (m.schedules.repeatsDailyFrom(day)) m.id
-      };
+      final doses = dosesOn(day);
+      final counts = <int, bool>{};
+      final repeats = <int, bool>{};
       days[key] = [
-        for (final dose in dosesOn(day))
+        for (final dose in doses)
           {
             'medicationId': dose.medication.id,
             'time': dose.time,
             if (dose.occurrenceUtc != null) 'occurrenceUtc': dose.occurrenceUtc,
             'name': dose.medication.name,
             'amount': dose.medication.amount,
-            'counts': dose.medication.schedules.countsOn(day),
+            'counts': counts.putIfAbsent(dose.medication.id,
+                () => dose.medication.schedules.countsOn(day)),
             'cancelIds': [
               for (final stage in const [1, 6, 24])
                 followUpAlarmId(dose.medication.id, dose.time, key, stage,
                     occurrenceUtc: dose.occurrenceUtc),
               snoozeAlarmId(dose.medication.id, dose.time, key,
                   occurrenceUtc: dose.occurrenceUtc),
-              if (!repeats.contains(dose.medication.id))
+              if (!repeats.putIfAbsent(dose.medication.id,
+                  () => dose.medication.schedules.repeatsDailyFrom(day)))
                 occurrenceAlarmId(dose.medication.id, key, dose.time,
                     occurrenceUtc: dose.occurrenceUtc),
             ],

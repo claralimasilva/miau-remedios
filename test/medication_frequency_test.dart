@@ -425,6 +425,29 @@ void main() {
       expect(store.coins, 5);
     });
 
+    test('widget snapshot preserves all slots and alarm ids across days', () {
+      final store = MedicationStore();
+      final now = DateTime(2026, 12, 14, 7);
+      store.items.add(med(1, MedicationSchedule.daily(DateTime(2026, 12, 1)),
+          times: ['08:00', '12:00', '20:00']));
+      final data = jsonDecode(store.widgetOccurrencesJson(now)) as Map;
+      final days = data['days'] as Map;
+      for (final entry in days.entries) {
+        final slots = (entry.value as List).cast<Map>();
+        expect(slots.map((d) => d['time']), ['08:00', '12:00', '20:00']);
+        for (final slot in slots) {
+          final time = slot['time'] as String;
+          final day = entry.key as String;
+          expect(slot['counts'], isTrue);
+          expect(slot['cancelIds'], [
+            for (final stage in [1, 6, 24])
+              followUpAlarmId(1, time, day, stage),
+            snoozeAlarmId(1, time, day),
+          ]);
+        }
+      }
+    });
+
     test('widget data lists computed doses and alarm ids to cancel', () {
       final store = MedicationStore();
       final now = DateTime(2026, 12, 14, 7);

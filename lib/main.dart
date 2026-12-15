@@ -200,10 +200,44 @@ const _miauTypography = TextTheme(
 class RemediosApp extends StatelessWidget {
   const RemediosApp({super.key});
 
+  static final _lightTheme = ThemeData(
+  useMaterial3: true,
+  brightness: Brightness.light,
+  scaffoldBackgroundColor: const Color(0xFFFFF3F7),
+  colorScheme: ColorScheme.fromSeed(
+      seedColor: const Color(0xFFC0447B),
+      brightness: Brightness.light,
+      surface: const Color(0xFFFFF3F7)),
+  fontFamily: 'Nunito',
+  textTheme: _miauTypography,
+  appBarTheme: AppBarTheme(
+      backgroundColor: Color(0xFFFFF3F7),
+      foregroundColor: Color(0xFF34232D),
+      elevation: 0),
+  cardTheme: const CardThemeData(color: Colors.white),
+);
+  static final _darkTheme = ThemeData(
+  useMaterial3: true,
+  brightness: Brightness.dark,
+  scaffoldBackgroundColor: const Color(0xFF191419),
+  colorScheme: ColorScheme.fromSeed(
+      seedColor: const Color(0xFFE58AB2),
+      brightness: Brightness.dark,
+      surface: const Color(0xFF29212A)),
+  fontFamily: 'Nunito',
+  textTheme: _miauTypography,
+  appBarTheme: AppBarTheme(
+      backgroundColor: Color(0xFF191419),
+      foregroundColor: Color(0xFFF7EAF0),
+      elevation: 0),
+  cardTheme: const CardThemeData(color: Color(0xFF29212A)),
+);
+
   @override
   Widget build(BuildContext context) => AnimatedBuilder(
         animation: store,
-        builder: (context, _) => MaterialApp(
+        child: const HomeScreen(),
+        builder: (context, child) => MaterialApp(
           navigatorKey: _alarmNavigatorKey,
           title: 'Miau Remédios',
           locale: const Locale('pt', 'BR'),
@@ -215,39 +249,9 @@ class RemediosApp extends StatelessWidget {
               : store.themePreference == 'light'
                   ? ThemeMode.light
                   : ThemeMode.system,
-          theme: ThemeData(
-            useMaterial3: true,
-            brightness: Brightness.light,
-            scaffoldBackgroundColor: const Color(0xFFFFF3F7),
-            colorScheme: ColorScheme.fromSeed(
-                seedColor: const Color(0xFFC0447B),
-                brightness: Brightness.light,
-                surface: const Color(0xFFFFF3F7)),
-            fontFamily: 'Nunito',
-            textTheme: _miauTypography,
-            appBarTheme: AppBarTheme(
-                backgroundColor: Color(0xFFFFF3F7),
-                foregroundColor: Color(0xFF34232D),
-                elevation: 0),
-            cardTheme: const CardThemeData(color: Colors.white),
-          ),
-          darkTheme: ThemeData(
-            useMaterial3: true,
-            brightness: Brightness.dark,
-            scaffoldBackgroundColor: const Color(0xFF191419),
-            colorScheme: ColorScheme.fromSeed(
-                seedColor: const Color(0xFFE58AB2),
-                brightness: Brightness.dark,
-                surface: const Color(0xFF29212A)),
-            fontFamily: 'Nunito',
-            textTheme: _miauTypography,
-            appBarTheme: AppBarTheme(
-                backgroundColor: Color(0xFF191419),
-                foregroundColor: Color(0xFFF7EAF0),
-                elevation: 0),
-            cardTheme: const CardThemeData(color: Color(0xFF29212A)),
-          ),
-          home: const HomeScreen(),
+          theme: _lightTheme,
+          darkTheme: _darkTheme,
+          home: child,
         ),
       );
 }
@@ -454,11 +458,12 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     return AnimatedBuilder(
       animation: store,
       builder: (context, _) {
-        final pages = [
-          _home(),
-          MedicationList(onAdd: _addMedication),
-          _history(),
-        ];
+        // Build only the active tab: reports can traverse months of doses.
+        final page = switch (tab) {
+          0 => _home(),
+          1 => MedicationList(onAdd: _addMedication),
+          _ => _history(),
+        };
         return Scaffold(
           body: SafeArea(
               child: Column(
@@ -479,7 +484,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                         ? const SizedBox.shrink()
                         : _alarmLimitBanner(plan),
               ),
-              Expanded(child: pages[tab]),
+              Expanded(child: page),
             ],
           )),
           floatingActionButton: tab == 1
