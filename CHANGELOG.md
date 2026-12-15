@@ -2,6 +2,10 @@
 
 ## [Não lançado]
 
+- Edição das datas de tratamentos por intervalo sem perder a âncora original.
+- Prévia e sugestões respeitam o término e preservam os horários fixos ao alternar modos.
+- Planejamento de lembretes reutiliza ocorrências por medicamento e dia.
+
 - Despertador com controles nativos na tela bloqueada, sem mostrar dados dos medicamentos.
 - Verificação automática dos três sons no APK Android construído a partir de um checkout limpo.
 
