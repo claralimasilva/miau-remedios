@@ -291,16 +291,28 @@ class _MiauAccountPanelState extends State<MiauAccountPanel> {
       });
 
   Future<void> _revokeTestGlobally() => _run(() async {
-        if (!await _confirm('Revogar autorização global de teste?',
-            'O servidor de teste apagará o conteúdo do backup e revogará todos os dispositivos. Seus dados locais permanecem.')) {
-          return '';
-        }
+        final values = await _form(
+          'Revogar autorização global de teste?',
+          intro: 'O servidor de teste apagará o conteúdo do backup e revogará todos os dispositivos. Seus dados locais permanecem. Confirme com sua senha.',
+          fields: const [_passwordField],
+        );
+        if (values == null) return '';
         try {
-          await account.revokeHealthGlobally();
+          await account.revokeHealthGlobally(values['password']!);
           return 'Autorização global revogada e backup de teste excluído.';
         } catch (_) {
           return 'Sincronização local desativada. Revogação no servidor não confirmada; tente novamente.';
         }
+      });
+
+  Future<void> _forgetTestDevice() => _run(() async {
+        if (!await _confirm(
+            'Esquecer autorização deste aparelho?',
+            'A sincronização local será desativada. Isso não revoga a autorização no servidor nem apaga o backup. Use a revogação global para isso.')) {
+          return '';
+        }
+        await account.forgetLocalHealthDevice();
+        return 'Autorização local esquecida.';
       });
 
   Future<void> _recovery({required bool importKey}) async {
@@ -653,6 +665,9 @@ class _MiauAccountPanelState extends State<MiauAccountPanel> {
               TextButton(
                   onPressed: _revokeTestGlobally,
                   child: const Text('Revogar autorização global de teste')),
+              TextButton(
+                  onPressed: _forgetTestDevice,
+                  child: const Text('Esquecer autorização local de teste')),
             ],
             if (cloudAvailable) ..._cloud(),
             TextButton(

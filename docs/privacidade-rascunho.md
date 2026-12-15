@@ -48,14 +48,22 @@ sensíveis referentes à saúde** (art. 5º, II).
 - **Como protegemos:** os dados são **cifrados no seu aparelho**
   (AES-256-GCM) antes do envio, com uma chave que só você tem (chave de
   recuperação). O servidor guarda apenas o conteúdo cifrado, seu
-  identificador de conta, o identificador do app, um número de revisão e
-  a data de atualização. Nem nós conseguimos ler o conteúdo.
+  identificador de conta, a revisão, datas de consentimento/exclusão e
+  metadados de autorização de dispositivos (hash da credencial, não a
+  credencial em texto claro). Não recebemos a chave de recuperação e,
+  portanto, não temos meios de decifrar o conteúdo com os dados armazenados.
 - **Sem a chave de recuperação**, o backup não pode ser lido por ninguém,
   inclusive por você em outro aparelho.
-- **Revogar:** a qualquer momento, em *Conta e backup → Privacidade e
-  consentimento*. A sincronização para imediatamente neste aparelho.
-  `[Decidir: revogar também apaga o backup remoto? Hoje não apaga; a
-  exclusão é uma ação separada.]`
+- **Revogar (proposta para a versão futura):** a autorização local pode
+  ser retirada a qualquer momento, suspendendo os envios neste aparelho.
+  A revogação global, confirmada com a senha, remove o conteúdo do backup
+  remoto e as autorizações de todos os aparelhos, mantendo apenas o
+  marcador de exclusão e os metadados estritamente necessários. Se não
+  houver conexão, a autorização local é retirada, mas a exclusão remota
+  só é confirmada após resposta do servidor; a operação pode ser repetida
+  de outro aparelho. Os dados locais permanecem. Este comportamento já
+  está implementado no modo experimental e depende de aprovação para
+  ser disponibilizado ao público.
 
 ### Onde os dados ficam
 
@@ -98,9 +106,12 @@ e `[provedor de e-mail SMTP, se houver]`. Nenhum outro.
 
 ### Segurança (art. 46)
 
-Criptografia no aparelho, conexão HTTPS, isolamento por conta no banco
-(RLS), armazenamento seguro do sistema (Android Keystore) para sessão e
-chave, logs sem dados pessoais. Em caso de incidente com risco relevante,
+Criptografia no aparelho, conexão HTTPS, armazenamento seguro do sistema
+(Android Keystore) para sessão, chave e credencial do dispositivo. O
+servidor experimental usa um esquema privado, uma role exclusiva e
+valida conta, sessão e autorização do dispositivo a cada operação. Antes
+ da publicação, validar o isolamento, a configuração de logs e o ambiente
+ de hospedagem. Não incluir dados de saúde nem credenciais nos logs. Em caso de incidente com risco relevante,
 comunicaremos a ANPD e as pessoas afetadas (art. 48).
 
 ### Crianças e adolescentes
@@ -133,7 +144,11 @@ antes de qualquer envio.
 
 1. **Vazamento do banco**: conteúdo cifrado no aparelho; metadados
    expostos: `user_id`, `app_id`, revisão, datas e tamanho.
-2. **Sessão roubada**: permite apagar/sobrescrever o backup, não lê-lo.
+2. **Sessão roubada**: no protocolo novo, uma sessão sem credencial de
+   dispositivo não autoriza ler ou gravar o backup. A revogação global e
+   o registro de novo dispositivo exigem nova autenticação. Compromisso
+   da sessão e da credencial juntos ainda permite causar indisponibilidade;
+   o atacante precisa também da chave AES para decifrar ou criar um backup válido.
 3. **Perda de aparelho**: chave no Keystore; sem bloqueio de tela, o app
    está acessível. Recomenda-se bloquear o aparelho.
 4. **Perda da chave de recuperação**: backup irrecuperável (escolha
@@ -147,3 +162,13 @@ antes de qualquer envio.
 controladora, eventuais transferências internacionais, retenção de inativos, idade mínima,
 revisão independente de segurança e privacidade, execução do teste de
 isolamento.
+
+## Decisões propostas à mantenedora (não aprovadas)
+
+- Manter o uso local sem conta e nunca enviar dados automaticamente sem consentimento vigente.
+- Revogação global com exclusão do conteúdo remoto e possibilidade de repetir a operação por outro aparelho. Revogação apenas local continua separada.
+- Sugerir 12 meses de inatividade, aviso prévio e prazo de resposta aos pedidos de titular conforme a legislação aplicável; definir a implementação antes de divulgar prazos. Alternativamente, não anunciar expiração automática até ela existir.
+- Sugerir restringir a conta e o backup remoto a adultos enquanto não houver fluxo de responsável legal. Uso local e regras de idade exigem decisão e revisão própria.
+- Confirmar controlador, canal de contato, operadores/subprocessadores, retenção efetiva de logs e incidentes. Nenhuma informação de contato foi inventada.
+
+O código experimental e os testes com dados sintéticos não comprovam conformidade LGPD nem substituem avaliação jurídica e revisão independente. Não publicar este rascunho como política vigente.

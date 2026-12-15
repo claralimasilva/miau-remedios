@@ -13,6 +13,7 @@ function fixture(overrides = {}) {
     newDevice: () => ({ id, token }),
     enroll: async (...args) => { calls.push(args); },
     operate: async (...args) => { calls.push(args); return { revision: 1 }; },
+    revokeAccount: async (identity) => { calls.push([identity]); return { revoked: true }; },
     ...overrides,
   });
   const send = (body, jwt = 'valid') => handler(new Request('https://example.invalid/health', {
@@ -52,4 +53,15 @@ test('database failures are sanitized and CAS maps to HTTP 409', async () => {
   const response = await send({ action: 'read', deviceId: id, deviceToken: token });
   assert.equal(response.status, 409);
   assert.deepEqual(await response.json(), { error: 'conflict' });
+});
+
+test('global withdrawal from a replacement device requires fresh authentication', async () => {
+  const { calls, send } = fixture();
+  const body = { action: 'revoke_account', password: 'synthetic', confirmed: true };
+  assert.equal((await send({ ...body, confirmed: false })).status, 400);
+  assert.equal((await send({ ...body, password: 'wrong' })).status, 403);
+  const response = await send(body);
+  assert.equal(response.status, 200);
+  assert.deepEqual(await response.json(), { revoked: true });
+  assert.deepEqual(calls, [[{ userId, sessionId }]]);
 });

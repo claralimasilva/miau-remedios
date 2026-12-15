@@ -491,25 +491,31 @@ class MiauAccount {
         .saveGatewayCredential(HealthGatewayCredential.fromJson(result));
   }
 
-  /// Local revocation is immediate, even if the server cannot be reached.
-  /// Keep the device capability until the server confirms global revocation,
-  /// allowing a deliberate retry without re-enrolling.
-  Future<void> revokeHealthGlobally() async {
+  /// Stop local sync even when the server is unreachable. Fresh account
+  /// authentication allows idempotent global revocation from any device,
+  /// including a replacement device without a saved capability.
+  Future<void> revokeHealthGlobally(String password) async {
     final id = userId;
     if (id == null) throw const MiauSessionExpired();
     final healthVault = HealthVault(id, storage: storage);
     await healthVault.revoke();
-    final credential = await healthVault.readGatewayCredential();
-    if (credential == null) throw StateError('Dispositivo não autorizado.');
     final result = await _gatewayRequest({
-      'action': 'revoke',
-      ...credential.toJson(),
+      'action': 'revoke_account',
+      'password': password,
       'confirmed': true,
     }, checkAccess: () async {
       if (userId != id) throw const MiauSessionExpired();
     });
-    if (result['revoked'] != true)
+    if (result['revoked'] != true) {
       throw StateError('Revogação não confirmada.');
+    }
+    await healthVault.forgetGatewayCredential();
+  }
+
+  /// Local credential removal is deliberately separate from remote revocation.
+  Future<void> forgetLocalHealthDevice() async {
+    final healthVault = vault();
+    await healthVault.revoke();
     await healthVault.forgetGatewayCredential();
   }
 

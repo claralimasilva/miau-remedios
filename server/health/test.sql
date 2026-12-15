@@ -60,7 +60,8 @@ BEGIN
     RAISE EXCEPTION 'implicit resurrection';
   EXCEPTION WHEN serialization_failure THEN NULL; END;
   PERFORM miau_health_private.operate(a,sa,da,ta,'recreate',2,good);
-  PERFORM miau_health_private.operate(a,sa,da,ta,'revoke');
+  PERFORM miau_health_private.revoke_account(a,sa);
+  PERFORM miau_health_private.revoke_account(a,sa); -- retry must not increase revision
   BEGIN
     PERFORM miau_health_private.operate(a,sa,da,ta,'read');
     RAISE EXCEPTION 'revoked device accepted';

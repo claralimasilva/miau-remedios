@@ -40,7 +40,7 @@ async function readBody(request) {
   } finally { reader.releaseLock(); }
 }
 const only = (body, keys) => Object.keys(body).every((key) => keys.includes(key));
-export function createHealthHandler({ authenticate, reauthenticate, enroll, operate, newDevice }) {
+export function createHealthHandler({ authenticate, reauthenticate, enroll, operate, newDevice, revokeAccount }) {
   return async (request) => {
     try {
       if (request.method !== 'POST') return reply(405, { error: 'method' });
@@ -65,6 +65,15 @@ export function createHealthHandler({ authenticate, reauthenticate, enroll, oper
         if (!uuid.test(device.id) || !hex.test(device.token)) throw new Error('invalid generated capability');
         await enroll(identity, device, 1);
         return reply(201, { deviceId: device.id, deviceToken: device.token });
+      }
+      if (body.action === 'revoke_account') {
+        if (!only(body, ['action', 'password', 'confirmed']) ||
+            body.confirmed !== true || typeof body.password !== 'string' ||
+            !body.password || body.password.length > 1024) {
+          return reply(400, { error: 'confirmation_required' });
+        }
+        if (!await reauthenticate(identity, body.password)) return reply(403, { error: 'unauthorized' });
+        return reply(200, await revokeAccount(identity));
       }
       if (!actions.has(body.action) || !only(body, ['action', 'deviceId', 'deviceToken', 'expectedRevision', 'envelope', 'confirmed']) ||
           typeof body.deviceId !== 'string' || !uuid.test(body.deviceId) ||

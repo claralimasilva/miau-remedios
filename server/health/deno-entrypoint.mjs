@@ -56,6 +56,10 @@ Deno.serve(createHealthHandler({
   enroll: async (identity, device, version) => {
     await sql`select miau_health_private.enroll(${identity.userId}::uuid,${identity.sessionId}::uuid,${device.id}::uuid,${device.token},${version}::integer)`;
   },
+  revokeAccount: async (identity) => {
+    const rows = await sql`select miau_health_private.revoke_account(${identity.userId}::uuid,${identity.sessionId}::uuid) as result`;
+    return rows[0].result;
+  },
   operate: async (identity, input) => {
     const rows = await sql`select miau_health_private.operate(${identity.userId}::uuid,${identity.sessionId}::uuid,${input.id}::uuid,${input.token},${input.action},${input.expected}::bigint,${input.envelope === null ? null : JSON.stringify(input.envelope)}::jsonb) as result`;
     return rows[0].result;

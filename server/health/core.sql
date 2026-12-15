@@ -12,6 +12,8 @@ CREATE TABLE miau_health_private.state (
   user_id uuid PRIMARY KEY REFERENCES auth.users(id) ON DELETE CASCADE,
   revision bigint NOT NULL DEFAULT 0 CHECK (revision >= 0),
   consent_version integer NOT NULL DEFAULT 0 CHECK (consent_version >= 0),
+  consented_at timestamptz,
+  revoked_at timestamptz,
   deleted boolean NOT NULL DEFAULT true,
   deleted_at timestamptz,
   payload jsonb,
@@ -60,7 +62,7 @@ BEGIN
   PERFORM 1 FROM auth.users WHERE id = u FOR UPDATE;
   IF NOT FOUND THEN RAISE EXCEPTION 'unauthorized' USING ERRCODE='42501'; END IF;
   PERFORM 1 FROM auth.sessions WHERE id = s AND user_id = u
-    AND (not_after IS NULL OR not_after > now()) FOR KEY SHARE;
+    AND (not_after IS NULL OR not_after > clock_timestamp()) FOR SHARE;
   IF NOT FOUND THEN RAISE EXCEPTION 'unauthorized' USING ERRCODE='42501'; END IF;
 END $$;
 
@@ -76,12 +78,30 @@ BEGIN
     OR policy IS DISTINCT FROM 1 THEN
     RAISE EXCEPTION 'invalid enrollment' USING ERRCODE='22023';
   END IF;
-  INSERT INTO miau_health_private.state(user_id,consent_version)
-    VALUES(u,policy) ON CONFLICT(user_id)
-    DO UPDATE SET consent_version=excluded.consent_version;
+  INSERT INTO miau_health_private.state(user_id,consent_version,consented_at)
+    VALUES(u,policy,clock_timestamp()) ON CONFLICT(user_id)
+    DO UPDATE SET consent_version=excluded.consent_version,
+      consented_at=CASE WHEN state.consent_version=excluded.consent_version
+        THEN state.consented_at ELSE excluded.consented_at END,
+      revoked_at=NULL;
   -- No silent rotation: a new device ID and explicit enrollment are required.
   INSERT INTO miau_health_private.device VALUES(u,d,sha256(decode(token,'hex')));
 END $$;
+
+-- Trusted gateway must verify fresh credentials and explicit global consent
+-- withdrawal before calling. No device capability is required. Idempotent,
+-- including when the previous response was lost or the old device is gone.
+CREATE FUNCTION miau_health_private.revoke_account(u uuid, s uuid)
+RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS $
+BEGIN
+  PERFORM miau_health_private.lock_session(u,s);
+  UPDATE miau_health_private.state SET consent_version=0,
+    revoked_at=clock_timestamp(), revision=revision+1,deleted=true,
+    deleted_at=clock_timestamp(),payload=NULL
+    WHERE user_id=u AND (consent_version<>0 OR payload IS NOT NULL);
+  DELETE FROM miau_health_private.device WHERE user_id=u;
+  RETURN jsonb_build_object('revoked',true);
+END $;
 
 -- Every operation checks live session, per-device credential and consent.
 -- Return only the current user's state. No unconditional upserts.
@@ -105,10 +125,7 @@ BEGIN
   ELSIF action = 'revoke' THEN
     -- Candidate policy: global revocation also removes cloud content and
     -- every device grant. A new explicit enrollment is necessary.
-    UPDATE miau_health_private.state SET consent_version=0,
-      revision=revision+1,deleted=true,deleted_at=clock_timestamp(),payload=NULL WHERE user_id=u;
-    DELETE FROM miau_health_private.device WHERE user_id=u;
-    RETURN jsonb_build_object('revoked',true);
+    RETURN miau_health_private.revoke_account(u,s);
   ELSIF action = 'disconnect_device' THEN
     DELETE FROM miau_health_private.device WHERE user_id=u AND device_id=d;
     RETURN jsonb_build_object('disconnected',true);
@@ -138,4 +155,5 @@ REVOKE ALL ON ALL FUNCTIONS IN SCHEMA miau_health_private
   FROM PUBLIC, anon, authenticated, service_role;
 GRANT EXECUTE ON FUNCTION miau_health_private.enroll(uuid,uuid,uuid,text,integer) TO miau_health_gateway;
 GRANT EXECUTE ON FUNCTION miau_health_private.operate(uuid,uuid,uuid,text,text,bigint,jsonb) TO miau_health_gateway;
+GRANT EXECUTE ON FUNCTION miau_health_private.revoke_account(uuid,uuid) TO miau_health_gateway;
 COMMIT;
