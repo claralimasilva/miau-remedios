@@ -155,7 +155,6 @@ class Medication {
 
   /// What the alarm planner needs. The planner never computes schedules.
   AlarmMedication toAlarmMedication(DateTime today) {
-    final cache = <String, List<DateTime>>{};
     return AlarmMedication(
       id: id,
       name: name,
@@ -164,8 +163,7 @@ class Medication {
       continuousOn: (day, location) {
         final version = schedules.versionOn(day);
         if (version == null || !version.isContinuous) return null;
-        return cache.putIfAbsent('${location.name}:${civilDateKey(day)}',
-            () => version.occurrencesOn(day, location: location));
+        return version.occurrencesOn(day, location: location);
       },
       dailyTimes: schedules.repeatsDailyFrom(today)
           ? schedules.versionOn(today)!.times
