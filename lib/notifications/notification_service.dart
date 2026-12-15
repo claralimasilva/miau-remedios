@@ -367,10 +367,20 @@ class NotificationService {
   static Future<void> scheduleSnooze(
       Medication medication, String time, String dateKey, int minutes,
       {int? occurrenceUtc}) async {
-    await initialize();
-    await _scheduleSnoozeAt(medication, time, dateKey,
-        tz.TZDateTime.now(tz.local).add(Duration(minutes: minutes)),
-        occurrenceUtc: occurrenceUtc);
+    try {
+      await initialize();
+      if (!await NotificationAccess.notificationsEnabled() ||
+          !await NotificationAccess.exactAlarmsEnabled()) {
+        throw const SnoozeFailure(SnoozeFailureKind.permission);
+      }
+      await _scheduleSnoozeAt(medication, time, dateKey,
+          tz.TZDateTime.now(tz.local).add(Duration(minutes: minutes)),
+          occurrenceUtc: occurrenceUtc);
+    } on SnoozeFailure {
+      rethrow;
+    } catch (_) {
+      throw const SnoozeFailure(SnoozeFailureKind.scheduling);
+    }
   }
 
   static Future<void> _scheduleSnoozeAt(
