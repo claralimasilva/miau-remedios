@@ -384,26 +384,36 @@ class MiauAccount {
   Future<MiauHttpResponse> authorizedRequest(String method, String path,
       {Map<String, String>? query,
       Map<String, dynamic>? body,
-      Map<String, String> extraHeaders = const {}}) async {
+      Map<String, String> extraHeaders = const {},
+      Future<void> Function()? checkAccess}) async {
     final owner = userId;
     if (owner == null) throw const MiauSessionExpired();
     final token = await _freshToken();
+    if (checkAccess != null) await checkAccess();
     if (userId != owner) throw const MiauSessionExpired();
     final first = await _send(method, path,
         query: query, body: body, token: token, extraHeaders: extraHeaders);
     if (userId != owner) throw const MiauSessionExpired();
-    if (first.statusCode != 401) return first;
+    if (first.statusCode != 401) {
+      if (checkAccess != null) await checkAccess();
+      if (userId != owner) throw const MiauSessionExpired();
+      return first;
+    }
     // Another request may already have renewed the token.
     if (_session?['access_token'] == token) await refreshSession();
+    if (checkAccess != null) await checkAccess();
     final retryToken = _session?['access_token'];
     if (retryToken is! String || userId != owner) {
       throw const MiauSessionExpired();
     }
-    return _send(method, path,
+    final retry = await _send(method, path,
         query: query,
         body: body,
         token: retryToken,
         extraHeaders: extraHeaders);
+    if (checkAccess != null) await checkAccess();
+    if (userId != owner) throw const MiauSessionExpired();
+    return retry;
   }
 
   /// Production use remains gated until the restore and server protections
@@ -450,7 +460,8 @@ class MiauAccount {
             method, '/rest/v1/miau_backups',
             query: filters,
             body: body,
-            extraHeaders: const {'Prefer': 'return=representation'});
+            extraHeaders: const {'Prefer': 'return=representation'},
+            checkAccess: checkAccess);
         // After a refresh the account must still be the same.
         if (userId != accountId) throw StateError('Conta alterada.');
         if (response.statusCode == 409) throw const HealthCloudConflict();
@@ -474,18 +485,27 @@ class MiauAccount {
   }
 
   Future<void> deleteAccount(String password) async {
+    final owner = userId;
     final current = email;
-    if (current == null) throw StateError('Conta indisponível.');
+    if (owner == null || current == null) {
+      throw StateError('Conta indisponível.');
+    }
     final fresh = await _auth('token', {'email': current, 'password': password},
         query: {'grant_type': 'password'});
     final token = fresh['access_token'];
-    if (token is! String) throw StateError('Sessão inválida.');
+    if (token is! String ||
+        !_validSession(fresh) ||
+        (fresh['user'] as Map)['id'] != owner ||
+        userId != owner) {
+      throw const MiauSessionExpired();
+    }
     final response = await _send('POST', '/functions/v1/delete-miau-account',
         body: {'confirm': 'EXCLUIR CONTA MIAU', 'password': password},
         token: token);
     if (!response.ok || response.jsonObject()['deleted'] != true) {
       throw StateError('Exclusão não confirmada.');
     }
-    await signOut();
+    // A delayed deletion response must not remove another account's session.
+    if (userId == owner) await signOut();
   }
 }

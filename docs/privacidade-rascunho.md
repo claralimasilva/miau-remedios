@@ -59,9 +59,11 @@ sensíveis referentes à saúde** (art. 5º, II).
 
 ### Onde os dados ficam
 
-Supabase (`[região do projeto, ex.: sa-east-1 / us-east-1]`). Se a região
-for fora do Brasil, há **transferência internacional** (art. 33);
-`[indicar a base: cláusulas contratuais do provedor / consentimento]`.
+O projeto Supabase está na região São Paulo (sa-east-1), confirmada na
+auditoria do Batch 4. A localização do banco não comprova que todo o
+tratamento ocorre no Brasil: falta verificar subprocessadores, logs,
+suporte, redundância e serviços de e-mail e documentar eventuais
+transferências internacionais e respectivos mecanismos legais.
 
 ### Retenção
 
@@ -121,7 +123,7 @@ antes de qualquer envio.
 | **Art. 6º** — princípios | Finalidade única (backup/sincronização); necessidade (sem telemetria); transparência (tela de consentimento + política); segurança (cifra no aparelho). | Revisar se observações livres dos medicamentos precisam ir no backup. |
 | **Art. 7º / 11** — bases | Conta: art. 7º, V. Saúde: art. 11, I (consentimento destacado e específico, separado do login, versionado, revogável). | Texto final da tela de consentimento alinhado a esta política. |
 | **Art. 18** — direitos | Exportação local, exclusão do backup, exclusão da conta, revogação no app. | Canal de contato; prazo de resposta; procedimento para pedidos fora do app. |
-| **Art. 33** — transferência | Depende da região do projeto Supabase. | Verificar região; registrar base. |
+| **Art. 33** — transferência | Banco na região São Paulo (sa-east-1). | Verificar operações e subprocessadores fora do Brasil; registrar mecanismo aplicável. |
 | **Art. 37** — registro | — | Manter registro das operações (este documento + `docs/conta.md`). |
 | **Art. 46** — segurança | AES-256-GCM no aparelho; chave fora do servidor; RLS por `user_id`; sessão em armazenamento seguro; renovação de token; sem logs sensíveis. | Validar RLS ([`supabase-rls-checks.sql`](supabase-rls-checks.sql)); RLS não isola apps do mesmo usuário; revisão independente de segurança. |
 | **Art. 48** — incidentes | — | Definir procedimento e contato. |
@@ -142,6 +144,6 @@ antes de qualquer envio.
 ---
 
 *Pendências para liberar:* aprovação deste texto, contato da
-controladora, região do Supabase, retenção de inativos, idade mínima,
+controladora, eventuais transferências internacionais, retenção de inativos, idade mínima,
 revisão independente de segurança e privacidade, execução do teste de
 isolamento.
