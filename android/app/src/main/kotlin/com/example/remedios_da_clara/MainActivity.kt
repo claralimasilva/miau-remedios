@@ -1,6 +1,17 @@
 package com.example.remedios_da_clara
 
 import android.app.NotificationManager
+import android.app.KeyguardManager
+import android.graphics.Color
+import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.view.Gravity
+import android.view.ViewGroup
+import android.widget.Button
+import android.widget.LinearLayout
+import android.widget.TextView
+import org.json.JSONObject
 import android.media.AudioAttributes
 import android.media.MediaPlayer
 import android.os.Build
@@ -22,18 +33,184 @@ class MainActivity : FlutterActivity() {
     private val widgetChannelName = "miau_remedios/widget"
     private val channelName = "miau_remedios/notification_settings"
     private var alarmPlayer: MediaPlayer? = null
+    private var alarmChannel: MethodChannel? = null
+    private var pendingAlarmId: Int? = null
+    private var playingId: Int? = null
+    private var playingTest = false
+    private var activityVisible = false
+    private var lockCover: LinearLayout? = null
+    private val handler = Handler(Looper.getMainLooper())
+
+    private fun deviceLocked(): Boolean =
+        (getSystemService(KEYGUARD_SERVICE) as KeyguardManager).isKeyguardLocked
+
+    // The plugin uses SELECT_NOTIFICATION for both full-screen and ordinary
+    // notification taps. An exported Activity must not trust extras alone.
+    private fun activeLoudNotification(id: Int, mode: String): Boolean {
+        if (mode != "alarm" && mode != "both") return false
+        if (Build.VERSION.SDK_INT < 23) return false
+        val manager = getSystemService(NOTIFICATION_SERVICE) as NotificationManager
+        return manager.activeNotifications.any { entry ->
+            entry.id == id && entry.tag == null &&
+                entry.notification.fullScreenIntent != null &&
+                (Build.VERSION.SDK_INT < 26 ||
+                    entry.notification.channelId == "medication_reminders_${mode}_v1")
+        }
+    }
+
+    private fun loudIntentId(intent: Intent?): Int? {
+        if (intent?.action != "SELECT_NOTIFICATION" ||
+            !intent.hasExtra("notificationId")) return null
+        return try {
+            val id = intent.getIntExtra("notificationId", -1)
+            val data = JSONObject(intent.getStringExtra("payload") ?: return null)
+            val mode = data.optString("reminderMode")
+            val kind = data.optString("kind")
+            val valid = when (kind) {
+                "test" -> id == 0 && !data.has("medicationId") &&
+                    !data.has("scheduledTime") && !data.has("dateKey")
+                "daily" -> id in 1..199999999
+                "snooze" -> id in 200000000..399999999
+                "occurrence" -> id in 400000000..899999999
+                else -> false
+            }
+            if (!valid || (kind != "test" &&
+                    (!data.has("medicationId") ||
+                        !Regex("^(?:[01][0-9]|2[0-3]):[0-5][0-9]$")
+                            .matches(data.optString("scheduledTime"))))) return null
+            if (activeLoudNotification(id, mode)) id else null
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    private fun setAlarmWindow(enabled: Boolean) {
+        if (Build.VERSION.SDK_INT >= 27) {
+            setShowWhenLocked(enabled)
+            setTurnScreenOn(enabled)
+        } else {
+            @Suppress("DEPRECATION")
+            val flags = WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED or
+                WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON
+            if (enabled) window.addFlags(flags) else window.clearFlags(flags)
+        }
+        if (enabled) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        else window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+    }
+
+    private fun removeCover() {
+        val cover = lockCover ?: return
+        (cover.parent as? ViewGroup)?.removeView(cover)
+        lockCover = null
+    }
+
+    private val refreshCover = object : Runnable {
+        override fun run() {
+            if (!deviceLocked()) {
+                removeCover()
+            } else if (lockCover != null) {
+                handler.postDelayed(this, 250)
+            }
+        }
+    }
+
+    // Keep Flutter (including dialogs, home and loading frames) covered for
+    // the entire locked session. Only generic alarm controls are visible.
+    private fun renderCover(ready: Boolean) {
+        if (!deviceLocked()) {
+            removeCover()
+            return
+        }
+        val root = window.decorView as ViewGroup
+        val cover = lockCover ?: LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+            setPadding(32, 32, 32, 32)
+            setBackgroundColor(Color.rgb(255, 243, 247))
+            isClickable = true
+            isFocusable = true
+            root.addView(this, ViewGroup.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+            lockCover = this
+        }
+        cover.bringToFront()
+        cover.removeAllViews()
+        cover.addView(TextView(this).apply {
+            text = if (ready) "Miau Remédios · Despertador" else "Miau Remédios"
+            textSize = 24f
+            gravity = Gravity.CENTER
+            setTextColor(Color.rgb(76, 35, 55))
+        })
+        if (ready) {
+            fun addControl(label: String, minutes: Int?) {
+                cover.addView(Button(this).apply {
+                    text = label
+                    setOnClickListener {
+                        alarmChannel?.invokeMethod("lockedAction", minutes)
+                    }
+                })
+            }
+            addControl("Desligar alarme", null)
+            if (!playingTest) {
+                for (minutes in listOf(5, 10, 15)) {
+                    addControl("Adiar $minutes min", minutes)
+                }
+            }
+            cover.addView(TextView(this).apply {
+                text = "Desligar não registra a tomada."
+                gravity = Gravity.CENTER
+                setTextColor(Color.rgb(76, 35, 55))
+            })
+        }
+        handler.removeCallbacks(refreshCover)
+        handler.post(refreshCover)
+    }
+
+    private val pendingTimeout = Runnable {
+        if (playingId == null && pendingAlarmId != null) {
+            pendingAlarmId = null
+            if (lockCover != null) renderCover(false)
+            setAlarmWindow(false)
+        }
+    }
+
+    private fun prepareLockedLaunch(intent: Intent?) {
+        val id = loudIntentId(intent) ?: return
+        if (playingId != null) return // Never replace another active route.
+        pendingAlarmId = id
+        renderCover(false)
+        setAlarmWindow(true)
+        handler.removeCallbacks(pendingTimeout)
+        handler.postDelayed(pendingTimeout, 15000)
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        // Before the first Flutter frame is drawn.
+        prepareLockedLaunch(intent)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        prepareLockedLaunch(intent)
+        super.onNewIntent(intent)
+    }
+
+    override fun onStart() {
+        super.onStart()
+        activityVisible = true
+        if (!deviceLocked()) removeCover()
+    }
 
     private fun stopAlarmUi() {
         alarmPlayer?.release()
         alarmPlayer = null
-        if (Build.VERSION.SDK_INT >= 27) {
-            setShowWhenLocked(false)
-            setTurnScreenOn(false)
-        } else {
-            @Suppress("DEPRECATION")
-            window.clearFlags(WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED or WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON)
-        }
-        window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        playingId = null
+        pendingAlarmId = null
+        playingTest = false
+        handler.removeCallbacks(pendingTimeout)
+        // Cover the app BEFORE removing the lock-screen window flags.
+        if (lockCover != null || deviceLocked()) renderCover(false)
+        setAlarmWindow(false)
     }
 
     private fun dismissDisplayed(id: Int) {
@@ -54,14 +231,19 @@ class MainActivity : FlutterActivity() {
                 result.notImplemented()
             }
         }
-        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "miau_remedios/alarm_ui")
-            .setMethodCallHandler { call, result ->
+        alarmChannel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "miau_remedios/alarm_ui")
+        alarmChannel?.setMethodCallHandler { call, result ->
                 try {
                     when (call.method) {
                         "start" -> {
-                            stopAlarmUi()
                             val id = call.argument<Int>("id") ?: error("Missing notification id")
-                            val sound = if (call.argument<String>("mode") == "both") "miau_alarme_com_miau" else "miau_alarme"
+                            val mode = call.argument<String>("mode") ?: error("Missing mode")
+                            check(activityVisible && (mode == "alarm" || mode == "both"))
+                            val allowLock = activeLoudNotification(id, mode)
+                            check(!deviceLocked() || allowLock)
+                            alarmPlayer?.release()
+                            alarmPlayer = null
+                            val sound = if (mode == "both") "miau_alarme_com_miau" else "miau_alarme"
                             val resource = resources.getIdentifier(sound, "raw", packageName)
                             val attrs = AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ALARM)
                                 .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build()
@@ -69,18 +251,37 @@ class MainActivity : FlutterActivity() {
                             alarmPlayer = player
                             player.isLooping = true
                             player.start()
-                            dismissDisplayed(id)
-                            if (Build.VERSION.SDK_INT >= 27) {
-                                setShowWhenLocked(true)
-                                setTurnScreenOn(true)
+                            playingId = id
+                            playingTest = call.argument<Boolean>("test") == true
+                            pendingAlarmId = null
+                            handler.removeCallbacks(pendingTimeout)
+                            if (allowLock) {
+                                renderCover(true)
+                                setAlarmWindow(true)
                             } else {
-                                @Suppress("DEPRECATION")
-                                window.addFlags(WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED or WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON)
+                                setAlarmWindow(false)
                             }
-                            window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                            dismissDisplayed(id)
                             result.success(null)
                         }
                         "stop" -> { stopAlarmUi(); result.success(null) }
+                        "lockedError" -> {
+                            if (lockCover != null && playingId != null) {
+                                renderCover(true)
+                                lockCover?.addView(TextView(this).apply {
+                                    text = call.arguments as? String ?: "Não foi possível adiar."
+                                    gravity = Gravity.CENTER
+                                    setTextColor(Color.rgb(76, 35, 55))
+                                })
+                            }
+                            result.success(null)
+                        }
+                        "rejectLaunch" -> {
+                            if (playingId == null && pendingAlarmId == call.arguments as? Int) {
+                                stopAlarmUi()
+                            }
+                            result.success(null)
+                        }
                         "dismissDisplayed" -> { dismissDisplayed(call.arguments as Int); result.success(null) }
                         else -> result.notImplemented()
                     }
@@ -108,11 +309,15 @@ class MainActivity : FlutterActivity() {
     }
     override fun onStop() {
         // A loop is only allowed while its stop control is visible.
+        activityVisible = false
         stopAlarmUi()
         super.onStop()
     }
     override fun onDestroy() {
         stopAlarmUi()
+        handler.removeCallbacksAndMessages(null)
+        removeCover()
+        alarmChannel = null
         widgetChannel = null
         super.onDestroy()
     }
