@@ -33,7 +33,7 @@ import re, sys, xml.sax.saxutils
 path = Path(sys.argv[1]); label = xml.sax.saxutils.escape(sys.argv[2])
 text = path.read_text(encoding='utf-8')
 # Required Android runtime and exact-alarm permissions.
-permissions = ['android.permission.POST_NOTIFICATIONS', 'android.permission.SCHEDULE_EXACT_ALARM', 'android.permission.RECEIVE_BOOT_COMPLETED', 'android.permission.VIBRATE', 'android.permission.REQUEST_INSTALL_PACKAGES', 'android.permission.INTERNET']
+permissions = ['android.permission.POST_NOTIFICATIONS', 'android.permission.SCHEDULE_EXACT_ALARM', 'android.permission.RECEIVE_BOOT_COMPLETED', 'android.permission.VIBRATE', 'android.permission.USE_FULL_SCREEN_INTENT', 'android.permission.REQUEST_INSTALL_PACKAGES', 'android.permission.INTERNET']
 for permission in permissions:
     tag = f'<uses-permission android:name="{permission}" />'
     if permission not in text:

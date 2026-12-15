@@ -27,6 +27,7 @@ import 'package:timezone/timezone.dart' as tz;
 import 'reminder_preferences.dart';
 
 part 'notifications/notification_service.dart';
+part 'screens/alarm_screen.dart';
 part 'app_update_service.dart';
 part 'models/medication.dart';
 part 'store/medication_store.dart';
@@ -170,7 +171,13 @@ Future<void> main() async {
 
   // As notificações são opcionais para a interface funcionar. Se o plugin
   // falhar em algum aparelho, o app continua abrindo normalmente.
-  NotificationService.initialize().catchError((Object error, StackTrace stack) {
+  NotificationService.initialize().then((_) async {
+    final details = await notifications.getNotificationAppLaunchDetails();
+    final response = details?.notificationResponse;
+    if (details?.didNotificationLaunchApp == true && response != null) {
+      NotificationService.handleNotificationResponse(response);
+    }
+  }).catchError((Object error, StackTrace stack) {
     debugPrint('Não foi possível inicializar as notificações.');
   });
 }
@@ -182,6 +189,7 @@ class RemediosApp extends StatelessWidget {
   Widget build(BuildContext context) => AnimatedBuilder(
         animation: store,
         builder: (context, _) => MaterialApp(
+          navigatorKey: _alarmNavigatorKey,
           title: 'Miau Remédios',
           locale: const Locale('pt', 'BR'),
           supportedLocales: const [Locale('pt', 'BR')],

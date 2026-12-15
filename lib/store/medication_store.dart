@@ -270,9 +270,15 @@ class MedicationStore extends ChangeNotifier {
 
   Future<void> snoozeDose(Medication medication, String scheduledTime,
       String dateKey, int minutes) async {
-    if (![10, 15, 30].contains(minutes)) return;
+    if (![5, 10, 15, 30].contains(minutes)) return;
+    final current = items.where((m) => m.id == medication.id).firstOrNull;
+    final date = DateTime.tryParse(dateKey);
+    if (current == null || date == null || !current.timesOn(date).contains(scheduledTime) ||
+        recordFor(current, date, scheduledTime) != null) {
+      throw StateError('Esta dose não está mais pendente.');
+    }
     await NotificationService.scheduleSnooze(
-        medication, scheduledTime, dateKey, minutes);
+        current, scheduledTime, dateKey, minutes);
   }
 
   ReminderMode defaultReminderMode = ReminderMode.miau;
