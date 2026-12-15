@@ -2,6 +2,12 @@
 
 ## [Não lançado]
 
+## [1.0.37] - 2026-12-15
+
+- Melhorias internas e correções de estabilidade.
+
+[Comparação completa](https://github.com/claralimasilva/miau-remedios/compare/v1.0.36...25c8631ee13a533227f6806ea7a5cb7d49dc2463)
+
 ## [1.0.36] - 2026-12-15
 
 ### Novidades
