@@ -136,7 +136,10 @@ class _AlarmScreenState extends State<_AlarmScreen>
 
   Future<void> _showLockedError(String message) async {
     try {
-      await _alarmUiChannel.invokeMethod<void>('lockedError', message);
+      await _alarmUiChannel.invokeMethod<void>('lockedError', {
+        'message': message,
+        'unavailable': snoozeUnavailable,
+      });
     } catch (_) {
       // The Flutter screen still exposes the error after unlocking.
     }
