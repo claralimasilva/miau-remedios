@@ -179,8 +179,7 @@ Future<Uint8List> buildHistoryPdf({
     header: (context) => pw.Container(
       padding: const pw.EdgeInsets.only(bottom: 9),
       decoration: const pw.BoxDecoration(
-        border:
-            pw.Border(bottom: pw.BorderSide(color: borderRose, width: 0.8)),
+        border: pw.Border(bottom: pw.BorderSide(color: borderRose, width: 0.8)),
       ),
       child: pw.Row(
         mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
@@ -238,9 +237,7 @@ Future<Uint8List> buildHistoryPdf({
             pw.SizedBox(height: 10),
             pw.Text('Seu tratamento, em perspectiva',
                 style: pw.TextStyle(
-                    color: ink,
-                    fontSize: 19,
-                    fontWeight: pw.FontWeight.bold)),
+                    color: ink, fontSize: 19, fontWeight: pw.FontWeight.bold)),
             pw.SizedBox(height: 5),
             pw.Text(
               '${DateFormat('dd/MM/yyyy').format(reportStart)} a ${DateFormat('dd/MM/yyyy').format(today)}  •  $reportDays dias',
@@ -266,8 +263,8 @@ Future<Uint8List> buildHistoryPdf({
           metricCard(
               'TOMADAS', '$taken', 'Doses confirmadas', paleGreen, green),
           pw.SizedBox(width: 7),
-          metricCard('PULADAS', '$skipped', 'Marcadas como puladas',
-              paleAmber, amber),
+          metricCard(
+              'PULADAS', '$skipped', 'Marcadas como puladas', paleAmber, amber),
           pw.SizedBox(width: 7),
           metricCard('ESQUECIDAS', '$missed', 'Marcadas como esquecidas',
               paleRed, red),
@@ -326,8 +323,7 @@ Future<Uint8List> buildHistoryPdf({
                           color: blush,
                           borderRadius: pw.BorderRadius.circular(8)),
                       child: pw.Text('Dose: ${medication.amount}',
-                          style:
-                              const pw.TextStyle(color: ink, fontSize: 7.5)),
+                          style: const pw.TextStyle(color: ink, fontSize: 7.5)),
                     ),
                     pw.Container(
                       padding: const pw.EdgeInsets.symmetric(
@@ -339,8 +335,7 @@ Future<Uint8List> buildHistoryPdf({
                           medication.isContinuous
                               ? 'Intervalo contínuo: ${medication.currentVersion.intervalMinutes} min'
                               : 'Horários: ${medication.times.join(' • ')}',
-                          style:
-                              const pw.TextStyle(color: ink, fontSize: 7.5)),
+                          style: const pw.TextStyle(color: ink, fontSize: 7.5)),
                     ),
                     if (medication.stockRemaining != null)
                       pw.Container(
@@ -351,15 +346,14 @@ Future<Uint8List> buildHistoryPdf({
                             borderRadius: pw.BorderRadius.circular(8)),
                         child: pw.Text(
                             'Estoque: ${formatQuantity(medication.stockRemaining!)} ${medication.stockUnit}',
-                            style: const pw.TextStyle(
-                                color: ink, fontSize: 7.5)),
+                            style:
+                                const pw.TextStyle(color: ink, fontSize: 7.5)),
                       ),
                   ]),
                   if (medication.note.trim().isNotEmpty) ...[
                     pw.SizedBox(height: 6),
                     pw.Text('Observações: ${medication.note}',
-                        style:
-                            const pw.TextStyle(color: muted, fontSize: 7.5)),
+                        style: const pw.TextStyle(color: muted, fontSize: 7.5)),
                   ],
                 ],
               ),
@@ -393,8 +387,7 @@ Future<Uint8List> buildHistoryPdf({
                   pw.Text('${suggestion.sampleCount} registros considerados',
                       style: const pw.TextStyle(color: muted, fontSize: 7)),
                   if (suggestion.conflictsWithExistingTime)
-                    pw.Text(
-                        'A média coincide com outro horário já cadastrado.',
+                    pw.Text('A média coincide com outro horário já cadastrado.',
                         style: const pw.TextStyle(color: amber, fontSize: 7)),
                 ],
               ),
@@ -444,8 +437,8 @@ Future<Uint8List> buildHistoryPdf({
                       .toList(),
             ),
             ...historyRows.asMap().entries.map((entry) => pw.TableRow(
-                  decoration: pw.BoxDecoration(
-                      color: entry.key.isEven ? white : blush),
+                  decoration:
+                      pw.BoxDecoration(color: entry.key.isEven ? white : blush),
                   children: entry.value
                       .map((value) => pw.Padding(
                             padding: const pw.EdgeInsets.symmetric(
@@ -478,8 +471,8 @@ Future<Uint8List> buildHistoryPdf({
             pw.SizedBox(height: 4),
             pw.Text(
               'Este documento reúne informações registradas pelo usuário no Miau Remédios. Não substitui receita, prontuário ou avaliação profissional. A porcentagem considera apenas doses com registro no período; doses sem registro não são classificadas automaticamente como esquecidas.',
-              style: const pw.TextStyle(
-                  color: muted, fontSize: 7, lineSpacing: 2),
+              style:
+                  const pw.TextStyle(color: muted, fontSize: 7, lineSpacing: 2),
             ),
           ],
         ),

@@ -319,8 +319,7 @@ void main() {
         ..equippedItem = 'pink_bow';
       await pumpShop(tester);
       final resetSkin = find.byKey(const ValueKey('shop-reset-skin'));
-      final resetAccessory =
-          find.byKey(const ValueKey('shop-reset-accessory'));
+      final resetAccessory = find.byKey(const ValueKey('shop-reset-accessory'));
       await tester.tap(resetSkin);
       await tester.pumpAndSettle();
       expect(store.equippedSkin, 'default');
