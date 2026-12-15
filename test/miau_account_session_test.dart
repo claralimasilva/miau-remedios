@@ -148,6 +148,21 @@ void main() {
       expect(http.requests.last.headers['Authorization'], 'Bearer t2');
     });
 
+    test('does not retry a request under a different account', () async {
+      final miau = await signedIn();
+      final gate = Completer<MiauHttpResponse>();
+      http.replyWith((_) => gate.future);
+      final request = miau.authorizedRequest('GET', '/rest/v1/miau_backups');
+      final assertion = expectLater(request, throwsA(isA<MiauSessionExpired>()));
+      await Future<void>.delayed(Duration.zero);
+      http.reply(200, session('other', user: userB));
+      await miau.signIn('other@example.invalid', 'senha-ficticia');
+      gate.complete(MiauHttpResponse(401, '{}'));
+      await assertion;
+      expect(http.requests, hasLength(3));
+      expect(miau.userId, userB);
+    });
+
     test('a second 401 is returned, not retried again', () async {
       final miau = await signedIn();
       http.reply(401);
