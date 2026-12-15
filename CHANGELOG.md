@@ -2,6 +2,8 @@
 
 ## [Não lançado]
 
+## [1.0.36] - 2026-12-15
+
 ### Novidades
 
 - Novas frequências: dias da semana, a cada N dias (como semanal ou troca de adesivo), mensal, cartela com pausa e uso eventual, todas com início e término opcional.
@@ -21,6 +23,8 @@
 - Dias de pausa e dias sem dose prevista não aparecem mais como doses esquecidas nem diminuem a adesão.
 - Perfil e tema são mantidos durante a restauração de um backup local.
 - Menos dados pessoais em registros internos de diagnóstico.
+
+[Comparação completa](https://github.com/claralimasilva/miau-remedios/compare/v1.0.35...cc807d5cb5cbf577026a53650de30e78b987f4de)
 
 ## [1.0.35] - 2026-12-10
 
