@@ -32,8 +32,10 @@ bool _shopOwns(MascotProduct product) {
 }
 
 String get _shopSkin => displayableSkin(store.equippedSkin, store.ownedSkins);
-String get _shopAccessory =>
-    displayableAccessory(store.equippedItem, store.ownedItems);
+String get _shopAccessory => resolveMascotLook(
+      _shopSkin,
+      displayableAccessory(store.equippedItem, store.ownedItems),
+    ).accessory;
 
 /// Conteúdo da loja (cabeçalho, seções e rodapé), separado do diálogo para
 /// poder ser testado. Reconstrói sozinho quando o [store] muda.
