@@ -2,8 +2,12 @@
 
 ## [Não lançado]
 
+## [1.0.42] - 2026-12-15
+
 - Reforço das verificações de sessão e consentimento da Conta Miau; proteção contra respostas atrasadas e troca de conta.
 - Infraestrutura experimental e testes isolados para segurança do backup cifrado. O envio de dados de saúde continua desativado nas versões publicadas.
+
+[Comparação completa](https://github.com/claralimasilva/miau-remedios/compare/v1.0.41...2585bfeecf4b868e524cde9d2581774212672c21)
 
 ## [1.0.41] - 2026-12-15
 
