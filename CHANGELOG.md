@@ -2,6 +2,9 @@
 
 ## [Não lançado]
 
+- Recuperação de senha preparada para concluir a troca antes de guardar a nova sessão; ativação depende do modelo de e-mail compartilhado.
+- Respostas atrasadas de renovação não desconectam uma conta recém-conectada.
+
 - Edição das datas de tratamentos por intervalo sem perder a âncora original.
 - Prévia e sugestões respeitam o término e preservam os horários fixos ao alternar modos.
 - Planejamento de lembretes reutiliza ocorrências por medicamento e dia.
