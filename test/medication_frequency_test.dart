@@ -363,14 +363,19 @@ void main() {
       final daily = med(9, MedicationSchedule.daily(planned), times: ['01:30']);
       store.items.add(daily);
       for (final instant in [first, second]) {
-        expect(await store.recordDose(daily, instant,
-            scheduledTime: '01:30', scheduledDateKey: '2026-11-01',
-            occurrenceUtc: instant.millisecondsSinceEpoch), isTrue);
+        expect(
+            await store.recordDose(daily, instant,
+                scheduledTime: '01:30',
+                scheduledDateKey: '2026-11-01',
+                occurrenceUtc: instant.millisecondsSinceEpoch),
+            isTrue);
       }
       expect(store.history, hasLength(2));
       expect(deduplicateDoseRecords(store.history), hasLength(2));
-      expect(store.recordFor(daily, DateTime(2026, 10, 31), '22:30',
-          occurrenceUtc: first.millisecondsSinceEpoch), isNotNull);
+      expect(
+          store.recordFor(daily, DateTime(2026, 10, 31), '22:30',
+              occurrenceUtc: first.millisecondsSinceEpoch),
+          isNotNull);
       final restored = MedicationStore();
       await restored.restoreBackupData(store.createBackupData());
       expect(restored.history.map((r) => r.occurrenceUtc).toSet(),

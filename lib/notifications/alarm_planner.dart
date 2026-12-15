@@ -211,7 +211,9 @@ AlarmPlan planAlarms({
     for (var offset = 0; offset <= 366; offset++) {
       if ((m.continuousOn?.call(dayAt(offset), location) ??
               m.timesOn(dayAt(offset)))
-          .isNotEmpty) return true;
+          .isNotEmpty) {
+        return true;
+      }
     }
     return false;
   }
@@ -311,8 +313,9 @@ AlarmPlan planAlarms({
         occurrenceUtc: o.occurrenceUtc);
     if (!usedIds.add(id)) {
       droppedMain++;
-      if (firstUncovered == null || o.at.isBefore(firstUncovered))
+      if (firstUncovered == null || o.at.isBefore(firstUncovered)) {
         firstUncovered = o.at;
+      }
       continue;
     }
     used++;
