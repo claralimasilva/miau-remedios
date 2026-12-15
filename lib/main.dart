@@ -1,8 +1,6 @@
 import 'dart:convert';
 import 'miau_account_panel.dart';
-import 'miau_account.dart';
-import 'health_sync_service.dart';
-import 'health_vault.dart';
+import 'health_weekly_sync.dart';
 import 'dart:io';
 import 'dart:math' as math;
 import 'dart:typed_data';
@@ -291,26 +289,14 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   }
 
   Future<void> _checkWeeklyHealthBackup() async {
-    if (!MiauAccount.healthCloudEnabled || !store.isLoaded) return;
-    try {
-      final account = MiauAccount();
-      await account.load();
-      final id = account.userId;
-      if (id == null) return;
-      final vault = HealthVault(id);
-      if (!await vault.weeklyEnabled()) return;
-      final service = HealthSyncService(
-        repository: await account.healthRepository(),
-        vault: vault,
-        readLocal: store.createBackupData,
-        restoreLocal: (data) =>
-            store.restoreBackupData(data, requireAlarmSuccess: true),
-      );
-      await service.synchronizeIfDue(DateTime.now());
-    } catch (_) {
-      // Local access and reminders never depend on cloud availability.
-      debugPrint('Sincronização semanal não concluída.');
-    }
+    if (!store.isLoaded) return;
+    // Blocked in release until approval; never applies remote changes
+    // silently (conflicts become a review in the account panel).
+    await runWeeklyHealthSyncOnOpen(
+      readLocal: store.createBackupData,
+      restoreLocal: (data) =>
+          store.restoreBackupData(data, requireAlarmSuccess: true),
+    );
   }
 
   Future<void> _checkForUpdatesSilently() async {
