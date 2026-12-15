@@ -126,26 +126,26 @@ class Medication {
   AlarmMedication toAlarmMedication(DateTime today) {
     final occurrences = <String, Map<String, DateTime>>{};
     return AlarmMedication(
-        id: id,
-        name: name,
-        amount: amount,
-        timesOn: timesOn,
-        occurrenceAt: (day, time) {
-          final version = schedules.versionOn(day);
-          if (version == null || !version.isContinuous) return null;
-          return occurrences.putIfAbsent(civilDateKey(day), () {
-            final byTime = <String, DateTime>{};
-            for (final at in version.occurrencesOn(day)) {
-              byTime.putIfAbsent(
-                  formatTimeOfDay(TimeOfDay.fromDateTime(at)), () => at);
-            }
-            return byTime;
-          })[time];
-        },
-        dailyTimes: schedules.repeatsDailyFrom(today)
-            ? schedules.versionOn(today)!.times
-            : const [],
-      );
+      id: id,
+      name: name,
+      amount: amount,
+      timesOn: timesOn,
+      occurrenceAt: (day, time) {
+        final version = schedules.versionOn(day);
+        if (version == null || !version.isContinuous) return null;
+        return occurrences.putIfAbsent(civilDateKey(day), () {
+          final byTime = <String, DateTime>{};
+          for (final at in version.occurrencesOn(day)) {
+            byTime.putIfAbsent(
+                formatTimeOfDay(TimeOfDay.fromDateTime(at)), () => at);
+          }
+          return byTime;
+        })[time];
+      },
+      dailyTimes: schedules.repeatsDailyFrom(today)
+          ? schedules.versionOn(today)!.times
+          : const [],
+    );
   }
 
   /// Same medication with another schedule history (edits keep the rest).

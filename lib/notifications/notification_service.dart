@@ -269,8 +269,8 @@ class NotificationService {
       await _alarmNavigatorKey.currentState?.push<void>(PageRouteBuilder<void>(
         transitionDuration: Duration.zero,
         reverseTransitionDuration: Duration.zero,
-        pageBuilder: (_, animation, secondaryAnimation) => _AlarmScreen.test(
-            id: id, mode: test.mode),
+        pageBuilder: (_, animation, secondaryAnimation) =>
+            _AlarmScreen.test(id: id, mode: test.mode),
       ));
       return;
     }

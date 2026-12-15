@@ -182,6 +182,7 @@ AlarmPlan planAlarms({
     }
     return false;
   }
+
   final needsNotice = oneShot.any(hasDosesAhead);
   final noticeCost = needsNotice && budget > 0 ? 1 : 0;
 

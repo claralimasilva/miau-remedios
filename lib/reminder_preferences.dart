@@ -30,8 +30,10 @@ class ReminderTestRequest {
       };
 
   static ReminderTestRequest? tryParse(int? id, Map<String, dynamic> data) {
-    if (id != notificationId || data['kind'] != 'test' ||
-        data.containsKey('medicationId') || data.containsKey('scheduledTime') ||
+    if (id != notificationId ||
+        data['kind'] != 'test' ||
+        data.containsKey('medicationId') ||
+        data.containsKey('scheduledTime') ||
         data.containsKey('dateKey')) {
       return null;
     }

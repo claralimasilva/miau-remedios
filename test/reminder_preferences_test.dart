@@ -9,9 +9,18 @@ void main() {
       expect(ReminderTestRequest.tryParse(0, request.toJson())?.mode, mode);
       expect(ReminderTestRequest.tryParse(1, request.toJson()), isNull);
     }
-    expect(ReminderTestRequest.tryParse(0, {'kind': 'test', 'reminderMode': 'invalid'}), isNull);
-    expect(ReminderTestRequest.tryParse(0, {'kind': 'test', 'reminderMode': 'alarm', 'medicationId': 1}), isNull);
-    expect(ReminderTestRequest.tryParse(0, {'kind': 'occurrence', 'reminderMode': 'alarm'}), isNull);
+    expect(
+        ReminderTestRequest.tryParse(
+            0, {'kind': 'test', 'reminderMode': 'invalid'}),
+        isNull);
+    expect(
+        ReminderTestRequest.tryParse(
+            0, {'kind': 'test', 'reminderMode': 'alarm', 'medicationId': 1}),
+        isNull);
+    expect(
+        ReminderTestRequest.tryParse(
+            0, {'kind': 'occurrence', 'reminderMode': 'alarm'}),
+        isNull);
   });
 
   test('legacy and unknown modes retain Miau', () {

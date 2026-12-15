@@ -501,22 +501,22 @@ class _MedicationDialogState extends State<MedicationDialog> {
                       ? previous.schedules
                       : previous.schedules.withVersion(version);
               final candidate = Medication(
-                    id: id,
-                    name: name.text.trim(),
-                    amount: amount.text.trim(),
-                    time: formatTimeOfDay(times.first),
-                    times: times.map(formatTimeOfDay).toList(),
-                    note: note.text.trim(),
-                    taken: previous?.taken ?? false,
-                    takenDate: previous?.takenDate,
-                    stockRemaining: stock,
-                    stockUnit: stockUnit.text.trim(),
-                    stockAlertAt: alert,
-                    unitsPerDose: doseUnits,
-                    form: form,
-                    reminderMode: reminderMode,
-                    schedules: schedules,
-                  );
+                id: id,
+                name: name.text.trim(),
+                amount: amount.text.trim(),
+                time: formatTimeOfDay(times.first),
+                times: times.map(formatTimeOfDay).toList(),
+                note: note.text.trim(),
+                taken: previous?.taken ?? false,
+                takenDate: previous?.takenDate,
+                stockRemaining: stock,
+                stockUnit: stockUnit.text.trim(),
+                stockAlertAt: alert,
+                unitsPerDose: doseUnits,
+                form: form,
+                reminderMode: reminderMode,
+                schedules: schedules,
+              );
               // Check the shared alarm budget before committing a new schedule.
               // Existing unchanged schedules can still be edited for stock/name.
               if (!unchanged) {
@@ -537,8 +537,8 @@ class _MedicationDialogState extends State<MedicationDialog> {
                 );
                 if (!preview.complete) {
                   setState(() => validationError =
-                    'O limite de lembretes do Android não comporta todos os horários. '
-                    'Não altere a prescrição para caber no limite; use outro recurso de lembrete.');
+                      'O limite de lembretes do Android não comporta todos os horários. '
+                          'Não altere a prescrição para caber no limite; use outro recurso de lembrete.');
                   return;
                 }
               }
