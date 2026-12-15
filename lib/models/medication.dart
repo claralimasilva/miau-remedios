@@ -454,8 +454,9 @@ List<DoseTimeSuggestion> buildDoseTimeSuggestions({
 String doseDateKey(DateTime date) => DateFormat('yyyy-MM-dd').format(date);
 
 DateTime scheduledInstant(DateTime day, String time, int? occurrenceUtc) {
-  if (occurrenceUtc != null)
+  if (occurrenceUtc != null) {
     return DateTime.fromMillisecondsSinceEpoch(occurrenceUtc, isUtc: true);
+  }
   final parts = time.split(':');
   return tz.TZDateTime(localAlarmLocation, day.year, day.month, day.day,
       int.parse(parts[0]), int.parse(parts[1]));

@@ -204,8 +204,9 @@ class MedicationStore extends ChangeNotifier {
     final date = scheduledDateKey ?? doseDateKey(takenAt);
     final doseSlot =
         scheduledTime ?? formatTimeOfDay(TimeOfDay.fromDateTime(takenAt));
-    if (_legacyConflict(medication.id, date, doseSlot, occurrenceUtc))
+    if (_legacyConflict(medication.id, date, doseSlot, occurrenceUtc)) {
       return false;
+    }
     final identity = doseIdentity(medication.id, date, doseSlot, occurrenceUtc);
     final hasTakenRecord = history.any(
         (record) => record.identity == identity && record.status == 'taken');
@@ -260,8 +261,9 @@ class MedicationStore extends ChangeNotifier {
       String dateKey, String status,
       {int? occurrenceUtc}) async {
     if (!['skipped', 'missed'].contains(status)) return false;
-    if (_legacyConflict(medication.id, dateKey, scheduledTime, occurrenceUtc))
+    if (_legacyConflict(medication.id, dateKey, scheduledTime, occurrenceUtc)) {
       return false;
+    }
     final identity =
         doseIdentity(medication.id, dateKey, scheduledTime, occurrenceUtc);
     final hasTakenRecord = history.any(
@@ -338,8 +340,9 @@ class MedicationStore extends ChangeNotifier {
       dateKey = doseDateKey(doseDate);
     }
     final occurrenceUtc = data['occurrenceUtc'] as int?;
-    if (!medication.hasOccurrence(dateKey, scheduledTime, occurrenceUtc))
+    if (!medication.hasOccurrence(dateKey, scheduledTime, occurrenceUtc)) {
       return;
+    }
     if (response.actionId == 'miau_dose_taken') {
       await recordDose(
         medication,
