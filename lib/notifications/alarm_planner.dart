@@ -206,12 +206,38 @@ AlarmPlan planAlarms({
   var used = 0;
   var droppedMain = 0;
 
+  // Per-plan cache: each medication/day is resolved once in this timezone.
+  final cache = <(AlarmMedication, int), List<_Occurrence>>{};
+  List<_Occurrence> dosesFor(AlarmMedication medication, int offset) =>
+      cache.putIfAbsent((medication, offset), () {
+        final result = <_Occurrence>[];
+        final day = dayAt(offset);
+        final dateKey = civilDateKey(day);
+        final continuous = medication.continuousOn?.call(day, location);
+        if (continuous != null) {
+          for (final instant in continuous) {
+            final at = tz.TZDateTime.from(instant, location);
+            final time =
+                '${at.hour.toString().padLeft(2, '0')}:${at.minute.toString().padLeft(2, '0')}';
+            result.add(_Occurrence(medication, time, dateKey, at,
+                occurrenceUtc: at.millisecondsSinceEpoch));
+          }
+        } else {
+          for (final time in medication.timesOn(day)) {
+            final instant = medication.occurrenceAt?.call(day, time);
+            result.add(_Occurrence(medication, time, dateKey,
+                instant == null
+                    ? _at(location, day, time)
+                    : tz.TZDateTime.from(instant, location)));
+          }
+        }
+        return result;
+      });
+
   final oneShot = active.where((m) => !m.repeatsDaily).toList();
   bool hasDosesAhead(AlarmMedication m) {
     for (var offset = 0; offset <= 366; offset++) {
-      if ((m.continuousOn?.call(dayAt(offset), location) ??
-              m.timesOn(dayAt(offset)))
-          .isNotEmpty) {
+      if (dosesFor(m, offset).isNotEmpty) {
         return true;
       }
     }
@@ -260,30 +286,8 @@ AlarmPlan planAlarms({
   List<_Occurrence> occurrencesFor(int days, {int fromOffset = 0}) {
     final result = <_Occurrence>[];
     for (var offset = fromOffset; offset < days; offset++) {
-      final day = dayAt(offset);
-      final dateKey = civilDateKey(day);
       for (final medication in active) {
-        final continuous = medication.continuousOn?.call(day, location);
-        if (continuous != null) {
-          for (final instant in continuous) {
-            final at = tz.TZDateTime.from(instant, location);
-            final time =
-                '${at.hour.toString().padLeft(2, '0')}:${at.minute.toString().padLeft(2, '0')}';
-            result.add(_Occurrence(medication, time, dateKey, at,
-                occurrenceUtc: at.millisecondsSinceEpoch));
-          }
-          continue;
-        }
-        for (final time in medication.timesOn(day)) {
-          final instant = medication.occurrenceAt?.call(day, time);
-          result.add(_Occurrence(
-              medication,
-              time,
-              dateKey,
-              instant == null
-                  ? _at(location, day, time)
-                  : tz.TZDateTime.from(instant, location)));
-        }
+        result.addAll(dosesFor(medication, offset));
       }
     }
     result.sort((a, b) => a.at.compareTo(b.at));
@@ -296,12 +300,20 @@ AlarmPlan planAlarms({
       !isHandled(o.medication, o.dateKey, o.time, o.occurrenceUtc);
 
   var window = windowDays;
-  var mains = occurrencesFor(window).where(needsMain).toList();
-  while (
-      window > minimumWindowDays && used + mains.length + noticeCost > budget) {
-    window--;
-    mains = occurrencesFor(window).where(needsMain).toList();
+  final all = occurrencesFor(window);
+  final mainCounts = <String, int>{};
+  final eligible = all.where(needsMain).toList();
+  for (final o in eligible) {
+    mainCounts.update(o.dateKey, (count) => count + 1, ifAbsent: () => 1);
   }
+  var mainCount = eligible.length;
+  while (window > minimumWindowDays &&
+      used + mainCount + noticeCost > budget) {
+    window--;
+    mainCount -= mainCounts[civilDateKey(dayAt(window))] ?? 0;
+  }
+  final cutoff = civilDateKey(dayAt(window));
+  var mains = eligible.where((o) => o.dateKey.compareTo(cutoff) < 0).toList();
   final room = (budget - used - noticeCost).clamp(0, budget);
   tz.TZDateTime? firstUncovered = mains.length > room ? mains[room].at : null;
   if (mains.length > room) {
@@ -387,7 +399,11 @@ AlarmPlan planAlarms({
         _ => 'Você esqueceu de tomar ${m.name} no horário $time?',
       };
   final followUps = <PlannedAlarm>[];
-  for (final o in occurrencesFor(window, fromOffset: -1)) {
+  final followOccurrences = [
+    ...occurrencesFor(0, fromOffset: -1),
+    ...all.where((o) => o.dateKey.compareTo(cutoff) < 0),
+  ];
+  for (final o in followOccurrences) {
     if (isHandled(o.medication, o.dateKey, o.time, o.occurrenceUtc)) continue;
     for (final s in stages) {
       final at = o.at.add(s.delay);
