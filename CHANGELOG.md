@@ -2,6 +2,10 @@
 
 ## [Não lançado]
 
+- Confirmação da Conta Miau por código com intervalo de reenvio e preenchimento automático.
+- Acesso opcional à conta na tela de boas-vindas, com confirmação ao sair e preservação dos dados locais.
+- Preparação do login central pelo Google, com sessão segura e retorno Android; ativação condicionada à validação da infraestrutura.
+
 ## [1.0.45] - 2026-12-16
 
 - Verificação e download de atualizações sem depender do limite da API pública do GitHub, com validação de integridade antes de abrir o instalador Android.
