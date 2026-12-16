@@ -18,6 +18,8 @@ Entre os recursos do aplicativo estão:
 - Widget de tela inicial com a próxima dose.
 - Perfil, moedas e loja do gatinho ([detalhes](docs/loja.md)).
 
+Na primeira abertura, uma apresentação guiada explica os medicamentos, lembretes, histórico, relatórios e personalização. A Conta Miau é opcional; a apresentação pode ser pulada.
+
 ## Capturas de tela
 
 As imagens mostram o app com dados fictícios, em uma versão anterior ao despertador e ao editor de intervalos. Consulte o [roteiro de atualização visual](docs/batch-7-visual.md) para gerar novas capturas.
@@ -67,6 +69,8 @@ Os dados do aplicativo, como medicamentos, perfil e histórico, são armazenados
 ## Conta Miau (prévia de segurança)
 
 A conta é opcional e separada do armazenamento de medicamentos. O app funciona inteiro offline. O backup cifrado de ponta a ponta já está implementado, mas continua **bloqueado nas versões publicadas** até aprovação. Para testar em build de debug, use `flutter run --debug --dart-define=MIAU_HEALTH_CLOUD_DEBUG=true`. Consulte [a documentação da conta](docs/conta.md) e [o plano de segurança](docs/cloud-security.md). A exclusão integral da conta afeta todos os aplicativos Miau.
+
+A autenticação unificada e a ativação condicionada do Google estão documentadas em [Conta Miau unificada](docs/conta-miau-unificada.md). O código de confirmação mantém o acesso por e-mail e o funcionamento offline.
 
 ## Executar o projeto
 

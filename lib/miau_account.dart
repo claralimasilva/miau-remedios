@@ -9,6 +9,7 @@ import 'health_consent.dart';
 import 'health_gateway_repository.dart';
 import 'health_vault.dart';
 import 'miau_http.dart';
+import 'miau_oauth_client.dart';
 
 /// Password recovery by code depends on the shared Supabase "Reset password"
 /// e-mail template containing `{{ .Token }}`. That template is shared with
@@ -50,9 +51,11 @@ class MiauAccount {
     MiauHttp? http,
     FlutterSecureStorage? storage,
     DateTime Function()? clock,
+    MiauOAuthClient? oauth,
   })  : http = http ?? sendMiauHttp,
         storage = storage ?? const FlutterSecureStorage(),
-        clock = clock ?? DateTime.now;
+        clock = clock ?? DateTime.now,
+        _oauthOverride = oauth;
 
   /// Release approval. Stays false until Clara explicitly approves.
   static const healthCloudEnabled = false;
@@ -105,6 +108,106 @@ class MiauAccount {
   final FlutterSecureStorage storage;
   final DateTime Function() clock;
 
+  // Public client IDs are specific to each app. Never reuse Miauboxd's ID.
+  static const _oauthEnabled = bool.fromEnvironment('MIAU_OAUTH_ENABLED');
+  static const _oauthClientId = String.fromEnvironment('MIAU_OAUTH_CLIENT_ID');
+  static const oauthRedirect =
+      'https://miau-conta.vercel.app/callback/miau-remedios';
+  static const _oauthPendingKey = 'miau_remedios_oauth_pending_v1';
+  static const _resendKey = 'miau_remedios_confirmation_resend_v1';
+  static const _resendInterval = Duration(seconds: 60);
+  static final shared = MiauAccount();
+
+  final MiauOAuthClient? _oauthOverride;
+  late final MiauOAuthClient? oauth = _oauthOverride ??
+      (_oauthEnabled &&
+              _oauthClientId.isNotEmpty &&
+              !kIsWeb &&
+              defaultTargetPlatform == TargetPlatform.android &&
+              !_stagingRequested
+          ? MiauOAuthClient(http,
+              clientId: _oauthClientId,
+              redirectUri: Uri.parse(oauthRedirect),
+              projectUrl: Uri.parse(origin),
+              publishableKey: _key,
+              now: clock)
+          : null);
+  bool get oauthAvailable => oauth != null;
+  bool get oauthSession => _session?['oauth_client_id'] != null;
+  bool _oauthCompleting = false;
+  DateTime? _resendAt;
+  String? get displayName {
+    final metadata = (_session?['user'] as Map?)?['user_metadata'];
+    if (metadata is! Map) return null;
+    final name = metadata['full_name'] ?? metadata['name'];
+    return name is String && name.trim().isNotEmpty ? name.trim() : null;
+  }
+
+  Future<Uri> beginOAuth() async {
+    final client = oauth;
+    if (client == null || _oauthCompleting || signedIn) {
+      throw const MiauAuthFailure('Acesso central indisponível.');
+    }
+    final attempt = client.begin();
+    await storage.write(
+        key: _oauthPendingKey,
+        value: jsonEncode(client.pendingRecord(attempt)));
+    return attempt.authorizationUri;
+  }
+
+  Future<void> cancelOAuth() => storage.delete(key: _oauthPendingKey);
+
+  Future<void> completeOAuth(Uri callback) async {
+    final client = oauth;
+    if (client == null || _oauthCompleting || signedIn) {
+      throw const MiauAuthFailure('Solicitação de acesso indisponível.');
+    }
+    _oauthCompleting = true;
+    String? marker;
+    try {
+      final raw = await storage.read(key: _oauthPendingKey);
+      if (raw == null) {
+        throw const MiauAuthFailure('Solicitação de acesso inválida.');
+      }
+      final attempt = client.restorePending(jsonDecode(raw));
+      marker = jsonEncode({
+        'completing': attempt.authorizationUri.queryParameters['state'],
+      });
+      await storage.write(key: _oauthPendingKey, value: marker);
+      final data = await client.complete(attempt, callback);
+      if (signedIn || await storage.read(key: _oauthPendingKey) != marker) {
+        throw const MiauAuthFailure('A solicitação de acesso mudou.');
+      }
+      await _save(data);
+    } on MiauOAuthFailure catch (error) {
+      throw MiauAuthFailure(error.message);
+    } on FormatException {
+      throw const MiauAuthFailure('Solicitação de acesso inválida.');
+    } finally {
+      try {
+        if (marker != null &&
+            await storage.read(key: _oauthPendingKey) == marker) {
+          await cancelOAuth();
+        }
+      } finally {
+        _oauthCompleting = false;
+      }
+    }
+  }
+
+  Duration get confirmationResendRemaining {
+    final at = _resendAt;
+    if (at == null) return Duration.zero;
+    final remaining = at.difference(clock());
+    return remaining.isNegative ? Duration.zero : remaining;
+  }
+
+  Future<void> _markResend() async {
+    _resendAt = clock().add(_resendInterval);
+    await storage.write(
+        key: '$_resendKey$_storageSuffix', value: _resendAt!.toIso8601String());
+  }
+
   Map<String, dynamic>? _session;
   String? _pendingEmail;
   Future<void>? _refreshing;
@@ -133,6 +236,8 @@ class MiauAccount {
   Future<void> load() async {
     final raw = await storage.read(key: _sessionKey);
     _pendingEmail = await storage.read(key: _pendingKey);
+    _resendAt = DateTime.tryParse(
+        await storage.read(key: '$_resendKey$_storageSuffix') ?? '');
     if (raw == null) {
       _session = null;
       return;
@@ -244,13 +349,16 @@ class MiauAccount {
   Future<void> _clearPending() async {
     if (_pendingEmail == null) return;
     await storage.delete(key: _pendingKey);
+    await storage.delete(key: '$_resendKey$_storageSuffix');
     _pendingEmail = null;
+    _resendAt = null;
   }
 
   /// Forget a pending confirmation on this device (does not touch the server).
   Future<void> cancelPendingConfirmation() => _clearPending();
 
   Future<void> signIn(String email, String password) async {
+    await cancelOAuth();
     final address = email.trim();
     try {
       await _save(await _auth('token', {'email': address, 'password': password},
@@ -264,11 +372,13 @@ class MiauAccount {
   /// Returns [MiauSignUpResult.confirmationPending] when the project requires
   /// e-mail confirmation: no session exists yet.
   Future<MiauSignUpResult> signUp(String email, String password) async {
+    await cancelOAuth();
     final address = email.trim();
     final data =
         await _auth('signup', {'email': address, 'password': password});
     if (data['access_token'] == null) {
       await _setPending(address);
+      await _markResend();
       return MiauSignUpResult.confirmationPending;
     }
     await _save(data);
@@ -285,8 +395,13 @@ class MiauAccount {
     return true;
   }
 
-  Future<void> resendConfirmation(String email) =>
-      _auth('resend', {'email': email.trim(), 'type': 'signup'});
+  Future<void> resendConfirmation(String email) async {
+    if (confirmationResendRemaining > Duration.zero) {
+      throw const MiauAuthFailure('Aguarde 60 segundos antes de reenviar.');
+    }
+    await _markResend();
+    await _auth('resend', {'email': email.trim(), 'type': 'signup'});
+  }
 
   static final _codePattern = RegExp(r'^\d{6,10}$');
 
@@ -296,8 +411,15 @@ class MiauAccount {
     if (!_codePattern.hasMatch(token)) {
       throw const MiauAuthFailure('Informe o código numérico do e-mail.');
     }
-    await _save(await _auth(
-        'verify', {'type': 'email', 'email': email.trim(), 'token': token}));
+    await cancelOAuth();
+    final data = await _auth(
+        'verify', {'type': 'email', 'email': email.trim(), 'token': token});
+    if (!_validSession(data) ||
+        (data['user'] as Map)['email']?.toString().toLowerCase() !=
+            email.trim().toLowerCase()) {
+      throw const MiauAuthFailure('Não foi possível confirmar a identidade.');
+    }
+    await _save(data);
   }
 
   /// Sends the recovery e-mail. The server answers the same way whether the
@@ -371,6 +493,25 @@ class MiauAccount {
     final id = userId;
     if (session == null || refreshToken is! String || id == null) {
       throw const MiauAuthFailure('Entre na sua Conta Miau.');
+    }
+    if (session['oauth_client_id'] != null) {
+      final client = oauth;
+      if (client == null || client.clientId != session['oauth_client_id']) {
+        throw const MiauAuthFailure(
+            'Acesso central indisponível nesta versão.');
+      }
+      try {
+        final data = await client.refresh(refreshToken, expectedUser: id);
+        if (identical(_session, session)) await _save(data);
+      } on MiauOAuthFailure catch (error) {
+        if (identical(_session, session) &&
+            const [400, 401, 403].contains(error.statusCode)) {
+          await signOut();
+          throw const MiauSessionExpired();
+        }
+        throw MiauAuthFailure(error.message);
+      }
+      return;
     }
     final response = await _send('POST', '/auth/v1/token',
         query: {'grant_type': 'refresh_token'},
@@ -450,7 +591,7 @@ class MiauAccount {
     Map<String, dynamic> body, {
     required Future<void> Function() checkAccess,
   }) async {
-    if (!healthProtectionsValidated) {
+    if (!healthProtectionsValidated || oauthSession) {
       throw StateError('Backup indisponível nesta versão.');
     }
     await checkAccess();
@@ -522,7 +663,7 @@ class MiauAccount {
   /// The old shared PostgREST row is never used by the active cloud path.
   Future<HealthBackupRepository> healthRepository() async {
     final id = userId;
-    if (id == null || !healthProtectionsValidated) {
+    if (id == null || !healthProtectionsValidated || oauthSession) {
       throw StateError('Backup de saúde indisponível.');
     }
     final healthVault = HealthVault(id, storage: storage);
@@ -592,6 +733,7 @@ class MiauAccount {
   /// Removes the session from this device only. Local medication data, the
   /// encryption key and consent records are kept.
   Future<void> signOut() async {
+    await cancelOAuth();
     await storage.delete(key: _sessionKey);
     _session = null;
   }

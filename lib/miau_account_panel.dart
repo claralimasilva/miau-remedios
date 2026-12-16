@@ -1,4 +1,11 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:url_launcher/url_launcher.dart';
+
+import 'google_mark.dart';
+import 'miau_oauth_return.dart';
 
 import 'health_cloud_repository.dart';
 import 'health_gateway_repository.dart';
@@ -24,7 +31,10 @@ class MiauAccountPanel extends StatefulWidget {
     this.passwordRecoveryEnabled = passwordRecoveryByCodeEnabled,
     this.cloudEnabled,
     this.syncServiceFactory,
+    this.welcome = false,
   });
+
+  final bool welcome;
 
   final MiauAccount? account;
   final Map<String, dynamic> Function()? readLocal;
@@ -46,7 +56,8 @@ class MiauAccountPanel extends StatefulWidget {
 }
 
 class _MiauAccountPanelState extends State<MiauAccountPanel> {
-  late final account = widget.account ?? MiauAccount();
+  late final account = widget.account ?? MiauAccount.shared;
+  Timer? _resendTimer;
   bool busy = true;
   bool weekly = false;
   bool recoveryPending = false;
@@ -57,8 +68,48 @@ class _MiauAccountPanelState extends State<MiauAccountPanel> {
   @override
   void initState() {
     super.initState();
+    if (widget.account == null) {
+      MiauOAuthReturn.status.addListener(_oauthReturned);
+    }
     _load();
   }
+
+  @override
+  void dispose() {
+    _resendTimer?.cancel();
+    MiauOAuthReturn.status.removeListener(_oauthReturned);
+    super.dispose();
+  }
+
+  void _oauthReturned() {
+    if (!mounted) return;
+    setState(() => message = MiauOAuthReturn.status.value ?? '');
+    if (!busy) _load();
+  }
+
+  void _updateResendTimer() {
+    _resendTimer?.cancel();
+    if (account.confirmationResendRemaining <= Duration.zero) return;
+    _resendTimer = Timer.periodic(const Duration(seconds: 1), (timer) {
+      if (!mounted || account.confirmationResendRemaining <= Duration.zero) {
+        timer.cancel();
+      }
+      if (mounted) setState(() {});
+    });
+  }
+
+  Future<void> _google() => _run(() async {
+        final uri = await account.beginOAuth();
+        try {
+          if (!await launchUrl(uri, mode: LaunchMode.externalApplication)) {
+            throw const MiauAuthFailure('Não foi possível abrir o acesso.');
+          }
+        } catch (_) {
+          await account.cancelOAuth();
+          rethrow;
+        }
+        return 'Conclua o acesso à Conta Miau no navegador.';
+      });
 
   Future<void> _load() async {
     try {
@@ -67,7 +118,10 @@ class _MiauAccountPanelState extends State<MiauAccountPanel> {
     } catch (_) {
       message = 'Não foi possível recuperar a sessão.';
     }
-    if (mounted) setState(() => busy = false);
+    if (mounted) {
+      setState(() => busy = false);
+      _updateResendTimer();
+    }
   }
 
   String _describe(Object error) {
@@ -114,7 +168,10 @@ class _MiauAccountPanelState extends State<MiauAccountPanel> {
         // A failed status read must not enable another restore.
         recoveryPending = true;
       }
-      if (mounted) setState(() => busy = false);
+      if (mounted) {
+        setState(() => busy = false);
+        _updateResendTimer();
+      }
     }
   }
 
@@ -578,7 +635,20 @@ class _MiauAccountPanelState extends State<MiauAccountPanel> {
 
   List<Widget> _signedOut() {
     final pending = account.pendingConfirmationEmail;
+    final remaining = account.confirmationResendRemaining.inSeconds;
     return [
+      if (account.oauthAvailable) ...[
+        SizedBox(
+          width: double.infinity,
+          child: FilledButton.tonalIcon(
+            onPressed: _google,
+            icon: const GoogleMark(size: 24),
+            label: const Text('Continuar com Google'),
+          ),
+        ),
+        const Text('O acesso central também permite entrar com e-mail.'),
+        const SizedBox(height: 8),
+      ],
       if (pending != null) ...[
         const Text('Confirme seu e-mail',
             style: TextStyle(fontWeight: FontWeight.w700)),
@@ -588,8 +658,12 @@ class _MiauAccountPanelState extends State<MiauAccountPanel> {
           TextButton(
               onPressed: _confirmCode, child: const Text('Digitar código')),
           TextButton(
-              onPressed: _resendConfirmation,
-              child: const Text('Reenviar e-mail')),
+              onPressed: account.confirmationResendRemaining > Duration.zero
+                  ? null
+                  : _resendConfirmation,
+              child: Text(remaining > 0
+                  ? 'Reenviar em ${remaining}s'
+                  : 'Reenviar e-mail')),
           TextButton(
               onPressed: () => _run(() async {
                     await account.cancelPendingConfirmation();
@@ -652,9 +726,11 @@ class _MiauAccountPanelState extends State<MiauAccountPanel> {
 
   @override
   Widget build(BuildContext context) => ExpansionTile(
+        initiallyExpanded: widget.welcome,
         tilePadding: EdgeInsets.zero,
         leading: const Icon(Icons.cloud_outlined),
-        title: const Text('Conta e backup'),
+        title:
+            Text(widget.welcome ? 'Conta Miau (opcional)' : 'Conta e backup'),
         subtitle: !busy && account.email != null
             ? Text('Conectada: ${account.email}')
             : null,
@@ -666,42 +742,51 @@ class _MiauAccountPanelState extends State<MiauAccountPanel> {
           if (busy) const LinearProgressIndicator(),
           if (!busy && !account.signedIn) ..._signedOut(),
           if (!busy && account.signedIn) ...[
+            if (account.displayName != null)
+              Text(account.displayName!,
+                  style: Theme.of(context).textTheme.titleMedium),
             Text('Conta Miau conectada como ${account.email ?? ''}',
                 style: const TextStyle(fontWeight: FontWeight.w700)),
-            TextButton(
-                onPressed: _privacy,
-                child: const Text('Privacidade e consentimento')),
-            TextButton(
-                onPressed: () => _recovery(importKey: false),
-                child: const Text('Preparar chave de recuperação')),
-            TextButton(
-                onPressed: () => _recovery(importKey: true),
-                child: const Text('Recuperar chave')),
-            if (cloudAvailable && MiauAccount.stagingConfigured) ...[
-              const Text('Ambiente de teste: use somente dados fictícios.'),
+            if (!widget.welcome) ...[
               TextButton(
-                  onPressed: _enrollTestDevice,
-                  child: const Text('Autorizar dispositivo de teste')),
+                  onPressed: _privacy,
+                  child: const Text('Privacidade e consentimento')),
               TextButton(
-                  onPressed: _revokeTestGlobally,
-                  child: const Text('Revogar autorização global de teste')),
+                  onPressed: () => _recovery(importKey: false),
+                  child: const Text('Preparar chave de recuperação')),
               TextButton(
-                  onPressed: _forgetTestDevice,
-                  child: const Text('Esquecer autorização local de teste')),
+                  onPressed: () => _recovery(importKey: true),
+                  child: const Text('Recuperar chave')),
+              if (cloudAvailable && MiauAccount.stagingConfigured) ...[
+                const Text('Ambiente de teste: use somente dados fictícios.'),
+                TextButton(
+                    onPressed: _enrollTestDevice,
+                    child: const Text('Autorizar dispositivo de teste')),
+                TextButton(
+                    onPressed: _revokeTestGlobally,
+                    child: const Text('Revogar autorização global de teste')),
+                TextButton(
+                    onPressed: _forgetTestDevice,
+                    child: const Text('Esquecer autorização local de teste')),
+                TextButton(
+                    onPressed: _migrateTestBackup,
+                    child: const Text('Converter backup antigo de teste')),
+              ],
+              if (cloudAvailable) ..._cloud(),
               TextButton(
-                  onPressed: _migrateTestBackup,
-                  child: const Text('Converter backup antigo de teste')),
+                  onPressed: () => _run(() async {
+                        if (!await _confirm('Sair da Conta Miau?',
+                            'A sessão deste aplicativo será encerrada. Seus medicamentos, lembretes e backups permanecerão intactos.')) {
+                          return '';
+                        }
+                        await account.signOut();
+                        return 'Sessão encerrada neste aparelho. Os dados locais foram mantidos.';
+                      }),
+                  child: const Text('Sair')),
+              TextButton(
+                  onPressed: _deleteAccount,
+                  child: const Text('Excluir Conta Miau')),
             ],
-            if (cloudAvailable) ..._cloud(),
-            TextButton(
-                onPressed: () => _run(() async {
-                      await account.signOut();
-                      return 'Sessão encerrada neste aparelho. Os dados locais foram mantidos.';
-                    }),
-                child: const Text('Sair')),
-            TextButton(
-                onPressed: _deleteAccount,
-                child: const Text('Excluir Conta Miau')),
           ],
           if (message.isNotEmpty) Text(message, key: const Key('mensagem')),
         ],
@@ -760,6 +845,17 @@ class _FormDialogState extends State<_FormDialog> {
                   autocorrect: false,
                   enableSuggestions: !field.$3,
                   keyboardType: field.$4,
+                  autofillHints: field.$4 == TextInputType.number
+                      ? const [AutofillHints.oneTimeCode]
+                      : field.$4 == TextInputType.emailAddress
+                          ? const [AutofillHints.email]
+                          : null,
+                  inputFormatters: field.$4 == TextInputType.number
+                      ? [
+                          FilteringTextInputFormatter.digitsOnly,
+                          LengthLimitingTextInputFormatter(10)
+                        ]
+                      : null,
                   decoration: InputDecoration(labelText: field.$2),
                 ),
             ],

@@ -1,5 +1,7 @@
 import 'dart:convert';
 import 'miau_account_panel.dart';
+import 'screens/welcome_page.dart';
+import 'miau_oauth_return.dart';
 import 'health_weekly_sync.dart';
 import 'health_snapshot.dart';
 import 'dart:math' as math;
@@ -171,6 +173,7 @@ Future<void> main() async {
   }
   await configureLocalTimezone();
   runApp(const RemediosApp());
+  MiauOAuthReturn.initialize();
 
   // As notificações são opcionais para a interface funcionar. Se o plugin
   // falhar em algum aparelho, o app continua abrindo normalmente.
@@ -286,7 +289,9 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   /// re-read the zone and reconcile. Unchanged alarms are not rescheduled.
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state != AppLifecycleState.resumed || !store.isLoaded) return;
+    if (state != AppLifecycleState.resumed) return;
+    MiauOAuthReturn.consume();
+    if (!store.isLoaded) return;
     () async {
       try {
         await NotificationService.refreshTimezone();
@@ -402,55 +407,14 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   }
 
   Future<void> _showFirstLaunchNameDialog() async {
-    final controller = TextEditingController();
-    final formKey = GlobalKey<FormState>();
-    await showMiauDialog<void>(
-      context: context,
-      barrierDismissible: false,
-      builder: (dialogContext) => AlertDialog(
-        backgroundColor: blush,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(28)),
-        title: Text('Como podemos chamar você?'),
-        content: Form(
-          key: formKey,
-          child: Column(mainAxisSize: MainAxisSize.min, children: [
-            CatFace(size: 84),
-            const SizedBox(height: 12),
-            Text('Vamos personalizar seu Miau Remédios!',
-                textAlign: TextAlign.center, style: TextStyle(color: muted)),
-            const SizedBox(height: 16),
-            TextFormField(
-              controller: controller,
-              autofocus: true,
-              textCapitalization: TextCapitalization.words,
-              decoration: const InputDecoration(
-                  labelText: 'Seu nome', hintText: 'Ex.: Clara'),
-              validator: (value) => value == null || value.trim().isEmpty
-                  ? 'Digite seu nome para continuar.'
-                  : null,
-              onFieldSubmitted: (_) async {
-                if (formKey.currentState?.validate() ?? false) {
-                  await store.setProfileName(controller.text);
-                  if (dialogContext.mounted) Navigator.pop(dialogContext);
-                }
-              },
-            ),
-          ]),
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute(
+        builder: (_) => MiauWelcomePage(
+          mascot: CatFace(size: 100),
+          onFinished: store.setProfileName,
         ),
-        actions: [
-          FilledButton(
-            style: FilledButton.styleFrom(backgroundColor: pink),
-            onPressed: () async {
-              if (!(formKey.currentState?.validate() ?? false)) return;
-              await store.setProfileName(controller.text);
-              if (dialogContext.mounted) Navigator.pop(dialogContext);
-            },
-            child: Text('Começar'),
-          ),
-        ],
       ),
     );
-    controller.dispose();
   }
 
   @override
