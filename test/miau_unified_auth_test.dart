@@ -146,4 +146,48 @@ void main() {
     await restored.resendConfirmation(email);
     expect(count, 2);
   });
+
+  test(
+      'OAuth refresh uses the registered public client and validates the same user',
+      () async {
+    var calls = 0;
+    final oauth = client((request) async {
+      calls++;
+      if (request.method == 'POST') {
+        expect(request.uri.path, '/auth/v1/oauth/token');
+        expect(Uri.splitQueryString(request.body!), {
+          'grant_type': 'refresh_token',
+          'client_id': 'test-public-client',
+          'refresh_token': 'old',
+        });
+        return reply({
+          'access_token': 'new',
+          'refresh_token': 'rotated',
+          'expires_in': 3600,
+          'token_type': 'bearer'
+        });
+      }
+      return reply({'sub': uid, 'email': email, 'email_verified': true});
+    });
+    final session = await oauth.refresh('old', expectedUser: uid);
+    expect(session['refresh_token'], 'rotated');
+    await expectLater(oauth.refresh('old', expectedUser: 'different-user'),
+        throwsA(isA<MiauOAuthFailure>()));
+    expect(calls, 4);
+  });
+
+  test('cancelled OAuth transaction cannot complete after returning', () async {
+    final oauth = client((_) async => fail('No network expected'));
+    const storage = FlutterSecureStorage();
+    final account = MiauAccount(storage: storage, oauth: oauth);
+    final authorization = await account.beginOAuth();
+    await account.cancelOAuth();
+    final returned = redirect.replace(queryParameters: {
+      'code': 'test-code',
+      'state': authorization.queryParameters['state']!,
+    });
+    await expectLater(
+        account.completeOAuth(returned), throwsA(isA<MiauAuthFailure>()));
+    expect(account.signedIn, isFalse);
+  });
 }

@@ -58,6 +58,7 @@ class MiauAccountPanel extends StatefulWidget {
 class _MiauAccountPanelState extends State<MiauAccountPanel> {
   late final account = widget.account ?? MiauAccount.shared;
   Timer? _resendTimer;
+  bool _waitingOAuth = false;
   bool busy = true;
   bool weekly = false;
   bool recoveryPending = false;
@@ -83,7 +84,10 @@ class _MiauAccountPanelState extends State<MiauAccountPanel> {
 
   void _oauthReturned() {
     if (!mounted) return;
-    setState(() => message = MiauOAuthReturn.status.value ?? '');
+    setState(() {
+      _waitingOAuth = false;
+      message = MiauOAuthReturn.status.value ?? '';
+    });
     if (!busy) _load();
   }
 
@@ -99,13 +103,16 @@ class _MiauAccountPanelState extends State<MiauAccountPanel> {
   }
 
   Future<void> _google() => _run(() async {
+        if (_waitingOAuth) return '';
         final uri = await account.beginOAuth();
+        if (mounted) setState(() => _waitingOAuth = true);
         try {
           if (!await launchUrl(uri, mode: LaunchMode.externalApplication)) {
             throw const MiauAuthFailure('Não foi possível abrir o acesso.');
           }
         } catch (_) {
           await account.cancelOAuth();
+          if (mounted) setState(() => _waitingOAuth = false);
           rethrow;
         }
         return 'Conclua o acesso à Conta Miau no navegador.';
@@ -641,11 +648,23 @@ class _MiauAccountPanelState extends State<MiauAccountPanel> {
         SizedBox(
           width: double.infinity,
           child: FilledButton.tonalIcon(
-            onPressed: _google,
+            onPressed: _waitingOAuth ? null : _google,
             icon: const GoogleMark(size: 24),
             label: const Text('Continuar com Google'),
           ),
         ),
+        if (_waitingOAuth) ...[
+          OutlinedButton(
+              onPressed: MiauOAuthReturn.consume,
+              child: const Text('Concluir acesso')),
+          TextButton(
+              onPressed: () => _run(() async {
+                    await account.cancelOAuth();
+                    if (mounted) setState(() => _waitingOAuth = false);
+                    return 'Acesso cancelado.';
+                  }),
+              child: const Text('Cancelar acesso pelo navegador')),
+        ],
         const Text('O acesso central também permite entrar com e-mail.'),
         const SizedBox(height: 8),
       ],
@@ -675,13 +694,15 @@ class _MiauAccountPanelState extends State<MiauAccountPanel> {
       Wrap(
         spacing: 8,
         children: [
-          TextButton(onPressed: () => _signIn(), child: const Text('Entrar')),
           TextButton(
-              onPressed: () => _signIn(create: true),
+              onPressed: _waitingOAuth ? null : () => _signIn(),
+              child: const Text('Entrar')),
+          TextButton(
+              onPressed: _waitingOAuth ? null : () => _signIn(create: true),
               child: const Text('Criar conta')),
           if (widget.passwordRecoveryEnabled)
             TextButton(
-                onPressed: _recoverPassword,
+                onPressed: _waitingOAuth ? null : _recoverPassword,
                 child: const Text('Esqueci minha senha')),
         ],
       ),

@@ -15,7 +15,21 @@ fi
 bash scripts/configurar_android.sh
 flutter clean
 flutter pub get
-flutter build apk --release
+# Auth is opt-in at build time. A malformed or borrowed client ID must
+# fail the release rather than accidentally enable another Miau app.
+auth_args=()
+if [[ "${MIAU_OAUTH_ENABLED:-false}" == "true" ]]; then
+  client_id="${MIAU_OAUTH_CLIENT_ID:-f590cad9-3865-4b04-bd93-b539bae0d34f}"
+  if [[ "$client_id" != "f590cad9-3865-4b04-bd93-b539bae0d34f" ]]; then
+    echo "ERRO: use o cliente OAuth público registrado para o Miau Remédios."
+    exit 1
+  fi
+  auth_args+=("--dart-define=MIAU_OAUTH_ENABLED=true" "--dart-define=MIAU_OAUTH_CLIENT_ID=$client_id")
+fi
+if [[ "${MIAU_PASSWORD_RECOVERY_CODE:-false}" == "true" ]]; then
+  auth_args+=("--dart-define=MIAU_PASSWORD_RECOVERY_CODE=true")
+fi
+flutter build apk --release "${auth_args[@]}"
 
 SOURCE="build/app/outputs/flutter-apk/app-release.apk"
 VERSION="$(sed -nE 's/^version: ([0-9]+\.[0-9]+\.[0-9]+)\+.*/\1/p' pubspec.yaml)"

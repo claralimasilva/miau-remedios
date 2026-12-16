@@ -132,12 +132,20 @@ jobs:
 
       - name: Build signed APK
         if: steps.guard.outputs.skip != 'true'
+        env:
+          MIAU_OAUTH_ENABLED: ${{ vars.MIAU_OAUTH_ENABLED }}
+          MIAU_OAUTH_CLIENT_ID: ${{ vars.MIAU_OAUTH_CLIENT_ID }}
+          MIAU_PASSWORD_RECOVERY_CODE: ${{ vars.MIAU_PASSWORD_RECOVERY_CODE }}
         run: |
           set -euo pipefail
           bash scripts/gerar_apk.sh
           APK="build/app/outputs/flutter-apk/miau-remedios-${{ steps.meta.outputs.version }}.apk"
           test -s "$APK"
           sha256sum "$APK" > "$APK.sha256"
+          # Publish only the public signing certificate fingerprint for App Links.
+          APKSIGNER="$(find "${ANDROID_HOME:?}/build-tools" -type f -name apksigner | sort -V | tail -n 1)"
+          test -x "$APKSIGNER"
+          "$APKSIGNER" verify --print-certs "$APK" | grep -F 'certificate SHA-256 digest:'
 
       - name: Generate versioned changelog
         if: steps.guard.outputs.skip != 'true'
