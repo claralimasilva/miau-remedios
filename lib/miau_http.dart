@@ -53,7 +53,9 @@ Future<MiauHttpResponse> sendMiauHttp(MiauHttpRequest request) async {
     outgoing.followRedirects = false;
     request.headers.forEach(outgoing.headers.set);
     if (request.body != null) {
-      outgoing.headers.contentType = ContentType.json;
+      if (outgoing.headers.contentType == null) {
+        outgoing.headers.contentType = ContentType.json;
+      }
       outgoing.add(utf8.encode(request.body!));
     }
     final response =
