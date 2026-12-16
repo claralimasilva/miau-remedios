@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'miau_account_panel.dart';
+import 'miau_oauth_return.dart';
 import 'health_weekly_sync.dart';
 import 'health_snapshot.dart';
 import 'dart:math' as math;
@@ -171,6 +172,7 @@ Future<void> main() async {
   }
   await configureLocalTimezone();
   runApp(const RemediosApp());
+  MiauOAuthReturn.initialize();
 
   // As notificações são opcionais para a interface funcionar. Se o plugin
   // falhar em algum aparelho, o app continua abrindo normalmente.
@@ -286,7 +288,9 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   /// re-read the zone and reconcile. Unchanged alarms are not rescheduled.
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state != AppLifecycleState.resumed || !store.isLoaded) return;
+    if (state != AppLifecycleState.resumed) return;
+    MiauOAuthReturn.consume();
+    if (!store.isLoaded) return;
     () async {
       try {
         await NotificationService.refreshTimezone();
@@ -411,12 +415,14 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         backgroundColor: blush,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(28)),
         title: Text('Como podemos chamar você?'),
-        content: Form(
+        content: SingleChildScrollView(child: Form(
           key: formKey,
           child: Column(mainAxisSize: MainAxisSize.min, children: [
             CatFace(size: 84),
             const SizedBox(height: 12),
-            Text('Vamos personalizar seu Miau Remédios!',
+            const MiauAccountPanel(welcome: true),
+            const SizedBox(height: 8),
+            Text('Use a Conta Miau ou continue sem conta. Vamos personalizar seu Miau Remédios!',
                 textAlign: TextAlign.center, style: TextStyle(color: muted)),
             const SizedBox(height: 16),
             TextFormField(
@@ -436,7 +442,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
               },
             ),
           ]),
-        ),
+        )),
         actions: [
           FilledButton(
             style: FilledButton.styleFrom(backgroundColor: pink),
