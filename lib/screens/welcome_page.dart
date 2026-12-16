@@ -39,7 +39,8 @@ class _MiauWelcomePageState extends State<MiauWelcomePage> {
     if (_saving) return;
     FocusScope.of(context).unfocus();
     _pages.animateToPage(page,
-        duration: const Duration(milliseconds: 260), curve: Curves.easeOutCubic);
+        duration: const Duration(milliseconds: 260),
+        curve: Curves.easeOutCubic);
   }
 
   Future<void> _finish() async {
@@ -52,7 +53,8 @@ class _MiauWelcomePageState extends State<MiauWelcomePage> {
       if (!mounted) return;
       setState(() => _saving = false);
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Não foi possível salvar. Tente novamente.')),
+        const SnackBar(
+            content: Text('Não foi possível salvar. Tente novamente.')),
       );
     }
   }
@@ -92,8 +94,8 @@ class _MiauWelcomePageState extends State<MiauWelcomePage> {
     );
   }
 
-  Widget _slide(Widget illustration, String title, String body,
-      List<Widget> content) {
+  Widget _slide(
+      Widget illustration, String title, String body, List<Widget> content) {
     final theme = Theme.of(context);
     return SingleChildScrollView(
       padding: const EdgeInsets.fromLTRB(24, 20, 24, 24),
@@ -105,10 +107,12 @@ class _MiauWelcomePageState extends State<MiauWelcomePage> {
             children: [
               Center(child: illustration),
               const SizedBox(height: 16),
-              Text(title, textAlign: TextAlign.center,
+              Text(title,
+                  textAlign: TextAlign.center,
                   style: theme.textTheme.headlineMedium),
               const SizedBox(height: 10),
-              Text(body, textAlign: TextAlign.center,
+              Text(body,
+                  textAlign: TextAlign.center,
                   style: theme.textTheme.bodyLarge),
               const SizedBox(height: 20),
               ...content,
@@ -171,58 +175,82 @@ class _MiauWelcomePageState extends State<MiauWelcomePage> {
               Expanded(
                 child: PageView(
                   controller: _pages,
-                  physics: _saving ? const NeverScrollableScrollPhysics() : null,
+                  physics:
+                      _saving ? const NeverScrollableScrollPhysics() : null,
                   onPageChanged: (page) => setState(() => _page = page),
                   children: [
-                    _slide(widget.mascot, 'Boas-vindas ao Miau Remédios!',
-                        'Organize sua rotina de medicamentos e acompanhe suas doses no seu ritmo.', [
-                      _feature(Icons.medication_outlined, 'Seus medicamentos',
-                          'Cadastre os remédios, doses e horários conforme a prescrição.'),
-                      _feature(Icons.favorite_border_rounded, 'Sua rotina',
-                          'Acompanhe os lembretes, registros e o seu gatinho.'),
-                    ]),
-                    _slide(_illustration(Icons.alarm_rounded), 'Configure seus lembretes',
-                        'Escolha como deseja ser avisada ou avisado quando chegar a hora de uma dose.', [
-                      _feature(Icons.notifications_active_outlined, 'Notificações e alarmes',
-                          'Escolha Som Miau, Alarme, os dois ou apenas notificação. Autorize as notificações e alarmes nas configurações do aparelho.'),
-                      _feature(Icons.schedule_rounded, 'Horários e intervalos',
-                          'Cadastre horários fixos ou intervalos prescritos. O app pode sugerir horários sem mudar a frequência prescrita.'),
-                      _feature(Icons.snooze_rounded, 'Adiar lembretes',
-                          'Adie um lembrete quando precisar. O aviso não substitui orientações profissionais sobre o uso do medicamento.'),
-                    ]),
-                    _slide(_illustration(Icons.fact_check_outlined), 'Acompanhe seu histórico',
-                        'Registre as doses e confira sua rotina sempre que precisar.', [
-                      _feature(Icons.check_circle_outline_rounded, 'Registros de doses',
-                          'Marque quando tomou seu medicamento e consulte o histórico.'),
-                      _feature(Icons.picture_as_pdf_outlined, 'Relatórios',
-                          'Veja seus registros e exporte relatórios em PDF para compartilhar, se desejar.'),
-                      _feature(Icons.pets_rounded, 'Seu gatinho',
-                          'Personalize o gatinho com os itens da loja e acompanhe o estoque dos medicamentos.'),
-                    ]),
-                    _slide(_illustration(Icons.person_outline_rounded), 'Vamos personalizar?',
-                        'Entre na Conta Miau, crie uma conta ou use o aplicativo sem cadastro.', [
-                      widget.accountPanel,
-                      const SizedBox(height: 16),
-                      Form(
-                        key: _form,
-                        child: TextFormField(
-                          key: const Key('welcome-name'),
-                          controller: _name,
-                          enabled: !_saving,
-                          textCapitalization: TextCapitalization.words,
-                          decoration: const InputDecoration(
-                            labelText: 'Como podemos chamar você?',
-                            prefixIcon: Icon(Icons.badge_outlined),
+                    _slide(
+                        widget.mascot,
+                        'Boas-vindas ao Miau Remédios!',
+                        'Organize sua rotina de medicamentos e acompanhe suas doses no seu ritmo.',
+                        [
+                          _feature(
+                              Icons.medication_outlined,
+                              'Seus medicamentos',
+                              'Cadastre os remédios, doses e horários conforme a prescrição.'),
+                          _feature(Icons.favorite_border_rounded, 'Sua rotina',
+                              'Acompanhe os lembretes, registros e o seu gatinho.'),
+                        ]),
+                    _slide(
+                        _illustration(Icons.alarm_rounded),
+                        'Configure seus lembretes',
+                        'Escolha como deseja ser avisada ou avisado quando chegar a hora de uma dose.',
+                        [
+                          _feature(
+                              Icons.notifications_active_outlined,
+                              'Notificações e alarmes',
+                              'Escolha Som Miau, Alarme, os dois ou apenas notificação. Autorize as notificações e alarmes nas configurações do aparelho.'),
+                          _feature(
+                              Icons.schedule_rounded,
+                              'Horários e intervalos',
+                              'Cadastre horários fixos ou intervalos prescritos. O app pode sugerir horários sem mudar a frequência prescrita.'),
+                          _feature(Icons.snooze_rounded, 'Adiar lembretes',
+                              'Adie um lembrete quando precisar. O aviso não substitui orientações profissionais sobre o uso do medicamento.'),
+                        ]),
+                    _slide(
+                        _illustration(Icons.fact_check_outlined),
+                        'Acompanhe seu histórico',
+                        'Registre as doses e confira sua rotina sempre que precisar.',
+                        [
+                          _feature(
+                              Icons.check_circle_outline_rounded,
+                              'Registros de doses',
+                              'Marque quando tomou seu medicamento e consulte o histórico.'),
+                          _feature(Icons.picture_as_pdf_outlined, 'Relatórios',
+                              'Veja seus registros e exporte relatórios em PDF para compartilhar, se desejar.'),
+                          _feature(Icons.pets_rounded, 'Seu gatinho',
+                              'Personalize o gatinho com os itens da loja e acompanhe o estoque dos medicamentos.'),
+                        ]),
+                    _slide(
+                        _illustration(Icons.person_outline_rounded),
+                        'Vamos personalizar?',
+                        'Entre na Conta Miau, crie uma conta ou use o aplicativo sem cadastro.',
+                        [
+                          widget.accountPanel,
+                          const SizedBox(height: 16),
+                          Form(
+                            key: _form,
+                            child: TextFormField(
+                              key: const Key('welcome-name'),
+                              controller: _name,
+                              enabled: !_saving,
+                              textCapitalization: TextCapitalization.words,
+                              decoration: const InputDecoration(
+                                labelText: 'Como podemos chamar você?',
+                                prefixIcon: Icon(Icons.badge_outlined),
+                              ),
+                              validator: (value) =>
+                                  value == null || value.trim().isEmpty
+                                      ? 'Informe seu nome para continuar.'
+                                      : null,
+                              onFieldSubmitted: (_) => _finish(),
+                            ),
                           ),
-                          validator: (value) => value == null || value.trim().isEmpty
-                              ? 'Informe seu nome para continuar.' : null,
-                          onFieldSubmitted: (_) => _finish(),
-                        ),
-                      ),
-                      const SizedBox(height: 12),
-                      const Text('A conta é opcional. Seus medicamentos ficam neste aparelho.',
-                          textAlign: TextAlign.center),
-                    ]),
+                          const SizedBox(height: 12),
+                          const Text(
+                              'A conta é opcional. Seus medicamentos ficam neste aparelho.',
+                              textAlign: TextAlign.center),
+                        ]),
                   ],
                 ),
               ),
@@ -241,17 +269,22 @@ class _MiauWelcomePageState extends State<MiauWelcomePage> {
                             if (_page > 0) ...[
                               IconButton(
                                 tooltip: 'Voltar',
-                                onPressed: _saving ? null : () => _go(_page - 1),
+                                onPressed:
+                                    _saving ? null : () => _go(_page - 1),
                                 icon: const Icon(Icons.arrow_back_rounded),
                               ),
                               const SizedBox(width: 8),
                             ],
                             Expanded(
                               child: FilledButton(
-                                onPressed: _saving ? null : _page == _count - 1
-                                    ? _finish : () => _go(_page + 1),
+                                onPressed: _saving
+                                    ? null
+                                    : _page == _count - 1
+                                        ? _finish
+                                        : () => _go(_page + 1),
                                 child: Text(_page == _count - 1
-                                    ? 'Começar a usar' : 'Continuar'),
+                                    ? 'Começar a usar'
+                                    : 'Continuar'),
                               ),
                             ),
                           ],

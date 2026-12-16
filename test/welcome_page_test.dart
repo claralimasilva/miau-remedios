@@ -7,18 +7,22 @@ void main() {
       (tester) async {
     String? name;
     await tester.pumpWidget(MaterialApp(
-      home: Builder(builder: (context) => Scaffold(
-        body: TextButton(
-          onPressed: () => Navigator.of(context).push<void>(MaterialPageRoute(
-            builder: (_) => MiauWelcomePage(
-              mascot: const Icon(Icons.pets),
-              accountPanel: const Text('Conta opcional'),
-              onFinished: (value) async { name = value; },
-            ),
-          )),
-          child: const Text('Abrir'),
-        ),
-      )),
+      home: Builder(
+          builder: (context) => Scaffold(
+                body: TextButton(
+                  onPressed: () =>
+                      Navigator.of(context).push<void>(MaterialPageRoute(
+                    builder: (_) => MiauWelcomePage(
+                      mascot: const Icon(Icons.pets),
+                      accountPanel: const Text('Conta opcional'),
+                      onFinished: (value) async {
+                        name = value;
+                      },
+                    ),
+                  )),
+                  child: const Text('Abrir'),
+                ),
+              )),
     ));
     await tester.tap(find.text('Abrir'));
     await tester.pumpAndSettle();

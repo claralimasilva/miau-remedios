@@ -729,7 +729,8 @@ class _MiauAccountPanelState extends State<MiauAccountPanel> {
         initiallyExpanded: widget.welcome,
         tilePadding: EdgeInsets.zero,
         leading: const Icon(Icons.cloud_outlined),
-        title: Text(widget.welcome ? 'Conta Miau (opcional)' : 'Conta e backup'),
+        title:
+            Text(widget.welcome ? 'Conta Miau (opcional)' : 'Conta e backup'),
         subtitle: !busy && account.email != null
             ? Text('Conectada: ${account.email}')
             : null,
@@ -747,44 +748,44 @@ class _MiauAccountPanelState extends State<MiauAccountPanel> {
             Text('Conta Miau conectada como ${account.email ?? ''}',
                 style: const TextStyle(fontWeight: FontWeight.w700)),
             if (!widget.welcome) ...[
-            TextButton(
-                onPressed: _privacy,
-                child: const Text('Privacidade e consentimento')),
-            TextButton(
-                onPressed: () => _recovery(importKey: false),
-                child: const Text('Preparar chave de recuperação')),
-            TextButton(
-                onPressed: () => _recovery(importKey: true),
-                child: const Text('Recuperar chave')),
-            if (cloudAvailable && MiauAccount.stagingConfigured) ...[
-              const Text('Ambiente de teste: use somente dados fictícios.'),
               TextButton(
-                  onPressed: _enrollTestDevice,
-                  child: const Text('Autorizar dispositivo de teste')),
+                  onPressed: _privacy,
+                  child: const Text('Privacidade e consentimento')),
               TextButton(
-                  onPressed: _revokeTestGlobally,
-                  child: const Text('Revogar autorização global de teste')),
+                  onPressed: () => _recovery(importKey: false),
+                  child: const Text('Preparar chave de recuperação')),
               TextButton(
-                  onPressed: _forgetTestDevice,
-                  child: const Text('Esquecer autorização local de teste')),
+                  onPressed: () => _recovery(importKey: true),
+                  child: const Text('Recuperar chave')),
+              if (cloudAvailable && MiauAccount.stagingConfigured) ...[
+                const Text('Ambiente de teste: use somente dados fictícios.'),
+                TextButton(
+                    onPressed: _enrollTestDevice,
+                    child: const Text('Autorizar dispositivo de teste')),
+                TextButton(
+                    onPressed: _revokeTestGlobally,
+                    child: const Text('Revogar autorização global de teste')),
+                TextButton(
+                    onPressed: _forgetTestDevice,
+                    child: const Text('Esquecer autorização local de teste')),
+                TextButton(
+                    onPressed: _migrateTestBackup,
+                    child: const Text('Converter backup antigo de teste')),
+              ],
+              if (cloudAvailable) ..._cloud(),
               TextButton(
-                  onPressed: _migrateTestBackup,
-                  child: const Text('Converter backup antigo de teste')),
-            ],
-            if (cloudAvailable) ..._cloud(),
-            TextButton(
-                onPressed: () => _run(() async {
-                      if (!await _confirm('Sair da Conta Miau?',
-                          'A sessão deste aplicativo será encerrada. Seus medicamentos, lembretes e backups permanecerão intactos.')) {
-                        return '';
-                      }
-                      await account.signOut();
-                      return 'Sessão encerrada neste aparelho. Os dados locais foram mantidos.';
-                    }),
-                child: const Text('Sair')),
-            TextButton(
-                onPressed: _deleteAccount,
-                child: const Text('Excluir Conta Miau')),
+                  onPressed: () => _run(() async {
+                        if (!await _confirm('Sair da Conta Miau?',
+                            'A sessão deste aplicativo será encerrada. Seus medicamentos, lembretes e backups permanecerão intactos.')) {
+                          return '';
+                        }
+                        await account.signOut();
+                        return 'Sessão encerrada neste aparelho. Os dados locais foram mantidos.';
+                      }),
+                  child: const Text('Sair')),
+              TextButton(
+                  onPressed: _deleteAccount,
+                  child: const Text('Excluir Conta Miau')),
             ],
           ],
           if (message.isNotEmpty) Text(message, key: const Key('mensagem')),
