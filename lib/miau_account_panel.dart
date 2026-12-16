@@ -694,7 +694,9 @@ class _MiauAccountPanelState extends State<MiauAccountPanel> {
       Wrap(
         spacing: 8,
         children: [
-          TextButton(onPressed: _waitingOAuth ? null : () => _signIn(), child: const Text('Entrar')),
+          TextButton(
+              onPressed: _waitingOAuth ? null : () => _signIn(),
+              child: const Text('Entrar')),
           TextButton(
               onPressed: _waitingOAuth ? null : () => _signIn(create: true),
               child: const Text('Criar conta')),

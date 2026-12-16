@@ -345,8 +345,8 @@ void main() {
 
       // The resend guard survives a restart and must not hit the network.
       expect(reloaded.confirmationResendRemaining, const Duration(seconds: 60));
-      await expectLater(reloaded.resendConfirmation(emailA),
-          throwsA(isA<MiauAuthFailure>()));
+      await expectLater(
+          reloaded.resendConfirmation(emailA), throwsA(isA<MiauAuthFailure>()));
       expect(http.requests.length, 1);
       now = now.add(const Duration(seconds: 60));
 

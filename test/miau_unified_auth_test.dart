@@ -147,7 +147,9 @@ void main() {
     expect(count, 2);
   });
 
-  test('OAuth refresh uses the registered public client and validates the same user', () async {
+  test(
+      'OAuth refresh uses the registered public client and validates the same user',
+      () async {
     var calls = 0;
     final oauth = client((request) async {
       calls++;
@@ -158,8 +160,12 @@ void main() {
           'client_id': 'test-public-client',
           'refresh_token': 'old',
         });
-        return reply({'access_token': 'new', 'refresh_token': 'rotated',
-          'expires_in': 3600, 'token_type': 'bearer'});
+        return reply({
+          'access_token': 'new',
+          'refresh_token': 'rotated',
+          'expires_in': 3600,
+          'token_type': 'bearer'
+        });
       }
       return reply({'sub': uid, 'email': email, 'email_verified': true});
     });
@@ -180,9 +186,8 @@ void main() {
       'code': 'test-code',
       'state': authorization.queryParameters['state']!,
     });
-    await expectLater(account.completeOAuth(returned),
-        throwsA(isA<MiauAuthFailure>()));
+    await expectLater(
+        account.completeOAuth(returned), throwsA(isA<MiauAuthFailure>()));
     expect(account.signedIn, isFalse);
   });
-
 }
