@@ -43,7 +43,7 @@ class MiauAccountPanel extends StatefulWidget {
   /// Shows "Esqueci minha senha". Defaults to the const flag (off).
   final bool passwordRecoveryEnabled;
 
-  /// Defaults to [MiauAccount.healthProtectionsValidated]. Only controls
+  /// Defaults to [MiauAccount.manualHealthBackupAvailable]. Only controls
   /// which buttons are visible; the network path stays gated in
   /// [MiauAccount.healthRepository].
   final bool? cloudEnabled;
@@ -437,7 +437,7 @@ class _MiauAccountPanelState extends State<MiauAccountPanel> {
   }
 
   bool get cloudAvailable =>
-      (widget.cloudEnabled ?? MiauAccount.healthProtectionsValidated) &&
+      (widget.cloudEnabled ?? MiauAccount.manualHealthBackupAvailable) &&
       widget.readLocal != null &&
       widget.restoreLocal != null;
 
@@ -599,14 +599,16 @@ class _MiauAccountPanelState extends State<MiauAccountPanel> {
       });
 
   Future<void> _setWeekly(bool value) => _run(() async {
-        final service = await _service();
-        if (value && await service.vault.readCheckpoint() == null) {
-          return 'Faça uma sincronização manual antes de ativar a semanal.';
+        if (!value) {
+          await account.vault().setWeeklyEnabled(false);
+          return 'Backup automático desativado.';
         }
-        await service.vault.setWeeklyEnabled(value);
-        return value
-            ? 'Sincronização semanal ativada. Ela ocorre ao abrir o app, sem aplicar mudanças sem revisão.'
-            : 'Sincronização semanal desativada.';
+        final service = await _service();
+        if (await service.vault.readCheckpoint() == null) {
+          return 'Faça o primeiro backup manual antes de ativar o automático.';
+        }
+        await service.vault.setWeeklyEnabled(true);
+        return 'Backup automático semanal ativado. O app não sobrescreve seus dados locais sem revisão.';
       });
 
   Future<void> _resolveJournal({required bool recover}) => _run(() async {
@@ -739,7 +741,8 @@ class _MiauAccountPanelState extends State<MiauAccountPanel> {
             contentPadding: EdgeInsets.zero,
             value: weekly,
             onChanged: _setWeekly,
-            title: const Text('Sincronização semanal ao abrir o app')),
+            title: const Text('Backup automático semanal'),
+            subtitle: const Text('Ao abrir o aplicativo, se houver internet.')),
         TextButton(
             onPressed: _deleteBackup,
             child: const Text('Excluir backup do Miau Remédios')),
@@ -761,7 +764,7 @@ class _MiauAccountPanelState extends State<MiauAccountPanel> {
         expandedCrossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(cloudAvailable
-              ? 'Conta opcional. Os medicamentos continuam neste aparelho; o backup é cifrado antes do envio.'
+              ? 'Conta opcional. Faça um backup manual ou ative o automático. Para recuperar seus dados em outro aparelho, entre na mesma conta e use sua chave de recuperação.'
               : 'Conta opcional. Os medicamentos continuam armazenados neste aparelho. Backup e sincronização de saúde indisponíveis até validação de segurança.'),
           if (busy) const LinearProgressIndicator(),
           if (!busy && !account.signedIn) ..._signedOut(),

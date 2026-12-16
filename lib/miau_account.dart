@@ -60,6 +60,12 @@ class MiauAccount {
   /// Release approval. Stays false until Clara explicitly approves.
   static const healthCloudEnabled = false;
 
+  /// Manual encrypted backups use the existing owner-scoped cloud table.
+  /// The experimental gateway and automatic sync remain separately gated.
+  static const manualHealthBackupEnabled = true;
+  static bool get manualHealthBackupAvailable =>
+      _stagingRequested ? stagingConfigured : manualHealthBackupEnabled;
+
   /// Debug health transfers require an explicitly separate test project.
   /// An incomplete debug configuration must never fall back to production.
   static const _testOrigin = String.fromEnvironment('MIAU_HEALTH_TEST_ORIGIN');
@@ -660,14 +666,40 @@ class MiauAccount {
     await healthVault.forgetGatewayCredential();
   }
 
-  /// The old shared PostgREST row is never used by the active cloud path.
+  /// Manual backups use encrypted, revision-checked owner-scoped rows.
+  /// A requested staging build never falls back to production.
   Future<HealthBackupRepository> healthRepository() async {
     final id = userId;
-    if (id == null || !healthProtectionsValidated || oauthSession) {
+    if (id == null || !manualHealthBackupAvailable) {
       throw StateError('Backup de saúde indisponível.');
     }
     final healthVault = HealthVault(id, storage: storage);
     final key = await healthVault.readKey();
+    if (!_stagingRequested) {
+      Future<void> checkManualAccess() async {
+        final consent = await healthVault.readConsent();
+        if (userId != id ||
+            !healthTransferAllowed(
+              protectionsValidated: manualHealthBackupAvailable,
+              keyUnlocked: key != null,
+              accountId: id,
+              consent: consent,
+            )) {
+          throw StateError('Backup de saúde indisponível.');
+        }
+      }
+
+      await checkManualAccess();
+      if (key == null) throw StateError('Chave indisponível.');
+      return HealthCloudRepository(
+        accountId: id,
+        key: key,
+        request: backupTransport(accountId: id, checkAccess: checkManualAccess),
+      );
+    }
+    if (!healthProtectionsValidated || oauthSession) {
+      throw StateError('Backup de saúde indisponível.');
+    }
     final credential = await healthVault.readGatewayCredential();
     Future<void> checkAccess() async {
       final consent = await healthVault.readConsent();
@@ -699,9 +731,8 @@ class MiauAccount {
   }
 
   /// Authenticated PostgREST transport for `public.miau_backups`, with the
-  /// access check repeated before every request. Legacy tests only; the
-  /// active repository uses the dedicated gateway instead.
-  @visibleForTesting
+  /// access check repeated before every request. Used for manual encrypted
+  /// backup; the experimental gateway remains separate.
   HealthCloudRequest backupTransport({
     required String accountId,
     required Future<void> Function() checkAccess,

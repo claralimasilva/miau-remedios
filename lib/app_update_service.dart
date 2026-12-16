@@ -39,6 +39,17 @@ int compareUpdateVersions(String left, String right) {
   return 0;
 }
 
+String deduplicateUpdateNotes(String notes) {
+  final seen = <String>{};
+  final bullet = RegExp(r'^[-*+]\s+(.+)$');
+  return notes.split('\n').where((line) {
+    final match = bullet.firstMatch(line);
+    if (match == null) return true;
+    final key = match.group(1)!.trim().replaceAll(RegExp(r'\s+'), ' ');
+    return seen.add(key.toLowerCase());
+  }).join('\n');
+}
+
 class AndroidVersionManifest {
   const AndroidVersionManifest(
       this.version, this.apkUrl, this.checksum, this.notes);
@@ -68,7 +79,8 @@ class AndroidVersionManifest {
         notes.length > 16000) {
       throw const FormatException('Manifesto inválido');
     }
-    return AndroidVersionManifest(version, url, hash, notes);
+    return AndroidVersionManifest(
+        version, url, hash, deduplicateUpdateNotes(notes));
   }
 }
 
