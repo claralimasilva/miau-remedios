@@ -58,6 +58,14 @@ class CommitNotesTest(unittest.TestCase):
         for internal in ("format", "cache", "cobrir", "pasta", "upload", "changelog"):
             self.assertNotIn(internal, notes)
 
+    def test_duplicate_subjects_are_collapsed(self):
+        notes = gc.commit_notes([
+            "feat: login central", "feat(auth): Login  central",
+            "fix: login central", "fix: corrigir alarme",
+        ])
+        self.assertEqual(notes.lower().count("login central"), 1)
+        self.assertIn("Corrigir alarme", notes)
+
     def test_nothing_user_facing(self):
         self.assertEqual(gc.commit_notes(["style: x", "ci: y"]), "")
 
@@ -71,6 +79,11 @@ class BuildChangelogTest(unittest.TestCase):
         self.assertIn("## [1.0.35]", updated)
         self.assertIn("Frequências semanais", section)
         self.assertIn("[Comparação completa](URL)", section)
+
+    def test_manual_duplicate_bullets_are_collapsed(self):
+        _, section = gc.build_changelog(OLD, "1.0.36", "- Login central\n- login  central\n- Outra novidade", "URL", "d")
+        self.assertEqual(section.lower().count("login central"), 1)
+        self.assertIn("Outra novidade", section)
 
     def test_generic_note_when_empty(self):
         _, section = gc.build_changelog("# Changelog\n\n", "1.0.36", "", "URL", "2026-12-20")

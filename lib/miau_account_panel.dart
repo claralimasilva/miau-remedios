@@ -43,7 +43,7 @@ class MiauAccountPanel extends StatefulWidget {
   /// Shows "Esqueci minha senha". Defaults to the const flag (off).
   final bool passwordRecoveryEnabled;
 
-  /// Defaults to [MiauAccount.healthProtectionsValidated]. Only controls
+  /// Defaults to [MiauAccount.manualHealthBackupAvailable]. Only controls
   /// which buttons are visible; the network path stays gated in
   /// [MiauAccount.healthRepository].
   final bool? cloudEnabled;
@@ -437,7 +437,7 @@ class _MiauAccountPanelState extends State<MiauAccountPanel> {
   }
 
   bool get cloudAvailable =>
-      (widget.cloudEnabled ?? MiauAccount.healthProtectionsValidated) &&
+      (widget.cloudEnabled ?? MiauAccount.manualHealthBackupAvailable) &&
       widget.readLocal != null &&
       widget.restoreLocal != null;
 
@@ -735,11 +735,12 @@ class _MiauAccountPanelState extends State<MiauAccountPanel> {
             onPressed: _syncAndReview,
             child: const Text('Sincronizar e revisar')),
         TextButton(onPressed: _restore, child: const Text('Restaurar backup')),
-        SwitchListTile(
-            contentPadding: EdgeInsets.zero,
-            value: weekly,
-            onChanged: _setWeekly,
-            title: const Text('Sincronização semanal ao abrir o app')),
+        if (MiauAccount.healthProtectionsValidated || widget.cloudEnabled == true)
+          SwitchListTile(
+              contentPadding: EdgeInsets.zero,
+              value: weekly,
+              onChanged: _setWeekly,
+              title: const Text('Sincronização semanal ao abrir o app')),
         TextButton(
             onPressed: _deleteBackup,
             child: const Text('Excluir backup do Miau Remédios')),
@@ -761,7 +762,7 @@ class _MiauAccountPanelState extends State<MiauAccountPanel> {
         expandedCrossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(cloudAvailable
-              ? 'Conta opcional. Os medicamentos continuam neste aparelho; o backup é cifrado antes do envio.'
+              ? 'Conta opcional. Faça seu backup manual quando quiser. Os dados são criptografados antes do envio; guarde sua chave de recuperação.'
               : 'Conta opcional. Os medicamentos continuam armazenados neste aparelho. Backup e sincronização de saúde indisponíveis até validação de segurança.'),
           if (busy) const LinearProgressIndicator(),
           if (!busy && !account.signedIn) ..._signedOut(),

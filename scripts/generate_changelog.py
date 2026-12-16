@@ -52,13 +52,16 @@ def split_unreleased(changelog: str) -> tuple[str, str]:
 
 def commit_notes(subjects: list[str]) -> str:
     groups: dict[str, list[str]] = {}
+    seen: set[str] = set()
     for subject in subjects:
         message = subject.strip()
         for name, pattern in USER_FACING:
             match = pattern.match(message)
             if match:
                 clean = message[match.end():].strip()
-                if clean:
+                key = " ".join(clean.split()).casefold()
+                if clean and key not in seen:
+                    seen.add(key)
                     groups.setdefault(name, []).append(clean[:1].upper() + clean[1:])
                 break
     lines: list[str] = []
@@ -71,11 +74,26 @@ def commit_notes(subjects: list[str]) -> str:
     return "\n".join(lines).strip()
 
 
+def deduplicate_notes(notes: str) -> str:
+    """Keep the first occurrence of each top-level bullet in release notes."""
+    seen: set[str] = set()
+    lines: list[str] = []
+    for line in notes.splitlines():
+        match = re.match(r"^[-*+]\s+(.+)$", line)
+        if match:
+            key = " ".join(match.group(1).split()).casefold()
+            if key in seen:
+                continue
+            seen.add(key)
+        lines.append(line)
+    return "\n".join(lines)
+
+
 def build_changelog(
     existing: str, version: str, notes: str, compare_url: str, today: str
 ) -> tuple[str, str]:
     """Insert the version section and return (changelog, release notes)."""
-    notes = notes.strip() or f"- {GENERIC_NOTE}"
+    notes = deduplicate_notes(notes).strip() or f"- {GENERIC_NOTE}"
     section = (
         f"## [{version}] - {today}\n\n{notes}\n\n"
         f"[Comparação completa]({compare_url})\n"

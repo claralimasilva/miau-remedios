@@ -2,6 +2,9 @@
 
 ## [Não lançado]
 
+- Backup manual criptografado e restauração pela Conta Miau, sem sincronização automática obrigatória.
+- Correção de novidades repetidas nos avisos de atualização.
+
 ## [1.0.48] - 2026-12-16
 
 ### Correções
@@ -14,12 +17,7 @@
 
 ### Novidades
 
-- Prepara ativação controlada do login central
-- Prepara ativação controlada do login central
-- Prepara ativação controlada do login central
-- Prepara ativação controlada do login central
-- Prepara ativação controlada do login central
-- Prepara ativação controlada do login central
+- Preparação do acesso à Conta Miau pelo login central.
 
 [Comparação completa](https://github.com/claralimasilva/miau-remedios/compare/v1.0.46...32ea4e48bb74dc7ee166604b059438d33f823276)
 

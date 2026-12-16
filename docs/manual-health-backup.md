@@ -1,0 +1,5 @@
+# Backup manual da Conta Miau
+
+O modo manual reutiliza `public.miau_backups` e o envelope AES-256-GCM com chave de recuperação que não sai do aparelho. O consentimento e a chave são exigidos antes da leitura ou gravação; revisões condicionais e confirmação de restauração continuam vigentes. A sincronização semanal e o gateway experimental continuam desativados em produção. A política existente de propriedade isola usuários; o guard OAuth limita clientes ao aplicativo registrado. Sessões tradicionais de uma mesma conta não têm isolamento por aplicativo no servidor. Não se trata de uma validação integral do gateway experimental. Nunca envie dados reais em testes. O usuário deve guardar a chave para restaurar em outro aparelho.
+
+O cliente OAuth público do Miau Remédios precisa estar habilitado na lista privada `miau_oauth_private.clients`, com o app_id `miau-remedios`. Não amplie as permissões dos outros aplicativos. A validação física de backup e restauração com dados fictícios continua recomendada.

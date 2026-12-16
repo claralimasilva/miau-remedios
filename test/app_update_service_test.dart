@@ -23,6 +23,13 @@ void main() {
 
   setUp(() => SharedPreferences.setMockInitialValues({}));
 
+  test('duplicate release bullets are removed without losing other notes', () {
+    final data = jsonDecode(manifest('1.0.10')) as Map<String, dynamic>;
+    data['notes'] = '### Novidades\n- Login central\n- login  central\n- Alarmes';
+    expect(AndroidVersionManifest.parse(jsonEncode(data)).notes,
+        '### Novidades\n- Login central\n- Alarmes');
+  });
+
   test('versions compare numerically', () {
     expect(compareUpdateVersions('v1.0.10', '1.0.9'), greaterThan(0));
     expect(compareUpdateVersions('1.0.9', '1.0.10'), lessThan(0));
