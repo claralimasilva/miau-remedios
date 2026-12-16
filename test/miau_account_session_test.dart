@@ -343,6 +343,13 @@ void main() {
       await reloaded.load();
       expect(reloaded.pendingConfirmationEmail, emailA);
 
+      // The resend guard survives a restart and must not hit the network.
+      expect(reloaded.confirmationResendRemaining, const Duration(seconds: 60));
+      await expectLater(reloaded.resendConfirmation(emailA),
+          throwsA(isA<MiauAuthFailure>()));
+      expect(http.requests.length, 1);
+      now = now.add(const Duration(seconds: 60));
+
       http.reply(200, {});
       await reloaded.resendConfirmation(emailA);
       expect(http.requests.last.uri.path, '/auth/v1/resend');
