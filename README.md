@@ -68,6 +68,8 @@ Os dados do aplicativo, como medicamentos, perfil e histórico, são armazenados
 
 A conta é opcional e separada do armazenamento de medicamentos. O app funciona inteiro offline. O backup cifrado de ponta a ponta já está implementado, mas continua **bloqueado nas versões publicadas** até aprovação. Para testar em build de debug, use `flutter run --debug --dart-define=MIAU_HEALTH_CLOUD_DEBUG=true`. Consulte [a documentação da conta](docs/conta.md) e [o plano de segurança](docs/cloud-security.md). A exclusão integral da conta afeta todos os aplicativos Miau.
 
+A autenticação unificada e a ativação condicionada do Google estão documentadas em [Conta Miau unificada](docs/conta-miau-unificada.md). O código de confirmação mantém o acesso por e-mail e o funcionamento offline.
+
 ## Executar o projeto
 
 Com o Flutter instalado e configurado, na raiz do repositório execute:
