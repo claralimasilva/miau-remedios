@@ -18,6 +18,8 @@ Entre os recursos do aplicativo estão:
 - Widget de tela inicial com a próxima dose.
 - Perfil, moedas e loja do gatinho ([detalhes](docs/loja.md)).
 
+Na primeira abertura, uma apresentação guiada explica os medicamentos, lembretes, histórico, relatórios e personalização. A Conta Miau é opcional; a apresentação pode ser pulada.
+
 ## Capturas de tela
 
 As imagens mostram o app com dados fictícios, em uma versão anterior ao despertador e ao editor de intervalos. Consulte o [roteiro de atualização visual](docs/batch-7-visual.md) para gerar novas capturas.
