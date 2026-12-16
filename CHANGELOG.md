@@ -2,7 +2,7 @@
 
 ## [Não lançado]
 
-- Backup manual criptografado e restauração pela Conta Miau, sem sincronização automática obrigatória.
+- Backup criptografado manual ou automático semanal (opcional), com restauração pela Conta Miau em outro aparelho.
 - Correção de novidades repetidas nos avisos de atualização.
 
 ## [1.0.48] - 2026-12-16

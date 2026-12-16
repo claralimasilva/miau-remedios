@@ -13,7 +13,7 @@ Future<bool> runWeeklyHealthSyncOnOpen({
   DateTime? now,
   bool? protectionsValidated,
 }) async {
-  if (!(protectionsValidated ?? MiauAccount.healthProtectionsValidated)) {
+  if (!(protectionsValidated ?? MiauAccount.manualHealthBackupAvailable)) {
     return false;
   }
   try {

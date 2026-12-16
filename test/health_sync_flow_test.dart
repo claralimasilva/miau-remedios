@@ -403,8 +403,7 @@ void main() {
           protectionsValidated: false,
         ),
         isFalse);
-    // Even if forced past the first gate, the gated repository refuses and
-    // the helper still never throws.
+    // Even if enabled, missing consent/key prevents any network request.
     final storage = MemoryStorage()
       ..values['miau_remedios_account_v1'] = jsonEncode({
         'access_token': 't',
@@ -423,6 +422,24 @@ void main() {
         ),
         isFalse);
     expect(reads, 0);
+  });
+
+  test('weekly backup is opt-in even with cloud available', () async {
+    final storage = MemoryStorage()
+      ..values['miau_remedios_account_v1'] = jsonEncode({
+        'access_token': 't',
+        'refresh_token': 'r',
+        'expires_at': 4102444800,
+        'user': {'id': account, 'email': 'ficticia@example.invalid'},
+      });
+    expect(
+        await runWeeklyHealthSyncOnOpen(
+          readLocal: () => fail('no backup without opt-in'),
+          restoreLocal: (_) async => fail('never restore automatically'),
+          account: MiauAccount(
+              storage: storage, http: (_) async => fail('no network')),
+        ),
+        isFalse);
   });
 
   test('change summary warns when taken doses would disappear', () {
