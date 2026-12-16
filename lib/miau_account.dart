@@ -120,12 +120,17 @@ class MiauAccount {
 
   final MiauOAuthClient? _oauthOverride;
   late final MiauOAuthClient? oauth = _oauthOverride ??
-      (_oauthEnabled && _oauthClientId.isNotEmpty && !kIsWeb &&
+      (_oauthEnabled &&
+              _oauthClientId.isNotEmpty &&
+              !kIsWeb &&
               defaultTargetPlatform == TargetPlatform.android &&
               !_stagingRequested
-          ? MiauOAuthClient(http, clientId: _oauthClientId,
+          ? MiauOAuthClient(http,
+              clientId: _oauthClientId,
               redirectUri: Uri.parse(oauthRedirect),
-              projectUrl: Uri.parse(origin), publishableKey: _key, now: clock)
+              projectUrl: Uri.parse(origin),
+              publishableKey: _key,
+              now: clock)
           : null);
   bool get oauthAvailable => oauth != null;
   bool get oauthSession => _session?['oauth_client_id'] != null;
@@ -144,7 +149,8 @@ class MiauAccount {
       throw const MiauAuthFailure('Acesso central indisponível.');
     }
     final attempt = client.begin();
-    await storage.write(key: _oauthPendingKey,
+    await storage.write(
+        key: _oauthPendingKey,
         value: jsonEncode(client.pendingRecord(attempt)));
     return attempt.authorizationUri;
   }
@@ -198,8 +204,8 @@ class MiauAccount {
 
   Future<void> _markResend() async {
     _resendAt = clock().add(_resendInterval);
-    await storage.write(key: '$_resendKey$_storageSuffix',
-        value: _resendAt!.toIso8601String());
+    await storage.write(
+        key: '$_resendKey$_storageSuffix', value: _resendAt!.toIso8601String());
   }
 
   Map<String, dynamic>? _session;
@@ -491,7 +497,8 @@ class MiauAccount {
     if (session['oauth_client_id'] != null) {
       final client = oauth;
       if (client == null || client.clientId != session['oauth_client_id']) {
-        throw const MiauAuthFailure('Acesso central indisponível nesta versão.');
+        throw const MiauAuthFailure(
+            'Acesso central indisponível nesta versão.');
       }
       try {
         final data = await client.refresh(refreshToken, expectedUser: id);

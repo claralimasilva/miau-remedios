@@ -415,15 +415,18 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         backgroundColor: blush,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(28)),
         title: Text('Como podemos chamar você?'),
-        content: SingleChildScrollView(child: Form(
+        content: SingleChildScrollView(
+            child: Form(
           key: formKey,
           child: Column(mainAxisSize: MainAxisSize.min, children: [
             CatFace(size: 84),
             const SizedBox(height: 12),
             const MiauAccountPanel(welcome: true),
             const SizedBox(height: 8),
-            Text('Use a Conta Miau ou continue sem conta. Vamos personalizar seu Miau Remédios!',
-                textAlign: TextAlign.center, style: TextStyle(color: muted)),
+            Text(
+                'Use a Conta Miau ou continue sem conta. Vamos personalizar seu Miau Remédios!',
+                textAlign: TextAlign.center,
+                style: TextStyle(color: muted)),
             const SizedBox(height: 16),
             TextFormField(
               controller: controller,

@@ -206,11 +206,13 @@ class MiauOAuthClient {
 
   Future<Map<String, dynamic>> _request(MiauHttpRequest request) async {
     try {
-      final response = await _http(request).timeout(const Duration(seconds: 30));
+      final response =
+          await _http(request).timeout(const Duration(seconds: 30));
       if (response.statusCode != 200) {
         throw MiauOAuthFailure('Não foi possível concluir a autenticação.',
             statusCode: request.uri.path.endsWith('/token')
-                ? response.statusCode : null);
+                ? response.statusCode
+                : null);
       }
       final data = response.jsonObject();
       if (data.isEmpty) {
@@ -232,8 +234,10 @@ class MiauOAuthClient {
       MiauHttpRequest(
         method: 'POST',
         uri: _endpoint('token'),
-        headers: {'apikey': publishableKey,
-          'Content-Type': 'application/x-www-form-urlencoded'},
+        headers: {
+          'apikey': publishableKey,
+          'Content-Type': 'application/x-www-form-urlencoded'
+        },
         body: Uri(queryParameters: form).query,
       ),
     );
@@ -273,7 +277,8 @@ class MiauOAuthClient {
       'expires_in': expiry,
       'oauth_client_id': clientId,
       'user': {
-        'id': id, 'email': email,
+        'id': id,
+        'email': email,
         'user_metadata': {
           if (user['name'] is String) 'full_name': user['name'],
           if (user['picture'] is String) 'avatar_url': user['picture'],

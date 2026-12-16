@@ -659,9 +659,11 @@ class _MiauAccountPanelState extends State<MiauAccountPanel> {
               onPressed: _confirmCode, child: const Text('Digitar código')),
           TextButton(
               onPressed: account.confirmationResendRemaining > Duration.zero
-                  ? null : _resendConfirmation,
+                  ? null
+                  : _resendConfirmation,
               child: Text(remaining > 0
-                  ? 'Reenviar em ${remaining}s' : 'Reenviar e-mail')),
+                  ? 'Reenviar em ${remaining}s'
+                  : 'Reenviar e-mail')),
           TextButton(
               onPressed: () => _run(() async {
                     await account.cancelPendingConfirmation();
@@ -772,7 +774,9 @@ class _MiauAccountPanelState extends State<MiauAccountPanel> {
             TextButton(
                 onPressed: () => _run(() async {
                       if (!await _confirm('Sair da Conta Miau?',
-                          'A sessão deste aplicativo será encerrada. Seus medicamentos, lembretes e backups permanecerão intactos.')) return '';
+                          'A sessão deste aplicativo será encerrada. Seus medicamentos, lembretes e backups permanecerão intactos.')) {
+                        return '';
+                      }
                       await account.signOut();
                       return 'Sessão encerrada neste aparelho. Os dados locais foram mantidos.';
                     }),
@@ -841,10 +845,14 @@ class _FormDialogState extends State<_FormDialog> {
                   autofillHints: field.$4 == TextInputType.number
                       ? const [AutofillHints.oneTimeCode]
                       : field.$4 == TextInputType.emailAddress
-                          ? const [AutofillHints.email] : null,
+                          ? const [AutofillHints.email]
+                          : null,
                   inputFormatters: field.$4 == TextInputType.number
-                      ? [FilteringTextInputFormatter.digitsOnly,
-                          LengthLimitingTextInputFormatter(10)] : null,
+                      ? [
+                          FilteringTextInputFormatter.digitsOnly,
+                          LengthLimitingTextInputFormatter(10)
+                        ]
+                      : null,
                   decoration: InputDecoration(labelText: field.$2),
                 ),
             ],

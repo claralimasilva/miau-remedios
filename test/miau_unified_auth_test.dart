@@ -8,7 +8,8 @@ import 'package:remedios_da_clara/miau_http.dart';
 import 'package:remedios_da_clara/miau_oauth_client.dart';
 
 const email = 'pessoa@example.invalid';
-final redirect = Uri.parse('https://miau-conta.vercel.app/callback/miau-remedios');
+final redirect =
+    Uri.parse('https://miau-conta.vercel.app/callback/miau-remedios');
 const uid = '00000000-0000-4000-8000-000000000001';
 
 MiauHttpResponse reply(Map<String, dynamic> body) =>
@@ -19,7 +20,8 @@ MiauOAuthClient client(MiauHttp http, {DateTime Function()? clock}) =>
         clientId: 'test-public-client',
         redirectUri: redirect,
         projectUrl: Uri.parse('https://project.example.invalid'),
-        publishableKey: 'test-public-key', now: clock);
+        publishableKey: 'test-public-key',
+        now: clock);
 
 Uri callback(MiauOAuthAttempt attempt, {String? state}) =>
     redirect.replace(queryParameters: {
@@ -43,16 +45,26 @@ void main() {
         expect(request.headers['Content-Type'],
             'application/x-www-form-urlencoded');
         final verifier = form['code_verifier']!;
-        expect(base64Url.encode(sha256.convert(ascii.encode(verifier)).bytes)
-            .replaceAll('=', ''),
+        expect(
+            base64Url
+                .encode(sha256.convert(ascii.encode(verifier)).bytes)
+                .replaceAll('=', ''),
             attempt.authorizationUri.queryParameters['code_challenge']);
-        return reply({'access_token': 'access', 'refresh_token': 'refresh',
-          'expires_in': 3600, 'token_type': 'bearer'});
+        return reply({
+          'access_token': 'access',
+          'refresh_token': 'refresh',
+          'expires_in': 3600,
+          'token_type': 'bearer'
+        });
       }
       expect(request.uri.path, '/auth/v1/oauth/userinfo');
       expect(request.headers['Authorization'], 'Bearer access');
-      return reply({'sub': uid, 'email': email, 'email_verified': true,
-        'name': 'Pessoa'});
+      return reply({
+        'sub': uid,
+        'email': email,
+        'email_verified': true,
+        'name': 'Pessoa'
+      });
     });
     const storage = FlutterSecureStorage();
     final account = MiauAccount(storage: storage, oauth: oauth);
@@ -78,16 +90,18 @@ void main() {
     expect(await storage.read(key: 'miau_remedios_account_v1'), isNull);
   });
 
-  test('OAuth rejects wrong state, other app callback and expired attempt', () async {
+  test('OAuth rejects wrong state, other app callback and expired attempt',
+      () async {
     var now = DateTime.utc(2026);
-    final oauth = client((_) async => fail('No network expected'),
-        clock: () => now);
+    final oauth =
+        client((_) async => fail('No network expected'), clock: () => now);
     final wrong = oauth.begin();
     await expectLater(oauth.complete(wrong, callback(wrong, state: 'bad')),
         throwsA(isA<MiauOAuthFailure>()));
     final other = oauth.begin();
-    await expectLater(oauth.complete(other,
-        callback(other).replace(path: '/callback/miauboxd')),
+    await expectLater(
+        oauth.complete(
+            other, callback(other).replace(path: '/callback/miauboxd')),
         throwsA(isA<MiauOAuthFailure>()));
     final expired = oauth.begin();
     now = now.add(const Duration(minutes: 11));
@@ -96,11 +110,14 @@ void main() {
   });
 
   test('OAuth rejects an unverified e-mail', () async {
-    final oauth = client((request) async =>
-        request.method == 'POST'
-            ? reply({'access_token': 'access', 'refresh_token': 'refresh',
-                'expires_in': 3600, 'token_type': 'bearer'})
-            : reply({'sub': uid, 'email': email, 'email_verified': false}));
+    final oauth = client((request) async => request.method == 'POST'
+        ? reply({
+            'access_token': 'access',
+            'refresh_token': 'refresh',
+            'expires_in': 3600,
+            'token_type': 'bearer'
+          })
+        : reply({'sub': uid, 'email': email, 'email_verified': false}));
     final attempt = oauth.begin();
     await expectLater(oauth.complete(attempt, callback(attempt)),
         throwsA(isA<MiauOAuthFailure>()));
@@ -113,15 +130,17 @@ void main() {
       count++;
       return reply({'id': uid, 'email': email});
     }
+
     const storage = FlutterSecureStorage();
     final account = MiauAccount(storage: storage, http: send, clock: () => now);
     expect(await account.signUp(email, 'test-password'),
         MiauSignUpResult.confirmationPending);
-    final restored = MiauAccount(storage: storage, http: send, clock: () => now);
+    final restored =
+        MiauAccount(storage: storage, http: send, clock: () => now);
     await restored.load();
     expect(restored.confirmationResendRemaining, const Duration(seconds: 60));
-    await expectLater(restored.resendConfirmation(email),
-        throwsA(isA<MiauAuthFailure>()));
+    await expectLater(
+        restored.resendConfirmation(email), throwsA(isA<MiauAuthFailure>()));
     expect(count, 1);
     now = now.add(const Duration(seconds: 60));
     await restored.resendConfirmation(email);
