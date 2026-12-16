@@ -2,11 +2,15 @@
 
 ## [Não lançado]
 
+## [1.0.46] - 2026-12-16
+
 - Nova apresentação em quatro etapas com instruções sobre medicamentos, alarmes, histórico, relatórios, gatinho e Conta Miau opcional.
 
 - Confirmação da Conta Miau por código com intervalo de reenvio e preenchimento automático.
 - Acesso opcional à conta na tela de boas-vindas, com confirmação ao sair e preservação dos dados locais.
 - Preparação do login central pelo Google, com sessão segura e retorno Android; ativação condicionada à validação da infraestrutura.
+
+[Comparação completa](https://github.com/claralimasilva/miau-remedios/compare/v1.0.45...466ec88f4cc8951f40761d43947a92eb1f4c0b43)
 
 ## [1.0.45] - 2026-12-16
 
