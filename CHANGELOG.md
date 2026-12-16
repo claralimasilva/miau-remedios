@@ -2,6 +2,14 @@
 
 ## [Não lançado]
 
+## [1.0.48] - 2026-12-16
+
+### Correções
+
+- Informa quando o acesso Google não está habilitado no APK
+
+[Comparação completa](https://github.com/claralimasilva/miau-remedios/compare/v1.0.47...6d3cbc80dadd5e58dfbe54e812a007302baa9f3f)
+
 ## [1.0.47] - 2026-12-16
 
 ### Novidades
