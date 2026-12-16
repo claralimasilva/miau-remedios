@@ -2,7 +2,11 @@
 
 ## [Não lançado]
 
+## [1.0.45] - 2026-12-16
+
 - Verificação e download de atualizações sem depender do limite da API pública do GitHub, com validação de integridade antes de abrir o instalador Android.
+
+[Comparação completa](https://github.com/claralimasilva/miau-remedios/compare/v1.0.44...eeb979e8731959016134e275a9b61a4fed28fb89)
 
 ## [1.0.44] - 2026-12-15
 
