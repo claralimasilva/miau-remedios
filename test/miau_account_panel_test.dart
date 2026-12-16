@@ -9,6 +9,7 @@ import 'package:remedios_da_clara/health_sync_review_page.dart';
 import 'package:remedios_da_clara/miau_account.dart';
 import 'package:remedios_da_clara/miau_account_panel.dart';
 import 'package:remedios_da_clara/miau_http.dart';
+import 'package:remedios_da_clara/miau_oauth_client.dart';
 
 import 'support/fake_cloud.dart';
 
@@ -51,6 +52,43 @@ Future<void> tapText(WidgetTester tester, String text) async {
 }
 
 void main() {
+  for (final welcome in [false, true]) {
+    testWidgets('Google is visible when configured (welcome: $welcome)',
+        (tester) async {
+      final http = Replies();
+      final account = MiauAccount(
+        http: http.call,
+        storage: MemoryStorage(),
+        oauth: MiauOAuthClient(
+          http.call,
+          clientId: 'test-client',
+          redirectUri: Uri.parse('https://example.invalid/callback'),
+          projectUrl: Uri.parse('https://example.invalid'),
+          publishableKey: 'test-key',
+        ),
+      );
+      final panel = MiauAccountPanel(
+        account: account,
+        welcome: welcome,
+        passwordRecoveryEnabled: true,
+      );
+      if (welcome) {
+        await tester.pumpWidget(MaterialApp(
+          home: Scaffold(body: SingleChildScrollView(child: panel)),
+        ));
+        await tester.pumpAndSettle();
+      } else {
+        await pumpPanel(tester, panel);
+      }
+      expect(find.text('Continuar com Google'), findsOneWidget);
+      expect(find.text('Criar conta'), findsOneWidget);
+      expect(find.text('Entrar'), findsOneWidget);
+      expect(find.text('Esqueci minha senha'), findsOneWidget);
+      expect(find.textContaining('não está habilitado'), findsNothing);
+      expect(http.requests, isEmpty);
+    });
+  }
+
   testWidgets('pending e-mail confirmation: resend and confirm by code',
       (tester) async {
     final http = Replies();
@@ -98,6 +136,8 @@ void main() {
     await pumpPanel(tester,
         MiauAccountPanel(account: MiauAccount(storage: MemoryStorage())));
     expect(find.text('Esqueci minha senha'), findsNothing);
+    expect(find.text('Continuar com Google'), findsNothing);
+    expect(find.textContaining('não está habilitado'), findsOneWidget);
     expect(find.textContaining('indisponíveis'), findsOneWidget);
   });
 

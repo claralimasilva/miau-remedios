@@ -667,6 +667,9 @@ class _MiauAccountPanelState extends State<MiauAccountPanel> {
         ],
         const Text('O acesso central também permite entrar com e-mail.'),
         const SizedBox(height: 8),
+      ] else ...[
+        const Text('O acesso pelo Google não está habilitado nesta versão.'),
+        const SizedBox(height: 8),
       ],
       if (pending != null) ...[
         const Text('Confirme seu e-mail',
