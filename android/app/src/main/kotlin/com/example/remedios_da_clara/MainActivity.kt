@@ -31,6 +31,23 @@ class MainActivity : FlutterActivity() {
         }
     }
 
+    private var pendingOAuthCallback: String? = null
+    private var oauthChannel: MethodChannel? = null
+
+    private fun captureOAuthCallback(incoming: Intent?) {
+        val uri = incoming?.data ?: return
+        if (incoming.action == Intent.ACTION_VIEW &&
+            uri.scheme == "https" &&
+            uri.host == "miau-conta.vercel.app" &&
+            uri.port == -1 && uri.userInfo == null &&
+            uri.path == "/callback/miau-remedios" &&
+            uri.fragment == null) {
+            pendingOAuthCallback = uri.toString()
+            incoming.data = null
+            oauthChannel?.invokeMethod("callbackReady", null)
+        }
+    }
+
     private val widgetChannelName = "miau_remedios/widget"
     private val channelName = "miau_remedios/notification_settings"
     private var alarmPlayer: MediaPlayer? = null
@@ -218,6 +235,7 @@ class MainActivity : FlutterActivity() {
     }
 
     override fun onNewIntent(intent: Intent) {
+        captureOAuthCallback(intent)
         prepareLockedLaunch(intent)
         super.onNewIntent(intent)
     }
@@ -252,6 +270,16 @@ class MainActivity : FlutterActivity() {
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        oauthChannel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "miau_remedios/oauth")
+        oauthChannel?.setMethodCallHandler { call, result ->
+            if (call.method == "consumeCallback") {
+                result.success(pendingOAuthCallback)
+                pendingOAuthCallback = null
+            } else {
+                result.notImplemented()
+            }
+        }
+        captureOAuthCallback(intent)
         AlarmReconcileReceiver.scheduleDailyTick(applicationContext)
         configureUpdateChannel(this, flutterEngine)
         widgetChannel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, widgetChannelName)
