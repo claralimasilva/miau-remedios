@@ -2,6 +2,19 @@
 
 ## [Não lançado]
 
+## [1.0.47] - 2026-12-16
+
+### Novidades
+
+- Prepara ativação controlada do login central
+- Prepara ativação controlada do login central
+- Prepara ativação controlada do login central
+- Prepara ativação controlada do login central
+- Prepara ativação controlada do login central
+- Prepara ativação controlada do login central
+
+[Comparação completa](https://github.com/claralimasilva/miau-remedios/compare/v1.0.46...32ea4e48bb74dc7ee166604b059438d33f823276)
+
 ## [1.0.46] - 2026-12-16
 
 - Nova apresentação em quatro etapas com instruções sobre medicamentos, alarmes, histórico, relatórios, gatinho e Conta Miau opcional.
