@@ -729,7 +729,7 @@ class _MiauAccountPanelState extends State<MiauAccountPanel> {
         initiallyExpanded: widget.welcome,
         tilePadding: EdgeInsets.zero,
         leading: const Icon(Icons.cloud_outlined),
-        title: const Text('Conta e backup'),
+        title: Text(widget.welcome ? 'Conta Miau (opcional)' : 'Conta e backup'),
         subtitle: !busy && account.email != null
             ? Text('Conectada: ${account.email}')
             : null,
@@ -746,6 +746,7 @@ class _MiauAccountPanelState extends State<MiauAccountPanel> {
                   style: Theme.of(context).textTheme.titleMedium),
             Text('Conta Miau conectada como ${account.email ?? ''}',
                 style: const TextStyle(fontWeight: FontWeight.w700)),
+            if (!widget.welcome) ...[
             TextButton(
                 onPressed: _privacy,
                 child: const Text('Privacidade e consentimento')),
@@ -784,6 +785,7 @@ class _MiauAccountPanelState extends State<MiauAccountPanel> {
             TextButton(
                 onPressed: _deleteAccount,
                 child: const Text('Excluir Conta Miau')),
+            ],
           ],
           if (message.isNotEmpty) Text(message, key: const Key('mensagem')),
         ],
