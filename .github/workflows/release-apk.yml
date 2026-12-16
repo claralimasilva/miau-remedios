@@ -9,6 +9,7 @@ on:
 
 permissions:
   contents: write
+  actions: write
 
 jobs:
   android-release:
@@ -80,10 +81,28 @@ jobs:
           test -s "$APK"
           sha256sum "$APK" > "$APK.sha256"
 
+      - name: Generate Android update manifest
+        env:
+          VERSION: ${{ steps.meta.outputs.version }}
+        run: |
+          python3 scripts/android_version_manifest.py manual-notes --tag "v$VERSION" \
+            --notes CHANGELOG.md --output release-notes.md
+          python3 scripts/android_version_manifest.py create --tag "v$VERSION" \
+            --apk "build/app/outputs/flutter-apk/miau-remedios-$VERSION.apk" \
+            --notes release-notes.md --output build/app/outputs/flutter-apk/version.json
+
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          generate_release_notes: true
+          generate_release_notes: false
+          body_path: release-notes.md
+          fail_on_unmatched_files: true
           files: |
             build/app/outputs/flutter-apk/miau-remedios-${{ steps.meta.outputs.version }}.apk
             build/app/outputs/flutter-apk/miau-remedios-${{ steps.meta.outputs.version }}.apk.sha256
+            build/app/outputs/flutter-apk/version.json
+
+      - name: Refresh public Android update manifest
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run android-version-pages.yml --ref main

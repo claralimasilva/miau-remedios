@@ -253,6 +253,7 @@ class MainActivity : FlutterActivity() {
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         AlarmReconcileReceiver.scheduleDailyTick(applicationContext)
+        configureUpdateChannel(this, flutterEngine)
         widgetChannel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, widgetChannelName)
         widgetChannel?.setMethodCallHandler { call, result ->
             if (call.method == "updateWidget") {

@@ -11,6 +11,14 @@
         android:label="Miau Remédios"
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher" android:roundIcon="@mipmap/ic_launcher_round">
+        <provider
+            android:name=".MiauUpdateFileProvider"
+            android:authorities="${applicationId}.miauupdates"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/miau_update_paths" />
+        </provider>
         <activity
             android:name=".MainActivity"
             android:exported="true"
