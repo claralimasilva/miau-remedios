@@ -2,8 +2,12 @@
 
 ## [Não lançado]
 
+## [1.0.49] - 2026-12-16
+
 - Backup criptografado manual ou automático semanal (opcional), com restauração pela Conta Miau em outro aparelho.
 - Correção de novidades repetidas nos avisos de atualização.
+
+[Comparação completa](https://github.com/claralimasilva/miau-remedios/compare/v1.0.48...f98e9cea1e1b048b4fc6b712711234d1b7bf5a00)
 
 ## [1.0.48] - 2026-12-16
 
