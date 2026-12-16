@@ -336,7 +336,8 @@ void main() {
       http.reply(200, []);
       expect(await repository.read(), isNull);
       expect(http.requests.last.uri.path, '/rest/v1/miau_backups');
-      expect(http.requests.last.uri.queryParameters['app_id'], 'eq.miau-remedios');
+      expect(
+          http.requests.last.uri.queryParameters['app_id'], 'eq.miau-remedios');
       await miau.vault().revoke();
       await expectLater(repository.read(), throwsStateError);
       expect(http.requests.length, 2);

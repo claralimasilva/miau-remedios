@@ -735,7 +735,8 @@ class _MiauAccountPanelState extends State<MiauAccountPanel> {
             onPressed: _syncAndReview,
             child: const Text('Sincronizar e revisar')),
         TextButton(onPressed: _restore, child: const Text('Restaurar backup')),
-        if (MiauAccount.healthProtectionsValidated || widget.cloudEnabled == true)
+        if (MiauAccount.healthProtectionsValidated ||
+            widget.cloudEnabled == true)
           SwitchListTile(
               contentPadding: EdgeInsets.zero,
               value: weekly,
