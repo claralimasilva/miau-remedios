@@ -19,9 +19,9 @@ flutter pub get
 # fail the release rather than accidentally enable another Miau app.
 auth_args=()
 if [[ "${MIAU_OAUTH_ENABLED:-false}" == "true" ]]; then
-  client_id="${MIAU_OAUTH_CLIENT_ID:-}"
-  if [[ ! "$client_id" =~ ^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$ || "${client_id,,}" == "47128ba6-85fd-4eae-b1b3-fba54ce7138a" ]]; then
-    echo "ERRO: configure um cliente OAuth público exclusivo do Miau Remédios."
+  client_id="${MIAU_OAUTH_CLIENT_ID:-f590cad9-3865-4b04-bd93-b539bae0d34f}"
+  if [[ "$client_id" != "f590cad9-3865-4b04-bd93-b539bae0d34f" ]]; then
+    echo "ERRO: use o cliente OAuth público registrado para o Miau Remédios."
     exit 1
   fi
   auth_args+=("--dart-define=MIAU_OAUTH_ENABLED=true" "--dart-define=MIAU_OAUTH_CLIENT_ID=$client_id")
