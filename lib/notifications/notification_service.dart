@@ -487,8 +487,12 @@ class NotificationService {
       final mode = alarm.kind == AlarmKind.followUp && selected.isLoud
           ? ReminderMode.miau
           : selected;
-      final payload = jsonEncode(
-          {...alarm.payload, 'reminderMode': mode.name, 'alarmUi': 2});
+      final payload = jsonEncode({
+        ...alarm.payload,
+        'reminderMode': mode.name,
+        'alarmUi': 2,
+        if (alarm.deferFirstDaily) 'deferredDaily': true,
+      });
       if (pendingPayload[alarm.id] == payload) continue;
       try {
         final current = await notifications.pendingNotificationRequests();
@@ -500,19 +504,25 @@ class NotificationService {
           reclaimed.add(stale.id);
         }
         await ensurePendingCapacity(notifications, alarm.id);
-        await notifications.zonedSchedule(
-          alarm.id,
-          alarm.title,
-          alarm.body,
-          alarm.at,
-          NotificationDetails(
-              android: _alarmDetails(
-                  withActions: alarm.kind != AlarmKind.windowEnd, mode: mode)),
-          payload: payload,
-          androidScheduleMode: AndroidScheduleMode.exactAllowWhileIdle,
-          matchDateTimeComponents:
-              alarm.kind == AlarmKind.daily ? DateTimeComponents.time : null,
+        final details = _alarmDetails(
+          withActions: alarm.kind != AlarmKind.windowEnd,
+          mode: mode,
         );
+        if (alarm.deferFirstDaily) {
+          await scheduleDeferredDailyAlarm(alarm, details, payload);
+        } else {
+          await notifications.zonedSchedule(
+            alarm.id,
+            alarm.title,
+            alarm.body,
+            alarm.at,
+            NotificationDetails(android: details),
+            payload: payload,
+            androidScheduleMode: AndroidScheduleMode.exactAllowWhileIdle,
+            matchDateTimeComponents:
+                alarm.kind == AlarmKind.daily ? DateTimeComponents.time : null,
+          );
+        }
       } catch (_) {
         failures++;
       }

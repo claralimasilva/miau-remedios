@@ -21,6 +21,7 @@ import io.flutter.plugin.common.MethodChannel
 class AlarmReconcileReceiver : BroadcastReceiver() {
     companion object {
         const val ACTION_DAILY_TICK = "com.example.remedios_da_clara.RECONCILE_TICK"
+        const val ACTION_WIDGET_DOSE_CHANGED = "com.example.remedios_da_clara.WIDGET_DOSE_CHANGED"
         private const val CHANNEL = "miau_remedios/background"
         private const val ENTRYPOINT = "miauBackgroundReconcile"
         private const val TICK_REQUEST_CODE = 73010
@@ -56,11 +57,12 @@ class AlarmReconcileReceiver : BroadcastReceiver() {
             Intent.ACTION_TIMEZONE_CHANGED,
             Intent.ACTION_BOOT_COMPLETED,
             Intent.ACTION_MY_PACKAGE_REPLACED,
-            ACTION_DAILY_TICK -> Unit
+            ACTION_DAILY_TICK,
+            ACTION_WIDGET_DOSE_CHANGED -> Unit
             else -> return
         }
         val app = context.applicationContext
-        scheduleDailyTick(app)
+        if (intent.action != ACTION_WIDGET_DOSE_CHANGED) scheduleDailyTick(app)
         if (running) return
         running = true
         val broadcast = goAsync()

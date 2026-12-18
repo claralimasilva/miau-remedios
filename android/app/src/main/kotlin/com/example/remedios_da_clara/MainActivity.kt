@@ -26,8 +26,10 @@ import io.flutter.plugin.common.MethodChannel
 class MainActivity : FlutterActivity() {
     companion object {
         private var widgetChannel: MethodChannel? = null
-        fun notifyDoseChanged() {
-            widgetChannel?.invokeMethod("doseChanged", null)
+        fun notifyDoseChanged(): Boolean {
+            val channel = widgetChannel ?: return false
+            channel.invokeMethod("doseChanged", null)
+            return true
         }
     }
 
