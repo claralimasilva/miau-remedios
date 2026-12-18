@@ -269,7 +269,14 @@ class MedicationWidgetProvider : AppWidgetProvider() {
         for (index in 0 until cancelIds.length()) {
             cancelScheduledNotification(context, cancelIds.optInt(index))
         }
-        MainActivity.notifyDoseChanged()
+        if (!MainActivity.notifyDoseChanged()) {
+            // The widget can register a dose while the Flutter UI is closed.
+            // Its direct cancels are date-specific; Dart moves any daily alarm.
+            context.sendBroadcast(
+                Intent(context, AlarmReconcileReceiver::class.java)
+                    .setAction(AlarmReconcileReceiver.ACTION_WIDGET_DOSE_CHANGED),
+            )
+        }
         updateAllWidgets(context)
     }
 

@@ -128,6 +128,7 @@ class PlannedAlarm {
     required this.title,
     required this.body,
     required this.payload,
+    this.deferFirstDaily = false,
   });
 
   final int id;
@@ -136,6 +137,9 @@ class PlannedAlarm {
   final String title;
   final String body;
   final Map<String, Object?> payload;
+
+  /// Today still has a matching time but the dose is already resolved.
+  final bool deferFirstDaily;
 
   /// Stored with the alarm; reconciliation compares it to skip unchanged
   /// alarms. It never contains the medication name.
@@ -254,8 +258,9 @@ AlarmPlan planAlarms({
   for (final medication in active.where((m) => m.repeatsDaily)) {
     for (final time in medication.dailyTimes) {
       var first = _at(location, today, time);
-      if (!first.isAfter(now) ||
-          isHandled(medication, civilDateKey(today), time)) {
+      final deferFirstDaily = first.isAfter(now) &&
+          isHandled(medication, civilDateKey(today), time);
+      if (!first.isAfter(now) || deferFirstDaily) {
         first = _at(location, dayAt(1), time);
       }
       if (used >= budget - noticeCost) {
@@ -272,6 +277,7 @@ AlarmPlan planAlarms({
         id: id,
         kind: AlarmKind.daily,
         at: first,
+        deferFirstDaily: deferFirstDaily,
         title: 'Miau Remédios · Hora do remédio',
         body: '${medication.name} · ${medication.amount}',
         payload: {
