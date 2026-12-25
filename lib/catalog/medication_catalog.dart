@@ -43,12 +43,12 @@ class CatalogEntry {
   /// Busca oficial no Bulário Eletrônico da Anvisa pelo nome comercial.
   /// É um link de consulta, não um identificador inventado de bula.
   Uri get bulaUri => Uri(
-    scheme: 'https',
-    host: 'consultas.anvisa.gov.br',
-    path: '/',
-    fragment:
-        '/bulario/q/?nomeProduto=${Uri.encodeQueryComponent(commercialName)}',
-  );
+        scheme: 'https',
+        host: 'consultas.anvisa.gov.br',
+        path: '/',
+        fragment:
+            '/bulario/q/?nomeProduto=${Uri.encodeQueryComponent(commercialName)}',
+      );
 }
 
 String _fold(String text) {
