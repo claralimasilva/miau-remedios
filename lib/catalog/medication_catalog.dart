@@ -93,7 +93,7 @@ List<CatalogEntry> searchMedicationCatalog(
 }
 
 const _novalginaLeaflet = 'https://www.novalgina.com.br/produtos/adulto/1g-comprimido/bula';
-const _tylenolLeaflet = 'https://edit.tylenol.com.br/sites/tylenol_br/files/bula_paciente_tylenol_500mg_e_750_mg.pdf';
+const _tylenolLeaflet = 'https://assets.ctfassets.net/g574hlexgjps/6fOqHJM8PvnmZPGdJH3Z7Z/59811a273217e5a799358d3193c691ff/593446_ePIL_Approved_Artwork_Original_file.pdf';
 const _advilLeaflet = 'https://www.advil.com.br/content/dam/cf-consumer-healthcare/advil/pt_BR/pdfs/bula-advil-2025.pdf';
 
 const medicationCatalog = <CatalogEntry>[
