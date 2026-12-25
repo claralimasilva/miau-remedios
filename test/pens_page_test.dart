@@ -1,0 +1,297 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:intl/date_symbol_data_local.dart';
+import 'package:remedios_da_clara/main.dart';
+import 'package:remedios_da_clara/pens/pen_catalog.dart';
+import 'package:remedios_da_clara/pens/pen_models.dart';
+import 'package:remedios_da_clara/pens/pen_store.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+final _now = DateTime(2026, 12, 25, 12);
+
+Future<PenStore> mount(WidgetTester tester,
+    {Size size = const Size(420, 2400), double textScale = 1}) async {
+  SharedPreferences.setMockInitialValues({});
+  tester.view.physicalSize = size;
+  tester.view.devicePixelRatio = 1;
+  tester.platformDispatcher.textScaleFactorTestValue = textScale;
+  addTearDown(tester.view.resetPhysicalSize);
+  addTearDown(tester.view.resetDevicePixelRatio);
+  addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+  final diary = PenStore(now: () => _now);
+  await tester.pumpWidget(MaterialApp(
+    locale: const Locale('pt', 'BR'),
+    home: Scaffold(body: PensPage(diary: diary, now: () => _now)),
+  ));
+  await tester.pumpAndSettle();
+  return diary;
+}
+
+Future<void> openSection(WidgetTester tester, String label) async {
+  final chip = find.widgetWithText(ChoiceChip, label);
+  // Em telas pequenas com texto grande a lista é preguiçosa: rola até o chip.
+  await tester.scrollUntilVisible(chip, 120,
+      scrollable: find.byType(Scrollable).first);
+  await tester.ensureVisible(chip);
+  await tester.pumpAndSettle();
+  await tester.tap(chip);
+  await tester.pumpAndSettle();
+}
+
+void main() {
+  setUpAll(() => initializeDateFormatting('pt_BR'));
+
+  testWidgets('aviso permanente: sem cálculo de dose e sem sugestões',
+      (tester) async {
+    await mount(tester);
+    expect(find.textContaining('não calcula doses'), findsOneWidget);
+    expect(find.textContaining('não sugere ajustes ou trocas'), findsOneWidget);
+    expect(
+        find.text(
+            'Nenhuma caneta cadastrada. Escolha uma apresentação do catálogo ou faça um cadastro personalizado.'),
+        findsOneWidget);
+  });
+
+  testWidgets('catálogo separa grupos e não chama diabetes de peso',
+      (tester) async {
+    await mount(tester);
+    await openSection(tester, 'Catálogo');
+    expect(find.text('Controle de peso (bula lida)'), findsWidgets);
+    expect(find.text('Diabetes tipo 2'), findsWidgets);
+    // Ozempic aparece sob "Diabetes tipo 2", não sob peso.
+    await tester.enterText(
+        find.byKey(const ValueKey('pens-search')), 'ozempic');
+    await tester.pumpAndSettle();
+    expect(
+        find.text('Controle de peso (bula lida)'), findsOneWidget); // só o chip
+    expect(
+        find.byKey(ValueKey(
+            'product-${penCatalog.firstWhere((p) => p.commercialName == 'Ozempic').id}')),
+        findsOneWidget);
+    await tester.enterText(
+        find.byKey(const ValueKey('pens-search')), 'loryvia');
+    await tester.pumpAndSettle();
+    expect(find.text('Indicação não identificada'), findsWidgets);
+    expect(find.text('Controle de peso (a confirmar)'),
+        findsOneWidget); // só o chip
+  });
+
+  testWidgets('produto mostra registro, fonte e Ver bula oficial',
+      (tester) async {
+    await mount(tester);
+    await openSection(tester, 'Catálogo');
+    await tester.enterText(
+        find.byKey(const ValueKey('pens-search')), 'saxenda');
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Saxenda'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('1.1766.0032'), findsWidgets);
+    expect(find.text('Ver bula oficial'), findsOneWidget);
+    expect(find.text('Bula do fabricante'), findsOneWidget);
+    expect(find.textContaining('Consultado em'), findsOneWidget);
+    expect(find.textContaining(penCatalogConsultedOn), findsWidgets);
+  });
+
+  testWidgets(
+      'fluxo: escolher apresentação, registrar aplicação, sintoma e peso',
+      (tester) async {
+    final diary = await mount(tester);
+    await openSection(tester, 'Catálogo');
+    final saxenda = penCatalog.firstWhere((p) => p.commercialName == 'Saxenda');
+    await tester.enterText(
+        find.byKey(const ValueKey('pens-search')), 'saxenda');
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Saxenda'));
+    await tester.pumpAndSettle();
+    final use = find.descendant(
+        of: find
+            .byKey(ValueKey('presentation-${saxenda.presentations.first.id}')),
+        matching: find.text('Usar'));
+    await tester.ensureVisible(use);
+    await tester.tap(use);
+    await tester.pumpAndSettle();
+    expect(find.text('Usar esta apresentação?'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('pens-confirm-use')));
+    await tester.pumpAndSettle();
+    expect(diary.pens, hasLength(1));
+    expect(diary.pens.single.selection?.product.commercialName, 'Saxenda');
+
+    // Aplicação: dose obrigatória.
+    await tester.tap(find.byKey(const ValueKey('pens-register')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('app-save')));
+    await tester.pumpAndSettle();
+    expect(find.text('Informe a dose prescrita (maior que zero).'),
+        findsOneWidget);
+    expect(diary.applications, isEmpty);
+    await tester.enterText(find.byKey(const ValueKey('app-dose')), '0,6');
+    await tester.tap(find.byKey(const ValueKey('app-save')));
+    await tester.pumpAndSettle();
+    expect(diary.applications.single.doseAmount, 0.6);
+    expect(diary.applications.single.doseUnit, 'mg');
+    expect(diary.applications.single.site, InjectionSite.abdomen);
+
+    // Estimativa teórica identificada como tal.
+    expect(find.textContaining('ESTIMATIVA TEÓRICA'), findsOneWidget);
+    expect(find.textContaining('Não é a concentração medida'), findsOneWidget);
+
+    await openSection(tester, 'Sintomas');
+    await tester.tap(find.byKey(const ValueKey('symptom-add')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('symptom-save')));
+    await tester.pumpAndSettle();
+    expect(find.text('Informe o sintoma.'), findsOneWidget);
+    await tester.enterText(
+        find.byKey(const ValueKey('symptom-name')), 'Náusea');
+    await tester.tap(find.byKey(const ValueKey('symptom-save')));
+    await tester.pumpAndSettle();
+    expect(diary.symptoms.single.name, 'Náusea');
+    expect(diary.symptoms.single.intensity, 2);
+
+    await openSection(tester, 'Peso e medidas');
+    await tester.tap(find.byKey(const ValueKey('body-add')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('body-save')));
+    await tester.pumpAndSettle();
+    expect(find.text('Informe o peso ou uma medida.'), findsOneWidget);
+    await tester.enterText(
+        find.byKey(const ValueKey('body-Peso (kg)')), '81,5');
+    await tester.tap(find.byKey(const ValueKey('body-save')));
+    await tester.pumpAndSettle();
+    expect(diary.body.single.weightKg, 81.5);
+  });
+
+  testWidgets('caneta personalizada não gera curva e explica por quê',
+      (tester) async {
+    final diary = await mount(tester);
+    await diary.addPen(customName: 'Minha caneta');
+    await diary.addApplication(
+        penId: diary.pens.single.id,
+        at: _now.subtract(const Duration(days: 2)),
+        doseAmount: 1,
+        doseUnit: 'mg',
+        site: InjectionSite.abdomen);
+    await tester.pumpAndSettle();
+    expect(find.textContaining('sem parâmetros oficiais verificáveis'),
+        findsOneWidget);
+    expect(find.textContaining('ESTIMATIVA TEÓRICA'), findsNothing);
+  });
+
+  testWidgets('produto sem Tmax na bula (Wegovy) não gera curva',
+      (tester) async {
+    final diary = await mount(tester);
+    final wegovy = penCatalog.firstWhere((p) => p.commercialName == 'Wegovy');
+    await diary.addPen(
+        catalogProductId: wegovy.id,
+        catalogPresentationId: wegovy.presentations.first.id);
+    await diary.addApplication(
+        penId: diary.pens.single.id,
+        at: _now.subtract(const Duration(days: 2)),
+        doseAmount: 0.25,
+        doseUnit: 'mg',
+        site: InjectionSite.abdomen);
+    await tester.pumpAndSettle();
+    expect(find.textContaining('a curva não é gerada'), findsOneWidget);
+    expect(find.textContaining('ESTIMATIVA TEÓRICA'), findsNothing);
+  });
+
+  testWidgets('unidades de dose misturadas: curva não é gerada',
+      (tester) async {
+    final diary = await mount(tester);
+    final saxenda = penCatalog.firstWhere((p) => p.commercialName == 'Saxenda');
+    await diary.addPen(
+        catalogProductId: saxenda.id,
+        catalogPresentationId: saxenda.presentations.first.id);
+    for (final (unit, days) in [('mg', 3), ('mcg', 2)]) {
+      await diary.addApplication(
+          penId: diary.pens.single.id,
+          at: _now.subtract(Duration(days: days)),
+          doseAmount: 1,
+          doseUnit: unit,
+          site: InjectionSite.abdomen);
+    }
+    await tester.pumpAndSettle();
+    expect(find.textContaining('unidades de dose diferentes'), findsOneWidget);
+  });
+
+  testWidgets('excluir aplicação pede confirmação', (tester) async {
+    final diary = await mount(tester);
+    await diary.addPen(customName: 'X');
+    await diary.addApplication(
+        penId: diary.pens.single.id,
+        at: _now.subtract(const Duration(days: 1)),
+        doseAmount: 1,
+        doseUnit: 'mg',
+        site: InjectionSite.abdomen);
+    await openSection(tester, 'Aplicações');
+    await tester.tap(find.byTooltip('Excluir aplicação'));
+    await tester.pumpAndSettle();
+    expect(find.text('Excluir esta aplicação?'), findsOneWidget);
+    await tester.tap(find.text('Cancelar'));
+    await tester.pumpAndSettle();
+    expect(diary.applications, hasLength(1));
+    await tester.tap(find.byTooltip('Excluir aplicação'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Excluir'));
+    await tester.pumpAndSettle();
+    expect(diary.applications, isEmpty);
+  });
+
+  testWidgets('dados ilegíveis: aviso e registros bloqueados', (tester) async {
+    SharedPreferences.setMockInitialValues({PenStore.storageKey: '{quebrado'});
+    tester.view.physicalSize = const Size(420, 2400);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final diary = PenStore(now: () => _now);
+    await tester.pumpWidget(MaterialApp(
+      home: Scaffold(body: PensPage(diary: diary, now: () => _now)),
+    ));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Não foi possível ler os dados salvos'),
+        findsOneWidget);
+    final prefs = await SharedPreferences.getInstance();
+    expect(prefs.getString(PenStore.storageKey), '{quebrado');
+  });
+
+  for (final section in [
+    'Resumo',
+    'Aplicações',
+    'Sintomas',
+    'Peso e medidas',
+    'Catálogo'
+  ]) {
+    testWidgets('320dp com texto 2x sem estouro: $section', (tester) async {
+      final diary =
+          await mount(tester, size: const Size(320, 640), textScale: 2);
+      final p = penCatalog.firstWhere((e) => e.commercialName == 'Saxenda');
+      await diary.addPen(
+          catalogProductId: p.id,
+          catalogPresentationId: p.presentations.first.id);
+      await diary.addApplication(
+          penId: diary.pens.single.id,
+          at: _now.subtract(const Duration(days: 2)),
+          doseAmount: 0.6,
+          doseUnit: 'mg',
+          site: InjectionSite.thighRight,
+          note: 'observação longa para testar quebra de linha no cartão');
+      await diary.addSymptom(
+          at: _now.subtract(const Duration(days: 1)),
+          name: 'Reação no local da aplicação',
+          intensity: 3);
+      await diary.addSymptom(
+          at: _now.subtract(const Duration(hours: 3)),
+          name: 'Náusea',
+          intensity: 2);
+      for (final (days, kg) in [(10, 90.0), (3, 88.5)]) {
+        await diary.addBody(
+            date: _now.subtract(Duration(days: days)),
+            weightKg: kg,
+            waistCm: kg + 10);
+      }
+      await tester.pumpAndSettle();
+      await openSection(tester, section);
+      expect(tester.takeException(), isNull);
+    });
+  }
+}

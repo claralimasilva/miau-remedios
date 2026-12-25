@@ -1,0 +1,254 @@
+/// Catálogo offline de canetas injetáveis (semaglutida, liraglutida e
+/// tirzepatida) registradas na Anvisa. Os dados vêm de
+/// `pen_catalog_data.dart`, gerado por `scripts/gerar_catalogo_canetas.py`.
+///
+/// Não contém posologia, escalonamento nem equivalência entre canetas.
+/// A indicação só é tratada como confirmada quando uma bula do fabricante foi
+/// lida; reportagens que citam a Anvisa ficam sinalizadas "a confirmar".
+/// Nada é inferido pelo princípio ativo.
+library;
+
+part 'pen_catalog_data.dart';
+
+/// Data em que registros e apresentações foram consultados.
+const penCatalogConsultedOn = '25/12/2026';
+
+const penCatalogConsultedIso = '2026-12-25';
+
+const penCmedSourceUrl =
+    'https://www.gov.br/anvisa/pt-br/assuntos/medicamentos/cmed/precos';
+const penAnvisaDataUrl =
+    'https://dados.anvisa.gov.br/dados/DADOS_ABERTOS_MEDICAMENTOS.csv';
+const penRegistrySearchUrl =
+    'https://www.gov.br/anvisa/pt-br/sistemas/consulta-a-registro-de-medicamentos';
+const penBularioUrl = 'https://consultas.anvisa.gov.br/#/bulario/';
+
+enum PenIndication { weightControl, type2Diabetes }
+
+/// Qualidade da fonte da indicação.
+enum PenEvidence {
+  /// Bula profissional do fabricante lida (texto da seção Indicações).
+  leaflet,
+
+  /// Reportagem que cita a Anvisa; confirmar no Bulário.
+  press,
+
+  /// Nenhuma fonte consultada informa a indicação.
+  none,
+}
+
+enum PenGroup {
+  /// Controle de peso confirmado em bula lida.
+  weightConfirmed,
+
+  /// Controle de peso informado por reportagem: a confirmar no Bulário.
+  weightReported,
+
+  /// Somente diabetes tipo 2.
+  diabetesOnly,
+
+  /// Registrada, mas sem indicação identificada.
+  unclassified,
+}
+
+extension PenGroupText on PenGroup {
+  String get title => switch (this) {
+        PenGroup.weightConfirmed => 'Controle de peso (bula lida)',
+        PenGroup.weightReported => 'Controle de peso (a confirmar)',
+        PenGroup.diabetesOnly => 'Diabetes tipo 2',
+        PenGroup.unclassified => 'Indicação não identificada',
+      };
+
+  String get explanation => switch (this) {
+        PenGroup.weightConfirmed =>
+          'A bula profissional do fabricante foi lida e cita controle de peso.',
+        PenGroup.weightReported =>
+          'Reportagens que citam a Anvisa informam controle de peso. Confirme no Bulário antes de considerar.',
+        PenGroup.diabetesOnly =>
+          'Indicação para diabetes tipo 2. Não é indicação de controle de peso.',
+        PenGroup.unclassified =>
+          'Registro ativo, mas nenhuma fonte consultada informa a indicação. Não é apresentada como emagrecedora.',
+      };
+}
+
+/// Parâmetros farmacocinéticos transcritos da bula profissional.
+class PenPk {
+  const PenPk({
+    required this.halfLifeHours,
+    required this.bioavailabilityPercent,
+    required this.quote,
+    this.tmaxMinHours,
+    this.tmaxMaxHours,
+  });
+
+  final double halfLifeHours;
+  final double? tmaxMinHours;
+  final double? tmaxMaxHours;
+  final double bioavailabilityPercent;
+
+  /// Trecho (parafraseado fielmente) e seção da bula.
+  final String quote;
+
+  /// A curva só existe com meia-vida e tempo até o pico documentados.
+  bool get supportsCurve =>
+      halfLifeHours > 0 &&
+      tmaxMinHours != null &&
+      tmaxMaxHours != null &&
+      tmaxMinHours! > 0 &&
+      tmaxMaxHours! >= tmaxMinHours!;
+}
+
+class PenPresentation {
+  const PenPresentation({
+    required this.id,
+    required this.registrationCode,
+    required this.concentration,
+    required this.cmedDescription,
+  });
+
+  /// Identificador estável: "p" + código de registro da apresentação (13 dígitos).
+  final String id;
+
+  /// Código de registro da apresentação (lista CMED).
+  final String registrationCode;
+  final String concentration;
+
+  /// Texto da lista CMED, com as abreviações oficiais.
+  final String cmedDescription;
+
+  /// O texto da CMED já começa pela concentração.
+  String get label => cmedDescription;
+}
+
+class PenProduct {
+  const PenProduct({
+    required this.id,
+    required this.commercialName,
+    required this.activeIngredient,
+    required this.holder,
+    required this.category,
+    required this.registrationNumber,
+    required this.registrationFinalized,
+    required this.registrationValidUntil,
+    required this.indications,
+    required this.evidence,
+    required this.indicationSourceUrl,
+    required this.indicationSourceLabel,
+    required this.presentations,
+    this.leafletUrl,
+    this.note,
+    this.pk,
+  });
+
+  final String id;
+  final String commercialName;
+  final String activeIngredient;
+  final String holder;
+  final String category;
+
+  /// Número de registro (formato 1.XXXX.XXXX).
+  final String registrationNumber;
+  final String registrationFinalized;
+  final String registrationValidUntil;
+  final Set<PenIndication> indications;
+  final PenEvidence evidence;
+  final String indicationSourceUrl;
+  final String indicationSourceLabel;
+  final String? leafletUrl;
+  final String? note;
+  final PenPk? pk;
+  final List<PenPresentation> presentations;
+
+  bool get hasWeightIndication =>
+      indications.contains(PenIndication.weightControl);
+  bool get hasDiabetesIndication =>
+      indications.contains(PenIndication.type2Diabetes);
+
+  PenGroup get group {
+    if (evidence == PenEvidence.none || indications.isEmpty) {
+      return PenGroup.unclassified;
+    }
+    if (hasWeightIndication) {
+      return evidence == PenEvidence.leaflet
+          ? PenGroup.weightConfirmed
+          : PenGroup.weightReported;
+    }
+    return PenGroup.diabetesOnly;
+  }
+
+  String get indicationText {
+    if (indications.isEmpty) return 'Indicação não identificada';
+    return [
+      if (hasWeightIndication) 'Controle de peso',
+      if (hasDiabetesIndication) 'Diabetes tipo 2',
+    ].join(' e ');
+  }
+
+  /// Portal oficial de consulta. Não afirma ter aberto a bula exata:
+  /// a pessoa pesquisa pelo nome e compara apresentação e fabricante.
+  Uri get bulaUri => Uri.parse(penBularioUrl);
+}
+
+/// Seleção resolvida a partir de IDs gravados. Nunca usa texto vindo de
+/// backup: só IDs existentes no catálogo e coerentes entre si.
+typedef PenCatalogSelection = ({
+  PenProduct product,
+  PenPresentation presentation
+});
+
+PenCatalogSelection? findPenSelection(Object? productId, Object? presentationId,
+    {List<PenProduct> catalog = penCatalog}) {
+  if (productId is! String || presentationId is! String) return null;
+  for (final product in catalog) {
+    if (product.id != productId) continue;
+    for (final presentation in product.presentations) {
+      if (presentation.id == presentationId) {
+        return (product: product, presentation: presentation);
+      }
+    }
+  }
+  return null;
+}
+
+PenProduct? findPenProduct(Object? productId,
+    {List<PenProduct> catalog = penCatalog}) {
+  if (productId is! String) return null;
+  for (final product in catalog) {
+    if (product.id == productId) return product;
+  }
+  return null;
+}
+
+String foldText(String text) {
+  const from = 'áàâãäéèêëíìîïóòôõöúùûüçñ';
+  const to = 'aaaaaeeeeiiiiooooouuuucn';
+  final out = StringBuffer();
+  for (final ch in text.toLowerCase().trim().split('')) {
+    final i = from.indexOf(ch);
+    out.write(i >= 0 ? to[i] : ch);
+  }
+  return out.toString();
+}
+
+/// Busca por nome comercial, princípio ativo, empresa ou número de registro.
+/// Sem consulta (ou com 1 caractere) devolve o catálogo inteiro.
+List<PenProduct> searchPenCatalog(
+  String query, {
+  PenGroup? group,
+  List<PenProduct> catalog = penCatalog,
+}) {
+  final q = foldText(query);
+  return [
+    for (final product in catalog)
+      if ((group == null || product.group == group) &&
+          (q.length < 2 ||
+              [
+                product.commercialName,
+                product.activeIngredient,
+                product.holder,
+                product.registrationNumber,
+                product.registrationNumber.replaceAll('.', ''),
+              ].any((field) => foldText(field).contains(q))))
+        product,
+  ];
+}
