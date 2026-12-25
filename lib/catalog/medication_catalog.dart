@@ -38,13 +38,19 @@ class CatalogEntry {
   final List<CatalogPresentation> presentations;
 
   /// Portal oficial de consulta. Não afirma que selecionou uma bula exata.
-  Uri get bulaUri =>
-      Uri(scheme: 'https', host: 'consultas.anvisa.gov.br', path: '/', fragment: '/bulario/');
+  Uri get bulaUri => Uri(
+      scheme: 'https',
+      host: 'consultas.anvisa.gov.br',
+      path: '/',
+      fragment: '/bulario/');
 }
 
 /// Só aceita IDs presentes no catálogo e coerentes com nome e forma gravados.
 /// Nunca utiliza URL, concentração ou princípio ativo recebido de backup.
-typedef CatalogSelection = ({CatalogEntry entry, CatalogPresentation presentation});
+typedef CatalogSelection = ({
+  CatalogEntry entry,
+  CatalogPresentation presentation
+});
 
 CatalogSelection? findCatalogSelection(Object? id,
     {required String name, required String formName}) {
@@ -92,37 +98,60 @@ List<CatalogEntry> searchMedicationCatalog(
   return [...starts, ...contains];
 }
 
-const _novalginaLeaflet = 'https://www.novalgina.com.br/produtos/adulto/1g-comprimido/bula';
-const _tylenolLeaflet = 'https://assets.ctfassets.net/g574hlexgjps/6fOqHJM8PvnmZPGdJH3Z7Z/59811a273217e5a799358d3193c691ff/593446_ePIL_Approved_Artwork_Original_file.pdf';
-const _advilLeaflet = 'https://www.advil.com.br/content/dam/cf-consumer-healthcare/advil/pt_BR/pdfs/bula-advil-2025.pdf';
+const _novalginaLeaflet =
+    'https://www.novalgina.com.br/produtos/adulto/1g-comprimido/bula';
+const _tylenolLeaflet =
+    'https://assets.ctfassets.net/g574hlexgjps/6fOqHJM8PvnmZPGdJH3Z7Z/59811a273217e5a799358d3193c691ff/593446_ePIL_Approved_Artwork_Original_file.pdf';
+const _advilLeaflet =
+    'https://www.advil.com.br/content/dam/cf-consumer-healthcare/advil/pt_BR/pdfs/bula-advil-2025.pdf';
 
 const medicationCatalog = <CatalogEntry>[
   CatalogEntry(
     commercialName: 'Novalgina',
     activeIngredient: 'Dipirona monoidratada',
     presentations: [
-      CatalogPresentation(id: 'novalgina-tablet-500mg', form: CatalogForm.tablet,
-          description: 'Comprimido simples', concentration: '500 mg', sourceUrl: _novalginaLeaflet),
-      CatalogPresentation(id: 'novalgina-tablet-1g', form: CatalogForm.tablet,
-          description: 'Comprimido simples', concentration: '1 g', sourceUrl: _novalginaLeaflet),
+      CatalogPresentation(
+          id: 'novalgina-tablet-500mg',
+          form: CatalogForm.tablet,
+          description: 'Comprimido simples',
+          concentration: '500 mg',
+          sourceUrl: _novalginaLeaflet),
+      CatalogPresentation(
+          id: 'novalgina-tablet-1g',
+          form: CatalogForm.tablet,
+          description: 'Comprimido simples',
+          concentration: '1 g',
+          sourceUrl: _novalginaLeaflet),
     ],
   ),
   CatalogEntry(
     commercialName: 'Tylenol',
     activeIngredient: 'Paracetamol',
     presentations: [
-      CatalogPresentation(id: 'tylenol-coated-tablet-500mg', form: CatalogForm.tablet,
-          description: 'Comprimido revestido', concentration: '500 mg', sourceUrl: _tylenolLeaflet),
-      CatalogPresentation(id: 'tylenol-coated-tablet-750mg', form: CatalogForm.tablet,
-          description: 'Comprimido revestido', concentration: '750 mg', sourceUrl: _tylenolLeaflet),
+      CatalogPresentation(
+          id: 'tylenol-coated-tablet-500mg',
+          form: CatalogForm.tablet,
+          description: 'Comprimido revestido',
+          concentration: '500 mg',
+          sourceUrl: _tylenolLeaflet),
+      CatalogPresentation(
+          id: 'tylenol-coated-tablet-750mg',
+          form: CatalogForm.tablet,
+          description: 'Comprimido revestido',
+          concentration: '750 mg',
+          sourceUrl: _tylenolLeaflet),
     ],
   ),
   CatalogEntry(
     commercialName: 'Advil',
     activeIngredient: 'Ibuprofeno',
     presentations: [
-      CatalogPresentation(id: 'advil-soft-capsule-400mg', form: CatalogForm.capsule,
-          description: 'Cápsula mole', concentration: '400 mg', sourceUrl: _advilLeaflet),
+      CatalogPresentation(
+          id: 'advil-soft-capsule-400mg',
+          form: CatalogForm.capsule,
+          description: 'Cápsula mole',
+          concentration: '400 mg',
+          sourceUrl: _advilLeaflet),
     ],
   ),
 ];

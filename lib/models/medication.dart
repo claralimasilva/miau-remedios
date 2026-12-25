@@ -54,8 +54,10 @@ class Medication {
     this.reminderMode = ReminderMode.miau,
     String? catalogPresentationId,
     ScheduleHistory? schedules,
-  }) : catalogPresentationId = findCatalogSelection(catalogPresentationId,
-            name: name, formName: form.name)?.presentation.id,
+  })  : catalogPresentationId = findCatalogSelection(catalogPresentationId,
+                name: name, formName: form.name)
+            ?.presentation
+            .id,
         schedules = schedules ??
             ScheduleHistory([
               ScheduleVersion(
@@ -132,8 +134,9 @@ class Medication {
   final MedicationForm form;
   final ReminderMode reminderMode;
   final String? catalogPresentationId;
-  CatalogSelection? get catalogSelection => findCatalogSelection(
-      catalogPresentationId, name: name, formName: form.name);
+  CatalogSelection? get catalogSelection =>
+      findCatalogSelection(catalogPresentationId,
+          name: name, formName: form.name);
 
   bool get needsRestock =>
       stockRemaining != null && stockRemaining! <= stockAlertAt;
@@ -211,7 +214,8 @@ class Medication {
         'unitsPerDose': unitsPerDose,
         'form': form.name,
         'reminderMode': reminderMode.name,
-        if (catalogPresentationId != null) 'catalogPresentationId': catalogPresentationId,
+        if (catalogPresentationId != null)
+          'catalogPresentationId': catalogPresentationId,
         'schedules': schedules.toJson(),
       };
 

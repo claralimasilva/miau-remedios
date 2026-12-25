@@ -213,8 +213,9 @@ class _MedicationDialogState extends State<MedicationDialog> {
   String? catalogPresentationId;
   String? catalogNotice;
 
-  CatalogSelection? get _catalogSelection => findCatalogSelection(
-        catalogPresentationId, name: name.text.trim(), formName: form.name);
+  CatalogSelection? get _catalogSelection =>
+      findCatalogSelection(catalogPresentationId,
+          name: name.text.trim(), formName: form.name);
 
   void _unlinkCatalog() {
     catalogPresentationId = null;
@@ -224,8 +225,8 @@ class _MedicationDialogState extends State<MedicationDialog> {
   Future<void> _consultBulary(CatalogEntry entry) async {
     bool opened;
     try {
-      opened = await launchUrl(entry.bulaUri,
-          mode: LaunchMode.externalApplication);
+      opened =
+          await launchUrl(entry.bulaUri, mode: LaunchMode.externalApplication);
     } catch (_) {
       opened = false;
     }
@@ -246,8 +247,7 @@ class _MedicationDialogState extends State<MedicationDialog> {
       builder: (ctx) => AlertDialog(
         scrollable: true,
         title: const Text('Confirmar apresentação'),
-        content: Text(
-            '${entry.commercialName} · ${presentation.label}\n\n'
+        content: Text('${entry.commercialName} · ${presentation.label}\n\n'
             'Confira o produto na embalagem e na prescrição. '
             'O nome e o tipo serão atualizados; a dose, os horários e a observação permanecerão como você informou.'),
         actions: [
@@ -326,7 +326,8 @@ class _MedicationDialogState extends State<MedicationDialog> {
           TextField(
               controller: name,
               onChanged: (_) {
-                if (catalogPresentationId != null && _catalogSelection == null) {
+                if (catalogPresentationId != null &&
+                    _catalogSelection == null) {
                   setState(_unlinkCatalog);
                 }
               },
@@ -919,28 +920,28 @@ class _CatalogSearchDialogState extends State<_CatalogSearchDialog> {
           ),
           const SizedBox(height: 8),
           ...[
-              if (entry == null)
-                for (final r in results)
-                  ListTile(
-                    title: Text(r.commercialName),
-                    subtitle: Text(r.activeIngredient),
-                    onTap: () => setState(() => selected = r),
-                  )
-              else ...[
+            if (entry == null)
+              for (final r in results)
                 ListTile(
-                    title: Text(entry.commercialName),
-                    subtitle: Text(entry.activeIngredient)),
-                for (final p in entry.presentations)
-                  ListTile(
-                    title: Text(p.label),
-                    onTap: () => Navigator.pop(context, (entry, p)),
-                  ),
-              ],
-              if (entry == null && query.trim().length >= 2 && results.isEmpty)
-                const Padding(
-                    padding: EdgeInsets.all(8),
-                    child:
-                        Text('Nada encontrado. Use o cadastro personalizado.')),
+                  title: Text(r.commercialName),
+                  subtitle: Text(r.activeIngredient),
+                  onTap: () => setState(() => selected = r),
+                )
+            else ...[
+              ListTile(
+                  title: Text(entry.commercialName),
+                  subtitle: Text(entry.activeIngredient)),
+              for (final p in entry.presentations)
+                ListTile(
+                  title: Text(p.label),
+                  onTap: () => Navigator.pop(context, (entry, p)),
+                ),
+            ],
+            if (entry == null && query.trim().length >= 2 && results.isEmpty)
+              const Padding(
+                  padding: EdgeInsets.all(8),
+                  child:
+                      Text('Nada encontrado. Use o cadastro personalizado.')),
           ],
           const SizedBox(height: 8),
           const Text(
