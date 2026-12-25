@@ -52,8 +52,11 @@ class Medication {
     this.unitsPerDose = 1.0,
     this.form = MedicationForm.unspecified,
     this.reminderMode = ReminderMode.miau,
+    String? catalogPresentationId,
     ScheduleHistory? schedules,
-  }) : schedules = schedules ??
+  }) : catalogPresentationId = findCatalogSelection(catalogPresentationId,
+            name: name, formName: form.name)?.presentation.id,
+        schedules = schedules ??
             ScheduleHistory([
               ScheduleVersion(
                 effectiveFrom: ScheduleVersion.legacyStart,
@@ -128,6 +131,9 @@ class Medication {
   final double unitsPerDose;
   final MedicationForm form;
   final ReminderMode reminderMode;
+  final String? catalogPresentationId;
+  CatalogSelection? get catalogSelection => findCatalogSelection(
+      catalogPresentationId, name: name, formName: form.name);
 
   bool get needsRestock =>
       stockRemaining != null && stockRemaining! <= stockAlertAt;
@@ -186,6 +192,7 @@ class Medication {
         unitsPerDose: unitsPerDose,
         form: form,
         reminderMode: reminderMode,
+        catalogPresentationId: catalogPresentationId,
         schedules: next,
       );
 
@@ -204,6 +211,7 @@ class Medication {
         'unitsPerDose': unitsPerDose,
         'form': form.name,
         'reminderMode': reminderMode.name,
+        if (catalogPresentationId != null) 'catalogPresentationId': catalogPresentationId,
         'schedules': schedules.toJson(),
       };
 
@@ -226,6 +234,9 @@ class Medication {
         unitsPerDose: (json['unitsPerDose'] as num?)?.toDouble() ?? 1.0,
         form: MedicationForm.fromStorage(json['form']),
         reminderMode: ReminderMode.fromStorage(json['reminderMode']),
+        catalogPresentationId: json['catalogPresentationId'] is String
+            ? json['catalogPresentationId'] as String
+            : null,
         schedules: _schedulesFromJson(json['schedules'],
             strict: strictSchedules && json.containsKey('schedules')),
       );

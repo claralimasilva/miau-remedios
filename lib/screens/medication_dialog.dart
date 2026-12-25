@@ -143,6 +143,7 @@ class _MedicationDialogState extends State<MedicationDialog> {
     final medication = widget.medication;
     name = TextEditingController(text: medication?.name ?? '');
     form = medication?.form ?? MedicationForm.unspecified;
+    catalogPresentationId = medication?.catalogPresentationId;
     reminderMode = medication?.reminderMode ?? store.defaultReminderMode;
     amount = TextEditingController(text: medication?.amount ?? '');
     note = TextEditingController(text: medication?.note ?? '');
@@ -209,17 +210,58 @@ class _MedicationDialogState extends State<MedicationDialog> {
     });
   }
 
-  CatalogEntry? catalogEntry;
+  String? catalogPresentationId;
+  String? catalogNotice;
 
-  /// Preenche só dados cadastrais. Dose, frequência e duração ficam com o
-  /// usuário, conforme a prescrição.
+  CatalogSelection? get _catalogSelection => findCatalogSelection(
+        catalogPresentationId, name: name.text.trim(), formName: form.name);
+
+  void _unlinkCatalog() {
+    catalogPresentationId = null;
+    catalogNotice = null;
+  }
+
+  Future<void> _consultBulary(CatalogEntry entry) async {
+    bool opened;
+    try {
+      opened = await launchUrl(entry.bulaUri,
+          mode: LaunchMode.externalApplication);
+    } catch (_) {
+      opened = false;
+    }
+    if (!mounted || opened) return;
+    setState(() => catalogNotice =
+        'Não foi possível abrir o Bulário. Tente novamente com internet.');
+  }
+
+  /// Preenche só identidade e apresentação. A observação, dose, agenda e
+  /// duração nunca são copiadas da bula ou substituídas ao selecionar.
   Future<void> _pickFromCatalog() async {
-    final picked = await showDialog<(CatalogEntry, CatalogPresentation)>(
+    final picked = await showMiauDialog<(CatalogEntry, CatalogPresentation)>(
         context: context, builder: (_) => const _CatalogSearchDialog());
     if (picked == null || !mounted) return;
     final (entry, presentation) = picked;
+    final confirmed = await showMiauDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        scrollable: true,
+        title: const Text('Confirmar apresentação'),
+        content: Text(
+            '${entry.commercialName} · ${presentation.label}\n\n'
+            'Confira o produto na embalagem e na prescrição. '
+            'O nome e o tipo serão atualizados; a dose, os horários e a observação permanecerão como você informou.'),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: const Text('Cancelar')),
+          FilledButton(
+              onPressed: () => Navigator.pop(ctx, true),
+              child: const Text('Usar apresentação')),
+        ],
+      ),
+    );
+    if (!mounted || confirmed != true) return;
     setState(() {
-      catalogEntry = entry;
       name.text = entry.commercialName;
       final newForm = switch (presentation.form) {
         CatalogForm.tablet => MedicationForm.tablet,
@@ -231,8 +273,8 @@ class _MedicationDialogState extends State<MedicationDialog> {
         stockUnit.text = newForm.unit;
       }
       form = newForm;
-      note.text = 'Princípio ativo: ${entry.activeIngredient} · '
-          '${presentation.concentration}';
+      catalogPresentationId = presentation.id;
+      catalogNotice = null;
     });
   }
 
@@ -245,7 +287,7 @@ class _MedicationDialogState extends State<MedicationDialog> {
         ),
         content: SingleChildScrollView(
             child: Column(mainAxisSize: MainAxisSize.min, children: [
-          if (widget.medication == null) ...[
+          if (widget.medication == null)
             Align(
               alignment: Alignment.centerLeft,
               child: TextButton.icon(
@@ -254,24 +296,46 @@ class _MedicationDialogState extends State<MedicationDialog> {
                 label: const Text('Buscar no catálogo'),
               ),
             ),
-            if (catalogEntry != null)
-              Align(
-                alignment: Alignment.centerLeft,
-                child: TextButton.icon(
-                  onPressed: () => launchUrl(catalogEntry!.bulaUri,
-                      mode: LaunchMode.externalApplication),
-                  icon: const Icon(Icons.description_outlined),
-                  label: const Text('Ver bula oficial'),
-                ),
+          if (_catalogSelection case final selection?) ...[
+            Align(
+              alignment: Alignment.centerLeft,
+              child: Text(
+                '${selection.entry.activeIngredient} · ${selection.presentation.label}',
+                key: const ValueKey('catalog-presentation'),
               ),
+            ),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: TextButton.icon(
+                onPressed: () => _consultBulary(selection.entry),
+                icon: const Icon(Icons.description_outlined),
+                label: const Text('Consultar bulário da Anvisa'),
+              ),
+            ),
+            const Text(
+                'Busque pelo nome e confira a apresentação na embalagem. A consulta não seleciona uma bula específica.'),
+            if (catalogNotice != null) Text(catalogNotice!),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: TextButton(
+                onPressed: () => setState(_unlinkCatalog),
+                child: const Text('Desvincular do catálogo'),
+              ),
+            ),
           ],
           TextField(
               controller: name,
+              onChanged: (_) {
+                if (catalogPresentationId != null && _catalogSelection == null) {
+                  setState(_unlinkCatalog);
+                }
+              },
               textCapitalization: TextCapitalization.sentences,
               decoration:
                   const InputDecoration(labelText: 'Nome do medicamento')),
           const SizedBox(height: 8),
           DropdownButtonFormField<MedicationForm>(
+            key: ValueKey(form),
             initialValue: form,
             isExpanded: true,
             decoration: const InputDecoration(labelText: 'Tipo de medicamento'),
@@ -286,6 +350,7 @@ class _MedicationDialogState extends State<MedicationDialog> {
                     stockUnit.text == form.unit) {
                   stockUnit.text = value.unit;
                 }
+                if (value != form) _unlinkCatalog();
                 form = value;
               });
             },
@@ -612,6 +677,7 @@ class _MedicationDialogState extends State<MedicationDialog> {
                       unitsPerDose: doseUnits,
                       form: form,
                       reminderMode: reminderMode,
+                      catalogPresentationId: _catalogSelection?.presentation.id,
                       schedules: schedules,
                     );
                     // Check the shared alarm budget before committing a new schedule.
@@ -836,6 +902,7 @@ class _CatalogSearchDialogState extends State<_CatalogSearchDialog> {
     final entry = selected;
     return AlertDialog(
       backgroundColor: blush,
+      scrollable: true,
       title: const Text('Catálogo de medicamentos'),
       content: SizedBox(
         width: 360,
@@ -844,14 +911,14 @@ class _CatalogSearchDialogState extends State<_CatalogSearchDialog> {
             autofocus: true,
             decoration: const InputDecoration(
                 labelText: 'Nome comercial ou princípio ativo'),
+            key: const ValueKey('catalog-search'),
             onChanged: (v) => setState(() {
               query = v;
               selected = null;
             }),
           ),
           const SizedBox(height: 8),
-          Flexible(
-            child: ListView(shrinkWrap: true, children: [
+          ...[
               if (entry == null)
                 for (final r in results)
                   ListTile(
@@ -874,11 +941,10 @@ class _CatalogSearchDialogState extends State<_CatalogSearchDialog> {
                     padding: EdgeInsets.all(8),
                     child:
                         Text('Nada encontrado. Use o cadastro personalizado.')),
-            ]),
-          ),
+          ],
           const SizedBox(height: 8),
           const Text(
-              'Catálogo inicial. Dose, frequência e duração seguem sua prescrição.',
+              'Catálogo inicial conferido em bulas publicadas pelos fabricantes. Confira a embalagem. Dose, frequência e duração seguem sua prescrição.',
               style: TextStyle(fontSize: 12)),
         ]),
       ),

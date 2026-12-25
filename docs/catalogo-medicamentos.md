@@ -1,16 +1,17 @@
-# Catálogo de medicamentos (etapa 1)
+# Catálogo de medicamentos: etapa inicial conferida
 
-- **Fonte oficial:** Bulário Eletrônico da Anvisa e dados abertos de
-  medicamentos registrados. Não há API estruturada estável para o app, e não
-  fazemos scraping em massa.
-- **Catálogo inicial versionado:** `lib/catalog/medication_catalog.dart`
-  (`medicationCatalogVersion`). Contém poucos medicamentos comuns; nomes,
-  princípios ativos e concentrações devem ser conferidos na bula.
-- **Bula oficial:** o botão abre a consulta do Bulário pelo nome comercial.
-  Nenhum identificador de bula é inventado.
-- **O que é preenchido:** nome, tipo/apresentação e uma observação com
-  princípio ativo e concentração. **Nunca** dose, frequência ou duração:
-  seguem a prescrição e são definidas pelo usuário.
-- **Cadastro personalizado:** continua disponível; o catálogo é opcional.
-- **Próximas etapas:** importar o recorte dos dados abertos (número de
-  registro, fabricante) por script offline, sem consulta em massa ao portal.
+Consulta local e opcional, sem scraping, sem posologia e sem consultas automáticas à internet. **Não** é um recorte de registros Anvisa atualizados: é uma amostra pequena de apresentações confirmadas nas bulas publicadas pelos fabricantes brasileiros em 25/12/2026. Conferir embalagem, apresentação e bula atual no portal oficial antes de usar os dados. A data de leitura das fontes não prova a situação atual do registro/comercialização.
+
+| Produto | Princípio ativo | Apresentação/concentração confirmada | Fonte primária, consultada 25/12/2026 |
+|---|---|---|---|
+| Novalgina | Dipirona monoidratada | comprimido simples 500 mg e 1 g | [Bula Opella, Novalgina comprimidos, seção Apresentações/Composição](https://www.novalgina.com.br/produtos/adulto/1g-comprimido/bula), Registro exibido na bula 1.8620.0018 |
+| Tylenol | Paracetamol | comprimidos revestidos 500 mg e 750 mg | [Página oficial Tylenol 500 mg que indica a bula conjunta](https://www.tylenol.com.br/produtos/adulto/tylenol-multiplas-dores-moderadas-500-mg); [bula oficial 500/750 mg, Apresentações/Composição](https://edit.tylenol.com.br/sites/tylenol_br/files/bula_paciente_tylenol_500mg_e_750_mg.pdf) |
+| Advil | Ibuprofeno | cápsula mole 400 mg | [Bula fabricante Advil, Apresentações/Composição](https://www.advil.com.br/content/dam/cf-consumer-healthcare/advil/pt_BR/pdfs/bula-advil-2025.pdf) |
+
+Excluídos da amostra por falta de verificação individual neste lote: gotas Novalgina/Tylenol, Advil 200 mg, Puran T4, Glifage, Losartana potássica, Amoxil, Losec, Zyrtec, Vitamina D3. Isso não afirma que essas apresentações não existam. Não adicionar novas versões de conhecimento geral; para cada entrada futura conservar fonte oficial vigente, identidade do produto, fabricante quando verificável, apresentação, data da conferência, registro quando realmente confirmado, revisão independente. Se fonte indisponível, remover da lista ou desativá-la; sem inferir pelo princípio ativo.
+
+**Consulta oficial:** [Anvisa – Como acessar o Bulário](https://www.gov.br/anvisa/pt-br/assuntos/medicamentos/bulas-e-rotulos/como-acessar-o-bulario-eletronico) informa que a pesquisa pelo nome pode retornar mais de uma bula. O botão abre somente o [portal de consulta](https://consultas.anvisa.gov.br/#/bulario/) após toque, nunca inventa ID ou garante uma bula específica. Pesquisar o nome do medicamento e comparar apresentação/fabricante da embalagem. Se não abrir, o diálogo informa erro; nenhuma consulta externa automática.
+
+**Persistência:** ID interno estável por apresentação (não é registro Anvisa), opcional `catalogPresentationId` no Medication; a forma e nome são os campos preexistentes. O princípio ativo/concentração/apresentação/URL são obtidos da tabela verificada somente quando ID, nome e forma coincidem. Importar legado, ID desconhecido, objeto malformado ou nome/forma divergentes equivale a personalizado, sem apagar medicamento ou histórico. Versões antigas ignoram esse campo opcional e podem não preservá-lo ao regravar (não inferir pela descrição). Não salvar URL externa fornecida pelo backup. Consulta aparece ao reabrir/editar um vínculo válido. Alterar manualmente nome ou forma, ou desvincular explicitamente, remove o vínculo; não religa automaticamente. Em cadastro novo, troca de apresentação exige confirmação explícita. Não substituir campos de dose, frequência, horários, duração ou observação. Informação de apresentação fica em texto separado, não na prescrição.
+
+**Testes:** pesquisa, allowlist e URI, JSON legado/malformado, restauração do vínculo, alteração/remoção, preservação de campos, confirmação/troca cancelada, cadastro personalizado e viewport 320dp/escala 2x. Ambiente local sem Flutter/Dart, execução de analyze/format/test ainda pendente no CI deste candidato.
