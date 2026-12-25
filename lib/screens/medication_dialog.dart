@@ -209,6 +209,33 @@ class _MedicationDialogState extends State<MedicationDialog> {
     });
   }
 
+  CatalogEntry? catalogEntry;
+
+  /// Preenche só dados cadastrais. Dose, frequência e duração ficam com o
+  /// usuário, conforme a prescrição.
+  Future<void> _pickFromCatalog() async {
+    final picked = await showDialog<(CatalogEntry, CatalogPresentation)>(
+        context: context, builder: (_) => const _CatalogSearchDialog());
+    if (picked == null || !mounted) return;
+    final (entry, presentation) = picked;
+    setState(() {
+      catalogEntry = entry;
+      name.text = entry.commercialName;
+      final newForm = switch (presentation.form) {
+        CatalogForm.tablet => MedicationForm.tablet,
+        CatalogForm.capsule => MedicationForm.capsule,
+        CatalogForm.drops => MedicationForm.drops,
+        CatalogForm.liquid => MedicationForm.liquid,
+      };
+      if (stockRemaining.text.trim().isEmpty && stockUnit.text == form.unit) {
+        stockUnit.text = newForm.unit;
+      }
+      form = newForm;
+      note.text = 'Princípio ativo: ${entry.activeIngredient} · '
+          '${presentation.concentration}';
+    });
+  }
+
   @override
   Widget build(BuildContext context) => AlertDialog(
         backgroundColor: blush,
@@ -218,6 +245,26 @@ class _MedicationDialogState extends State<MedicationDialog> {
         ),
         content: SingleChildScrollView(
             child: Column(mainAxisSize: MainAxisSize.min, children: [
+          if (widget.medication == null) ...[
+            Align(
+              alignment: Alignment.centerLeft,
+              child: TextButton.icon(
+                onPressed: _pickFromCatalog,
+                icon: const Icon(Icons.search),
+                label: const Text('Buscar no catálogo'),
+              ),
+            ),
+            if (catalogEntry != null)
+              Align(
+                alignment: Alignment.centerLeft,
+                child: TextButton.icon(
+                  onPressed: () => launchUrl(catalogEntry!.bulaUri,
+                      mode: LaunchMode.externalApplication),
+                  icon: const Icon(Icons.description_outlined),
+                  label: const Text('Ver bula oficial'),
+                ),
+              ),
+          ],
           TextField(
               controller: name,
               textCapitalization: TextCapitalization.sentences,
@@ -768,6 +815,77 @@ class _IntervalDialogState extends State<_IntervalDialog> {
                 },
           child: const Text('Aplicar horários'),
         ),
+      ],
+    );
+  }
+}
+
+class _CatalogSearchDialog extends StatefulWidget {
+  const _CatalogSearchDialog();
+  @override
+  State<_CatalogSearchDialog> createState() => _CatalogSearchDialogState();
+}
+
+class _CatalogSearchDialogState extends State<_CatalogSearchDialog> {
+  String query = '';
+  CatalogEntry? selected;
+
+  @override
+  Widget build(BuildContext context) {
+    final results = searchMedicationCatalog(query);
+    final entry = selected;
+    return AlertDialog(
+      backgroundColor: blush,
+      title: const Text('Catálogo de medicamentos'),
+      content: SizedBox(
+        width: 360,
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          TextField(
+            autofocus: true,
+            decoration: const InputDecoration(
+                labelText: 'Nome comercial ou princípio ativo'),
+            onChanged: (v) => setState(() {
+              query = v;
+              selected = null;
+            }),
+          ),
+          const SizedBox(height: 8),
+          Flexible(
+            child: ListView(shrinkWrap: true, children: [
+              if (entry == null)
+                for (final r in results)
+                  ListTile(
+                    title: Text(r.commercialName),
+                    subtitle: Text(r.activeIngredient),
+                    onTap: () => setState(() => selected = r),
+                  )
+              else ...[
+                ListTile(
+                    title: Text(entry.commercialName),
+                    subtitle: Text(entry.activeIngredient)),
+                for (final p in entry.presentations)
+                  ListTile(
+                    title: Text(p.label),
+                    onTap: () => Navigator.pop(context, (entry, p)),
+                  ),
+              ],
+              if (entry == null && query.trim().length >= 2 && results.isEmpty)
+                const Padding(
+                    padding: EdgeInsets.all(8),
+                    child:
+                        Text('Nada encontrado. Use o cadastro personalizado.')),
+            ]),
+          ),
+          const SizedBox(height: 8),
+          const Text(
+              'Catálogo inicial. Dose, frequência e duração seguem sua prescrição.',
+              style: TextStyle(fontSize: 12)),
+        ]),
+      ),
+      actions: [
+        TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Cancelar')),
       ],
     );
   }
