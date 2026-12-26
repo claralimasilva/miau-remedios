@@ -5,7 +5,7 @@
 - Nova aba **Canetas**: catálogo de canetas com registro ativo na Anvisa (nome, princípio ativo, apresentação, concentração, registro, fonte e data de consulta), com indicações de diabetes separadas das de controle de peso e botão "Ver bula oficial".
 - Registro das aplicações realizadas (dose informada por você, data, hora e local), sintomas com intensidade, peso, medidas e estoque, com histórico, gráfico de peso e relatório em CSV ou PDF para levar ao médico.
 - Estimativa teórica de exposição, exibida só quando a bula oficial traz os parâmetros; nunca é concentração medida no sangue. O app não calcula doses, escalonamentos nem equivalências.
-- No catálogo, só canetas com bula oficial conferida podem ser escolhidas; as demais aparecem como "Não verificada".
+- No catálogo, só produtos com bula oficial conferida podem ser escolhidos; as demais canetas aparecem como "Não verificada" já no card fechado. Indicações de imprensa ficam como "a confirmar", e a confirmação de cadastro distingue a bula do produto da apresentação CMED.
 - Os dados da aba ficam apenas no aparelho e ainda não entram no backup.
 
 ## [1.0.51] - 2026-12-25

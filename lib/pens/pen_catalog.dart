@@ -44,8 +44,11 @@ enum PenGroup {
   /// Controle de peso informado por reportagem: a confirmar no Bulário.
   weightReported,
 
-  /// Somente diabetes tipo 2.
+  /// Diabetes tipo 2 identificado na bula lida.
   diabetesOnly,
+
+  /// Diabetes tipo 2 informado pela imprensa, sem bula conferida.
+  diabetesReported,
 
   /// Registrada, mas sem indicação identificada.
   unclassified,
@@ -55,7 +58,8 @@ extension PenGroupText on PenGroup {
   String get title => switch (this) {
         PenGroup.weightConfirmed => 'Controle de peso (bula lida)',
         PenGroup.weightReported => 'Controle de peso (a confirmar)',
-        PenGroup.diabetesOnly => 'Diabetes tipo 2',
+        PenGroup.diabetesOnly => 'Diabetes tipo 2 (bula lida)',
+        PenGroup.diabetesReported => 'Diabetes tipo 2 (a confirmar)',
         PenGroup.unclassified => 'Indicação não identificada',
       };
 
@@ -63,11 +67,13 @@ extension PenGroupText on PenGroup {
         PenGroup.weightConfirmed =>
           'A bula profissional do fabricante foi lida e cita controle de peso.',
         PenGroup.weightReported =>
-          'Reportagens que citam a Anvisa informam controle de peso. Confirme no Bulário antes de considerar.',
+          'A imprensa informa controle de peso; não foi confirmado em bula. Consulte o Bulário.',
         PenGroup.diabetesOnly =>
-          'Indicação para diabetes tipo 2. Não é indicação de controle de peso.',
+          'A bula profissional lida cita diabetes tipo 2, sem confirmação de controle de peso nesta classificação.',
+        PenGroup.diabetesReported =>
+          'A imprensa informa diabetes tipo 2; não foi confirmado em bula. Consulte o Bulário.',
         PenGroup.unclassified =>
-          'Registro ativo, mas nenhuma fonte consultada informa a indicação. Não é apresentada como emagrecedora.',
+          'A indicação não está confirmada nas fontes consultadas. Consulte o Bulário.',
       };
 }
 
@@ -166,27 +172,36 @@ class PenProduct {
 
   /// Gate do catálogo: só produto com a bula oficial lida e linkada pode
   /// ter apresentação escolhida. Os demais ficam visíveis e sinalizados.
-  bool get isSelectable =>
-      evidence == PenEvidence.leaflet && leafletUrl != null;
+  bool get isSelectable {
+    final uri = Uri.tryParse(leafletUrl ?? '');
+    return evidence == PenEvidence.leaflet &&
+        uri != null &&
+        uri.scheme == 'https' &&
+        uri.host.isNotEmpty &&
+        uri.userInfo.isEmpty;
+  }
 
   PenGroup get group {
-    if (evidence == PenEvidence.none || indications.isEmpty) {
+    if (indications.isEmpty ||
+        (!isSelectable && evidence != PenEvidence.press)) {
       return PenGroup.unclassified;
     }
     if (hasWeightIndication) {
-      return evidence == PenEvidence.leaflet
-          ? PenGroup.weightConfirmed
-          : PenGroup.weightReported;
+      return isSelectable ? PenGroup.weightConfirmed : PenGroup.weightReported;
     }
-    return PenGroup.diabetesOnly;
+    if (hasDiabetesIndication) {
+      return isSelectable ? PenGroup.diabetesOnly : PenGroup.diabetesReported;
+    }
+    return PenGroup.unclassified;
   }
 
   String get indicationText {
-    if (indications.isEmpty) return 'Indicação não identificada';
-    return [
+    if (group == PenGroup.unclassified) return 'Indicação não identificada';
+    final text = [
       if (hasWeightIndication) 'Controle de peso',
       if (hasDiabetesIndication) 'Diabetes tipo 2',
     ].join(' e ');
+    return isSelectable ? text : '$text (informação da imprensa, a confirmar)';
   }
 
   /// Portal oficial de consulta. Não afirma ter aberto a bula exata:

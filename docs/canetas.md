@@ -4,7 +4,7 @@ Diário local para quem usa canetas injetáveis (semaglutida, liraglutida, tirze
 
 ## O que a aba faz
 
-- **Catálogo** de canetas com registro ativo na Anvisa, agrupado por indicação: controle de peso (bula lida), controle de peso (a confirmar), diabetes tipo 2 e indicação não identificada. Cada produto mostra nome, princípio ativo, apresentação, concentração, registro, fonte e data de consulta, além do botão **Ver bula oficial**.
+- **Catálogo** de canetas com registro ativo na Anvisa, agrupado por indicação: controle de peso (bula lida), controle de peso (a confirmar), diabetes tipo 2 (bula lida), diabetes tipo 2 (a confirmar) e indicação não identificada. Cada produto mostra nome, princípio ativo, apresentação, concentração, registro, fonte e data de consulta, além do botão **Ver bula oficial**.
 - **Cadastro personalizado** para qualquer caneta fora do catálogo.
 - **Aplicações realizadas**: dose prescrita (informada pela pessoa), data, hora e local.
 - **Sintomas** (intensidade 1 a 5), **peso e medidas** e **estoque**.
@@ -29,9 +29,13 @@ Níveis de evidência da indicação:
 | Imprensa | Reportagem que cita a Anvisa. Aparece como "a confirmar no Bulário". |
 | Sem fonte | Indicação não identificada; nunca é apresentada como emagrecedor. |
 
-**Gate do catálogo:** só produtos com a bula oficial lida permitem escolher uma apresentação. Os demais continuam listados como "Não verificada", sem o botão "Usar"; o cadastro personalizado segue disponível. Canetas já salvas no diário e a estimativa não mudam.
+**Gate do catálogo:** só produtos com a bula oficial lida permitem escolher uma apresentação. Os demais continuam listados como "Não verificada" já no card fechado, sem o botão "Usar"; indicações de imprensa ficam sempre como "a confirmar". O cadastro personalizado segue disponível. Os registros e a estimativa não mudam; os rótulos de fonte/indicação no diário também passam a distinguir informação não verificada.
 
 Bulas lidas: Wegovy (EU-PI 12/2025 e FDA 19/03/2026), Poviztra (bula Wegovy 04/05/2026), Saxenda (CCDS v10.0 e EU-PI 22/11/2024), Mounjaro (aprovada em 22/04/2026), Ozempic (EU-PI 12/2025), Extensior (bula Ozempic 17/04/2026) e Victoza (EU-PI 22/11/2024).
+
+## Alcance da conferência por apresentação
+
+As sete bulas profissionais documentadas são fontes de indicação e farmacocinética **por produto**. A lista de apresentações (34 códigos CMED: Mounjaro 12, Poviztra 5, Saxenda 3, Wegovy 5, Extensior 4, Ozempic 4 e Victoza 1) identifica os registros conforme o cruzamento documentado no catálogo. A coluna Fonte de cada apresentação registra CMED de 24/12/2026, não uma bula individual. Não existe nesta revisão um vínculo de cada código CMED à versão individual da bula no Bulário. Em especial, as bulas documentadas de Extensior e Ozempic são de 3 mL; os códigos de 1,5 mL (1176600430016/1176600430032 e 1176600360042/1176600360069) não têm bula individual comprovada por estes links. Não se afirma que essas apresentações estejam inválidas, apenas que a evidência de bula individual não está demonstrada. A seleção é um cadastro de identidade, não validação de dose, indicação individual, equivalência, prescrição ou disponibilidade atual. Confira a embalagem e a bula correspondente no Bulário.
 
 ## Limitações
 

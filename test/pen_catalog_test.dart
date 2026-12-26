@@ -63,8 +63,8 @@ void main() {
       PenIndication.weightControl,
       PenIndication.type2Diabetes,
     });
-    expect(product('Semaclique').group, PenGroup.diabetesOnly);
-    expect(product('Lirux').group, PenGroup.diabetesOnly);
+    expect(product('Semaclique').group, PenGroup.diabetesReported);
+    expect(product('Lirux').group, PenGroup.diabetesReported);
     // Mesmo princípio ativo, indicações diferentes: nada é inferido.
     expect(product('Loryvia').group, PenGroup.unclassified);
     expect(product('Yluméc').group, PenGroup.unclassified);
@@ -75,6 +75,33 @@ void main() {
     expect(ozivy.where((p) => p.hasWeightIndication), hasLength(1));
     expect(ozivy.singleWhere((p) => p.hasWeightIndication).registrationNumber,
         '1.0235.1493');
+  });
+
+  test('só sete produtos selecionáveis; imprensa não aparece como confirmada',
+      () {
+    final selectable = penCatalog.where((p) => p.isSelectable);
+    expect(
+      selectable.map((p) => p.commercialName),
+      unorderedEquals([
+        'Mounjaro',
+        'Poviztra',
+        'Saxenda',
+        'Wegovy',
+        'Extensior',
+        'Ozempic',
+        'Victoza',
+      ]),
+    );
+    for (final p in penCatalog.where((p) => !p.isSelectable)) {
+      expect(p.group, isNot(PenGroup.weightConfirmed), reason: p.id);
+      expect(p.group, isNot(PenGroup.diabetesOnly), reason: p.id);
+      if (p.evidence == PenEvidence.press) {
+        expect(p.indicationText, contains('a confirmar'), reason: p.id);
+        expect(p.group.title, contains('a confirmar'), reason: p.id);
+      } else {
+        expect(p.indicationText, 'Indicação não identificada', reason: p.id);
+      }
+    }
   });
 
   test('catálogo contém registros recentes de 2026 e só registros ativos', () {

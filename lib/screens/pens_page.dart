@@ -1301,12 +1301,29 @@ class _PensPageState extends State<PensPage> {
               expandedCrossAxisAlignment: CrossAxisAlignment.start,
               title: Text(p.commercialName,
                   style: TextStyle(color: ink, fontWeight: FontWeight.w800)),
-              subtitle: Text(
-                  '${p.activeIngredient} · registro ${p.registrationNumber}',
-                  style: TextStyle(color: muted, fontSize: 12)),
+              subtitle: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    '${p.activeIngredient} · registro ${p.registrationNumber}',
+                    style: TextStyle(color: muted, fontSize: 12),
+                  ),
+                  if (!p.isSelectable)
+                    Text(
+                      'Não verificada',
+                      key: ValueKey('unverified-${p.id}'),
+                      style: TextStyle(
+                        color: ink,
+                        fontSize: 12,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                ],
+              ),
               children: [
                 Wrap(spacing: 6, runSpacing: 6, children: [
-                  _badge(p.indicationText, strong: true),
+                  _badge(p.indicationText, strong: p.isSelectable),
                   _badge(switch (p.evidence) {
                     PenEvidence.leaflet => 'Bula lida',
                     PenEvidence.press => 'Imprensa: confirmar no Bulário',
@@ -1372,6 +1389,7 @@ class _PensPageState extends State<PensPage> {
 
   Future<void> _useCatalogPresentation(
       PenProduct product, PenPresentation presentation) async {
+    if (!product.isSelectable) return;
     final ok = await showMiauDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
@@ -1380,6 +1398,7 @@ class _PensPageState extends State<PensPage> {
         content: SingleChildScrollView(
           child: Text(
               '${product.commercialName} · ${presentation.concentration}\n${presentation.cmedDescription}\n\n'
+              'Bula conferida para o produto; apresentação da lista CMED, sem conferência individual no Bulário. '
               'Compare com a embalagem e a prescrição. Isso não define dose nem frequência.',
               style: TextStyle(color: ink)),
         ),

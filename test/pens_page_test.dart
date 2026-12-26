@@ -57,8 +57,9 @@ void main() {
     await mount(tester);
     await openSection(tester, 'Catálogo');
     expect(find.text('Controle de peso (bula lida)'), findsWidgets);
-    expect(find.text('Diabetes tipo 2'), findsWidgets);
-    // Ozempic aparece sob "Diabetes tipo 2", não sob peso.
+    expect(find.text('Diabetes tipo 2 (bula lida)'), findsWidgets);
+    expect(find.text('Diabetes tipo 2 (a confirmar)'), findsWidgets);
+    // Ozempic aparece sob diabetes com bula lida, não sob peso.
     await tester.enterText(
         find.byKey(const ValueKey('pens-search')), 'ozempic');
     await tester.pumpAndSettle();
@@ -104,9 +105,32 @@ void main() {
     await tester.enterText(
         find.byKey(const ValueKey('pens-search')), blocked.registrationNumber);
     await tester.pumpAndSettle();
+    expect(find.byKey(ValueKey('unverified-${blocked.id}')), findsOneWidget);
+    expect(find.text('Não verificada'), findsOneWidget);
     await tester.tap(find.text(blocked.commercialName));
     await tester.pumpAndSettle();
-    expect(find.textContaining('Não verificada'), findsOneWidget);
+    expect(find.textContaining('Indisponível para escolha'), findsOneWidget);
+    expect(find.text('Usar'), findsNothing);
+    expect(find.text('Cadastrar como personalizada'), findsOneWidget);
+  });
+
+  testWidgets('diabetes informado pela imprensa não é categoria confirmada',
+      (tester) async {
+    final blocked = penCatalog.firstWhere((p) =>
+        p.group == PenGroup.diabetesReported && p.presentations.isNotEmpty);
+    await mount(tester);
+    await openSection(tester, 'Catálogo');
+    await tester.enterText(
+        find.byKey(const ValueKey('pens-search')), blocked.registrationNumber);
+    await tester.pumpAndSettle();
+    // O chip confirmado permanece, mas não há uma seção confirmada.
+    expect(find.text('Diabetes tipo 2 (bula lida)'), findsOneWidget);
+    expect(find.text('Diabetes tipo 2 (a confirmar)'), findsWidgets);
+    expect(find.byKey(ValueKey('unverified-${blocked.id}')), findsOneWidget);
+    await tester.tap(find.text(blocked.commercialName));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('informação da imprensa, a confirmar'),
+        findsWidgets);
     expect(find.text('Usar'), findsNothing);
     expect(find.text('Cadastrar como personalizada'), findsOneWidget);
   });
