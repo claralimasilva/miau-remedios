@@ -23,6 +23,11 @@ const penRegistrySearchUrl =
     'https://www.gov.br/anvisa/pt-br/sistemas/consulta-a-registro-de-medicamentos';
 const penBularioUrl = 'https://consultas.anvisa.gov.br/#/bulario/';
 
+/// Apenas pares de IDs de produto/apresentação com evidência individual
+/// documentada da bula oficial. Nenhum par foi comprovado nesta revisão.
+/// Registro CMED, bula de outro volume e link genérico não são equivalentes.
+const _verifiedPresentationIds = <String, Set<String>>{};
+
 enum PenIndication { weightControl, type2Diabetes }
 
 /// Qualidade da fonte da indicação.
@@ -170,9 +175,8 @@ class PenProduct {
   bool get hasDiabetesIndication =>
       indications.contains(PenIndication.type2Diabetes);
 
-  /// Gate do catálogo: só produto com a bula oficial lida e linkada pode
-  /// ter apresentação escolhida. Os demais ficam visíveis e sinalizados.
-  bool get isSelectable {
+  /// Evidência da indicação por produto, não da apresentação individual.
+  bool get hasVerifiedIndication {
     final uri = Uri.tryParse(leafletUrl ?? '');
     return evidence == PenEvidence.leaflet &&
         uri != null &&
@@ -181,16 +185,28 @@ class PenProduct {
         uri.userInfo.isEmpty;
   }
 
+  /// Gate de novos cadastros: exige o par exato e a apresentação do produto.
+  bool canSelectPresentation(PenPresentation presentation) =>
+      hasVerifiedIndication &&
+      presentations.contains(presentation) &&
+      (_verifiedPresentationIds[id]?.contains(presentation.id) ?? false);
+
+  bool get isSelectable => presentations.any(canSelectPresentation);
+
   PenGroup get group {
     if (indications.isEmpty ||
-        (!isSelectable && evidence != PenEvidence.press)) {
+        (!hasVerifiedIndication && evidence != PenEvidence.press)) {
       return PenGroup.unclassified;
     }
     if (hasWeightIndication) {
-      return isSelectable ? PenGroup.weightConfirmed : PenGroup.weightReported;
+      return hasVerifiedIndication
+          ? PenGroup.weightConfirmed
+          : PenGroup.weightReported;
     }
     if (hasDiabetesIndication) {
-      return isSelectable ? PenGroup.diabetesOnly : PenGroup.diabetesReported;
+      return hasVerifiedIndication
+          ? PenGroup.diabetesOnly
+          : PenGroup.diabetesReported;
     }
     return PenGroup.unclassified;
   }
@@ -201,7 +217,9 @@ class PenProduct {
       if (hasWeightIndication) 'Controle de peso',
       if (hasDiabetesIndication) 'Diabetes tipo 2',
     ].join(' e ');
-    return isSelectable ? text : '$text (informação da imprensa, a confirmar)';
+    return hasVerifiedIndication
+        ? text
+        : '$text (informação da imprensa, a confirmar)';
   }
 
   /// Portal oficial de consulta. Não afirma ter aberto a bula exata:

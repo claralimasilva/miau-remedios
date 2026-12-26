@@ -77,11 +77,11 @@ void main() {
         '1.0235.1493');
   });
 
-  test('só sete produtos selecionáveis; imprensa não aparece como confirmada',
+  test('sete fontes por produto, nenhuma apresentação comprovada',
       () {
-    final selectable = penCatalog.where((p) => p.isSelectable);
+    final verified = penCatalog.where((p) => p.hasVerifiedIndication);
     expect(
-      selectable.map((p) => p.commercialName),
+      verified.map((p) => p.commercialName),
       unorderedEquals([
         'Mounjaro',
         'Poviztra',
@@ -92,7 +92,13 @@ void main() {
         'Victoza',
       ]),
     );
-    for (final p in penCatalog.where((p) => !p.isSelectable)) {
+    expect(penCatalog.where((p) => p.isSelectable), isEmpty);
+    for (final p in penCatalog) {
+      for (final pr in p.presentations) {
+        expect(p.canSelectPresentation(pr), isFalse, reason: pr.id);
+      }
+    }
+    for (final p in penCatalog.where((p) => !p.hasVerifiedIndication)) {
       expect(p.group, isNot(PenGroup.weightConfirmed), reason: p.id);
       expect(p.group, isNot(PenGroup.diabetesOnly), reason: p.id);
       if (p.evidence == PenEvidence.press) {
@@ -101,6 +107,23 @@ void main() {
       } else {
         expect(p.indicationText, 'Indicação não identificada', reason: p.id);
       }
+    }
+  });
+
+  test('volumes sem evidência individual não podem ser escolhidos', () {
+    for (final (name, codes) in [
+      ('Extensior', ['1176600430016', '1176600430032']),
+      ('Ozempic', ['1176600360042', '1176600360069']),
+    ]) {
+      final p = product(name);
+      expect(p.hasVerifiedIndication, isTrue);
+      for (final code in codes) {
+        final pr =
+            p.presentations.singleWhere((pr) => pr.registrationCode == code);
+        expect(p.canSelectPresentation(pr), isFalse, reason: code);
+      }
+      expect(p.canSelectPresentation(product('Saxenda').presentations.first),
+          isFalse);
     }
   });
 

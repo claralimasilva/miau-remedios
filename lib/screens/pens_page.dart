@@ -196,7 +196,7 @@ class _PensPageState extends State<PensPage> {
       if (pens.isEmpty)
         const EmptyState(
             text:
-                'Nenhuma caneta cadastrada. Escolha uma apresentação do catálogo ou faça um cadastro personalizado.')
+                'Nenhuma caneta cadastrada. Faça um cadastro personalizado ou escolha uma apresentação verificada, quando disponível.')
       else
         for (final pen in pens) _penCard(pen),
       if (diary.outOfStock.isNotEmpty)
@@ -1261,6 +1261,7 @@ class _PensPageState extends State<PensPage> {
       const SizedBox(height: 8),
       Text(
           'Registros ativos conferidos em $penCatalogConsultedOn nos dados abertos e na lista CMED da Anvisa. '
+          'A seleção depende de evidência de cada apresentação. Enquanto não verificada, use o cadastro personalizado. '
           'Confirme sempre a bula no Bulário e a embalagem. Esta lista não é recomendação nem comparação.',
           style: TextStyle(color: muted, fontSize: 11)),
       const SizedBox(height: 12),
@@ -1309,7 +1310,8 @@ class _PensPageState extends State<PensPage> {
                     '${p.activeIngredient} · registro ${p.registrationNumber}',
                     style: TextStyle(color: muted, fontSize: 12),
                   ),
-                  if (!p.isSelectable)
+                  if (p.presentations.isEmpty ||
+                      p.presentations.any((pr) => !p.canSelectPresentation(pr)))
                     Text(
                       'Não verificada',
                       key: ValueKey('unverified-${p.id}'),
@@ -1323,7 +1325,7 @@ class _PensPageState extends State<PensPage> {
               ),
               children: [
                 Wrap(spacing: 6, runSpacing: 6, children: [
-                  _badge(p.indicationText, strong: p.isSelectable),
+                  _badge(p.indicationText, strong: p.hasVerifiedIndication),
                   _badge(switch (p.evidence) {
                     PenEvidence.leaflet => 'Bula lida',
                     PenEvidence.press => 'Imprensa: confirmar no Bulário',
@@ -1348,7 +1350,7 @@ class _PensPageState extends State<PensPage> {
                   Padding(
                     padding: const EdgeInsets.only(top: 4),
                     child: Text(
-                        'Não verificada: sem bula oficial conferida. Indisponível para escolha no catálogo.',
+                        'Não verificada: falta comprovação da bula oficial para cada apresentação. Indisponível para escolha no catálogo.',
                         style: TextStyle(
                             color: ink,
                             fontSize: 12,
@@ -1365,16 +1367,18 @@ class _PensPageState extends State<PensPage> {
                             : pr.concentration,
                         style:
                             TextStyle(color: ink, fontWeight: FontWeight.w700)),
-                    subtitle: Text(pr.cmedDescription,
+                    subtitle: Text(
+                        '${pr.cmedDescription}\n${p.canSelectPresentation(pr) ? 'Apresentação verificada' : 'Apresentação não verificada'}',
                         style: TextStyle(color: muted, fontSize: 11)),
-                    trailing: p.isSelectable
+                    trailing: p.canSelectPresentation(pr)
                         ? TextButton(
                             onPressed: () => _useCatalogPresentation(p, pr),
                             child: const Text('Usar'),
                           )
                         : null,
                   ),
-                if (p.presentations.isEmpty || !p.isSelectable)
+                if (p.presentations.isEmpty ||
+                    p.presentations.any((pr) => !p.canSelectPresentation(pr)))
                   TextButton.icon(
                     onPressed: () => _addCustomPen(
                         name: p.commercialName, ingredient: p.activeIngredient),
@@ -1389,7 +1393,7 @@ class _PensPageState extends State<PensPage> {
 
   Future<void> _useCatalogPresentation(
       PenProduct product, PenPresentation presentation) async {
-    if (!product.isSelectable) return;
+    if (!product.canSelectPresentation(presentation)) return;
     final ok = await showMiauDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
@@ -1398,7 +1402,7 @@ class _PensPageState extends State<PensPage> {
         content: SingleChildScrollView(
           child: Text(
               '${product.commercialName} · ${presentation.concentration}\n${presentation.cmedDescription}\n\n'
-              'Bula conferida para o produto; apresentação da lista CMED, sem conferência individual no Bulário. '
+              'Apresentação vinculada à evidência de bula oficial documentada. '
               'Compare com a embalagem e a prescrição. Isso não define dose nem frequência.',
               style: TextStyle(color: ink)),
         ),
@@ -1414,7 +1418,7 @@ class _PensPageState extends State<PensPage> {
         ],
       ),
     );
-    if (ok != true) return;
+    if (ok != true || !product.canSelectPresentation(presentation)) return;
     await _guarded(() async {
       await diary.addPen(
           catalogProductId: product.id, catalogPresentationId: presentation.id);

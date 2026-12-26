@@ -48,7 +48,7 @@ void main() {
     expect(find.textContaining('não sugere ajustes ou trocas'), findsOneWidget);
     expect(
         find.text(
-            'Nenhuma caneta cadastrada. Escolha uma apresentação do catálogo ou faça um cadastro personalizado.'),
+            'Nenhuma caneta cadastrada. Faça um cadastro personalizado ou escolha uma apresentação verificada, quando disponível.'),
         findsOneWidget);
   });
 
@@ -93,14 +93,14 @@ void main() {
     expect(find.textContaining(penCatalogConsultedOn), findsWidgets);
   });
 
-  testWidgets('gate: só produto com bula oficial conferida pode ser escolhido',
+  testWidgets('gate: bula por produto não libera apresentação individual',
       (tester) async {
     for (final p in penCatalog) {
-      expect(p.isSelectable, p.evidence == PenEvidence.leaflet, reason: p.id);
+      expect(p.isSelectable, isFalse, reason: p.id);
     }
-    final blocked = penCatalog
-        .firstWhere((p) => !p.isSelectable && p.presentations.isNotEmpty);
-    await mount(tester);
+    final blocked =
+        penCatalog.firstWhere((p) => p.commercialName == 'Saxenda');
+    final diary = await mount(tester);
     await openSection(tester, 'Catálogo');
     await tester.enterText(
         find.byKey(const ValueKey('pens-search')), blocked.registrationNumber);
@@ -111,7 +111,20 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.textContaining('Indisponível para escolha'), findsOneWidget);
     expect(find.text('Usar'), findsNothing);
-    expect(find.text('Cadastrar como personalizada'), findsOneWidget);
+    expect(find.textContaining('Apresentação não verificada'), findsWidgets);
+    final custom = find.text('Cadastrar como personalizada');
+    expect(custom, findsOneWidget);
+    await tester.ensureVisible(custom);
+    await tester.tap(custom);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('custom-name')), findsOneWidget);
+    expect(find.textContaining('A estimativa teórica não é gerada'),
+        findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('custom-save')));
+    await tester.pumpAndSettle();
+    expect(diary.pens.single.selection, isNull);
+    expect(diary.applications, isEmpty);
+    expect(find.textContaining('ESTIMATIVA TEÓRICA'), findsNothing);
   });
 
   testWidgets('diabetes informado pela imprensa não é categoria confirmada',
@@ -136,25 +149,14 @@ void main() {
   });
 
   testWidgets(
-      'fluxo: escolher apresentação, registrar aplicação, sintoma e peso',
+      'diário legado: registrar aplicação, sintoma e peso sem perder dados',
       (tester) async {
     final diary = await mount(tester);
-    await openSection(tester, 'Catálogo');
     final saxenda = penCatalog.firstWhere((p) => p.commercialName == 'Saxenda');
-    await tester.enterText(
-        find.byKey(const ValueKey('pens-search')), 'saxenda');
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Saxenda'));
-    await tester.pumpAndSettle();
-    final use = find.descendant(
-        of: find
-            .byKey(ValueKey('presentation-${saxenda.presentations.first.id}')),
-        matching: find.text('Usar'));
-    await tester.ensureVisible(use);
-    await tester.tap(use);
-    await tester.pumpAndSettle();
-    expect(find.text('Usar esta apresentação?'), findsOneWidget);
-    await tester.tap(find.byKey(const ValueKey('pens-confirm-use')));
+    // Fixture de cadastro legado, não passa pela escolha do catálogo.
+    await diary.addPen(
+        catalogProductId: saxenda.id,
+        catalogPresentationId: saxenda.presentations.first.id);
     await tester.pumpAndSettle();
     expect(diary.pens, hasLength(1));
     expect(diary.pens.single.selection?.product.commercialName, 'Saxenda');
