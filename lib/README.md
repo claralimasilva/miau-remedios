@@ -10,6 +10,7 @@
 | `screens/medication_dialog.dart`, `screens/schedule_editor.dart` | Lista, cadastro e editor de frequência com prévia |
 | `notifications/notification_service.dart` | Notificações, adiamento, reconciliação de alarmes por diferença |
 | `mascot/` | Mascote, catálogo e loja |
+| `pens/` | Aba Canetas: catálogo, diário local, estimativa teórica e relatório (veja `docs/canetas.md`) |
 | `app_update_service.dart` | Atualização pelo GitHub Releases |
 
 Bibliotecas independentes, testáveis sem Flutter UI:

@@ -25,6 +25,12 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'app_update_service.dart';
 import 'catalog/medication_catalog.dart';
+import 'pens/line_chart.dart';
+import 'pens/pen_catalog.dart';
+import 'pens/pen_models.dart';
+import 'pens/pen_report.dart';
+import 'pens/pen_store.dart';
+import 'pens/pk_estimate.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'models/medication_form_kind.dart';
 import 'package:intl/intl.dart';
@@ -40,6 +46,7 @@ part 'store/medication_store.dart';
 part 'reports/history_export.dart';
 part 'screens/medication_dialog.dart';
 part 'screens/schedule_editor.dart';
+part 'screens/pens_page.dart';
 part 'mascot/cat_painter.dart';
 part 'mascot/shop.dart';
 
@@ -430,7 +437,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         final page = switch (tab) {
           0 => _home(),
           1 => MedicationList(onAdd: _addMedication),
-          _ => _history(),
+          2 => _history(),
+          _ => const PensPage(),
         };
         return Scaffold(
           body: SafeArea(
@@ -481,6 +489,10 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                   icon: Icon(Icons.calendar_month_outlined),
                   selectedIcon: Icon(Icons.calendar_month),
                   label: 'Histórico'),
+              NavigationDestination(
+                  icon: Icon(Icons.vaccines_outlined),
+                  selectedIcon: Icon(Icons.vaccines),
+                  label: 'Canetas'),
             ],
           ),
         );
