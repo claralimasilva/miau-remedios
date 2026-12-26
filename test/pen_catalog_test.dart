@@ -77,8 +77,7 @@ void main() {
         '1.0235.1493');
   });
 
-  test('sete fontes por produto, nenhuma apresentação comprovada',
-      () {
+  test('sete fontes por produto, nenhuma apresentação comprovada', () {
     final verified = penCatalog.where((p) => p.hasVerifiedIndication);
     expect(
       verified.map((p) => p.commercialName),

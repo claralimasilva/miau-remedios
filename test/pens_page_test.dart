@@ -98,8 +98,7 @@ void main() {
     for (final p in penCatalog) {
       expect(p.isSelectable, isFalse, reason: p.id);
     }
-    final blocked =
-        penCatalog.firstWhere((p) => p.commercialName == 'Saxenda');
+    final blocked = penCatalog.firstWhere((p) => p.commercialName == 'Saxenda');
     final diary = await mount(tester);
     await openSection(tester, 'Catálogo');
     await tester.enterText(
