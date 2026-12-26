@@ -95,10 +95,9 @@ void main() {
 
   testWidgets('gate: bula por produto não libera apresentação individual',
       (tester) async {
-    for (final p in penCatalog) {
-      expect(p.isSelectable, isFalse, reason: p.id);
-    }
-    final blocked = penCatalog.firstWhere((p) => p.commercialName == 'Saxenda');
+    final blocked = penCatalog.firstWhere((p) => p.commercialName == 'Ozempic');
+    expect(blocked.hasVerifiedIndication, isTrue);
+    expect(blocked.isSelectable, isFalse);
     final diary = await mount(tester);
     await openSection(tester, 'Catálogo');
     await tester.enterText(
@@ -129,6 +128,47 @@ void main() {
     expect(diary.pens.single.selection, isNull);
     expect(diary.applications, isEmpty);
     expect(find.textContaining('ESTIMATIVA TEÓRICA'), findsNothing);
+  });
+
+  testWidgets('Saxenda: só embalagem de três sistemas pode ser cadastrada',
+      (tester) async {
+    final diary = await mount(tester);
+    final p = penCatalog.firstWhere((p) => p.commercialName == 'Saxenda');
+    await openSection(tester, 'Catálogo');
+    await tester.enterText(
+        find.byKey(const ValueKey('pens-search')), p.registrationNumber);
+    await tester.pumpAndSettle();
+    expect(find.text('Apresentações não verificadas'), findsOneWidget);
+    await tester.tap(find.text(p.commercialName));
+    await tester.pumpAndSettle();
+    expect(find.text('Usar'), findsOneWidget);
+    for (final code in ['1176600320016', '1176600320032']) {
+      final blocked = find.byKey(ValueKey('presentation-p$code'));
+      expect(find.descendant(of: blocked, matching: find.text('Usar')),
+          findsNothing);
+      expect(
+          find.descendant(
+              of: blocked,
+              matching: find.textContaining('Apresentação não verificada')),
+          findsOneWidget);
+    }
+    final allowed = find.descendant(
+        of: find.byKey(const ValueKey('presentation-p1176600320024')),
+        matching: find.text('Usar'));
+    await tester.ensureVisible(allowed);
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(allowed.hitTestable(), 120,
+        scrollable: find.byType(Scrollable).first);
+    await tester.pumpAndSettle();
+    expect(allowed.hitTestable(), findsOneWidget);
+    await tester.tap(allowed.hitTestable());
+    await tester.pumpAndSettle();
+    expect(find.text('Usar esta apresentação?'), findsOneWidget);
+    expect(diary.pens, isEmpty);
+    await tester.tap(find.byKey(const ValueKey('pens-confirm-use')));
+    await tester.pumpAndSettle();
+    expect(diary.pens.single.selection?.presentation.id, 'p1176600320024');
+    expect(diary.applications, isEmpty);
   });
 
   testWidgets('diabetes informado pela imprensa não é categoria confirmada',

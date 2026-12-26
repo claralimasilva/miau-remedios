@@ -1313,7 +1313,9 @@ class _PensPageState extends State<PensPage> {
                   if (p.presentations.isEmpty ||
                       p.presentations.any((pr) => !p.canSelectPresentation(pr)))
                     Text(
-                      'Não verificada',
+                      p.isSelectable
+                          ? 'Apresentações não verificadas'
+                          : 'Não verificada',
                       key: ValueKey('unverified-${p.id}'),
                       style: TextStyle(
                         color: ink,
@@ -1402,7 +1404,7 @@ class _PensPageState extends State<PensPage> {
         content: SingleChildScrollView(
           child: Text(
               '${product.commercialName} · ${presentation.concentration}\n${presentation.cmedDescription}\n\n'
-              'Apresentação vinculada à evidência de bula oficial documentada. '
+              'Apresentação comercial correspondente à bula oficial documentada. '
               'Compare com a embalagem e a prescrição. Isso não define dose nem frequência.',
               style: TextStyle(color: ink)),
         ),

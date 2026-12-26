@@ -77,7 +77,7 @@ void main() {
         '1.0235.1493');
   });
 
-  test('sete fontes por produto, nenhuma apresentação comprovada', () {
+  test('sete fontes por produto, apenas seis apresentações comprovadas', () {
     final verified = penCatalog.where((p) => p.hasVerifiedIndication);
     expect(
       verified.map((p) => p.commercialName),
@@ -91,12 +91,35 @@ void main() {
         'Victoza',
       ]),
     );
-    expect(penCatalog.where((p) => p.isSelectable), isEmpty);
+    const expected = <String, Set<String>>{
+      'saxenda-117660032': {'p1176600320024'},
+      'wegovy-117660039': {
+        'p1176600390022',
+        'p1176600390049',
+        'p1176600390065',
+        'p1176600390081',
+        'p1176600390103',
+      },
+    };
+    final selectable = <String>{};
     for (final p in penCatalog) {
+      expect(p.isSelectable, expected.containsKey(p.id), reason: p.id);
       for (final pr in p.presentations) {
-        expect(p.canSelectPresentation(pr), isFalse, reason: pr.id);
+        final allowed = expected[p.id]?.contains(pr.id) ?? false;
+        expect(p.canSelectPresentation(pr), allowed, reason: pr.id);
+        if (p.canSelectPresentation(pr)) selectable.add(pr.id);
       }
     }
+    expect(selectable, unorderedEquals(expected.values.expand((ids) => ids)));
+    expect(selectable, hasLength(6));
+    final saxenda = product('Saxenda');
+    for (final code in ['1176600320016', '1176600320032']) {
+      final pr =
+          saxenda.presentations.singleWhere((p) => p.registrationCode == code);
+      expect(saxenda.canSelectPresentation(pr), isFalse);
+    }
+    expect(saxenda.canSelectPresentation(product('Wegovy').presentations.first),
+        isFalse);
     for (final p in penCatalog.where((p) => !p.hasVerifiedIndication)) {
       expect(p.group, isNot(PenGroup.weightConfirmed), reason: p.id);
       expect(p.group, isNot(PenGroup.diabetesOnly), reason: p.id);

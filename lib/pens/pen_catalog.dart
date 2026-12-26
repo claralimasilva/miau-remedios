@@ -24,9 +24,19 @@ const penRegistrySearchUrl =
 const penBularioUrl = 'https://consultas.anvisa.gov.br/#/bulario/';
 
 /// Apenas pares de IDs de produto/apresentação com evidência individual
-/// documentada da bula oficial. Nenhum par foi comprovado nesta revisão.
-/// Registro CMED, bula de outro volume e link genérico não são equivalentes.
-const _verifiedPresentationIds = <String, Set<String>>{};
+/// documentada da bula oficial, conforme a correspondência comercial
+/// registrada em docs/canetas.md. Não é um código CMED impresso na bula.
+/// Registro CMED sozinho, bula de outro volume e link genérico não bastam.
+const _verifiedPresentationIds = <String, Set<String>>{
+  'saxenda-117660032': {'p1176600320024'},
+  'wegovy-117660039': {
+    'p1176600390022',
+    'p1176600390049',
+    'p1176600390065',
+    'p1176600390081',
+    'p1176600390103',
+  },
+};
 
 enum PenIndication { weightControl, type2Diabetes }
 
