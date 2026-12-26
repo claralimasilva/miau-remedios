@@ -114,7 +114,12 @@ void main() {
     final custom = find.text('Cadastrar como personalizada');
     expect(custom, findsOneWidget);
     await tester.ensureVisible(custom);
-    await tester.tap(custom);
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(custom.hitTestable(), 120,
+        scrollable: find.byType(Scrollable).first);
+    await tester.pumpAndSettle();
+    expect(custom.hitTestable(), findsOneWidget);
+    await tester.tap(custom.hitTestable());
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('custom-name')), findsOneWidget);
     expect(find.textContaining('A estimativa teórica não é gerada'),
