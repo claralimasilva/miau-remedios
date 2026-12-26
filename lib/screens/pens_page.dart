@@ -1327,6 +1327,16 @@ class _PensPageState extends State<PensPage> {
                         'Ainda sem apresentação na lista CMED. Confira no Bulário ou use o cadastro personalizado.',
                         style: TextStyle(color: muted, fontSize: 12)),
                   ),
+                if (!p.isSelectable)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 4),
+                    child: Text(
+                        'Não verificada: sem bula oficial conferida. Indisponível para escolha no catálogo.',
+                        style: TextStyle(
+                            color: ink,
+                            fontSize: 12,
+                            fontWeight: FontWeight.w700)),
+                  ),
                 for (final pr in p.presentations)
                   ListTile(
                     key: ValueKey('presentation-${pr.id}'),
@@ -1340,12 +1350,14 @@ class _PensPageState extends State<PensPage> {
                             TextStyle(color: ink, fontWeight: FontWeight.w700)),
                     subtitle: Text(pr.cmedDescription,
                         style: TextStyle(color: muted, fontSize: 11)),
-                    trailing: TextButton(
-                      onPressed: () => _useCatalogPresentation(p, pr),
-                      child: const Text('Usar'),
-                    ),
+                    trailing: p.isSelectable
+                        ? TextButton(
+                            onPressed: () => _useCatalogPresentation(p, pr),
+                            child: const Text('Usar'),
+                          )
+                        : null,
                   ),
-                if (p.presentations.isEmpty)
+                if (p.presentations.isEmpty || !p.isSelectable)
                   TextButton.icon(
                     onPressed: () => _addCustomPen(
                         name: p.commercialName, ingredient: p.activeIngredient),

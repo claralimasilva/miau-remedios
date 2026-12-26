@@ -29,6 +29,8 @@ Níveis de evidência da indicação:
 | Imprensa | Reportagem que cita a Anvisa. Aparece como "a confirmar no Bulário". |
 | Sem fonte | Indicação não identificada; nunca é apresentada como emagrecedor. |
 
+**Gate do catálogo:** só produtos com a bula oficial lida permitem escolher uma apresentação. Os demais continuam listados como "Não verificada", sem o botão "Usar"; o cadastro personalizado segue disponível. Canetas já salvas no diário e a estimativa não mudam.
+
 Bulas lidas: Wegovy (EU-PI 12/2025 e FDA 19/03/2026), Poviztra (bula Wegovy 04/05/2026), Saxenda (CCDS v10.0 e EU-PI 22/11/2024), Mounjaro (aprovada em 22/04/2026), Ozempic (EU-PI 12/2025), Extensior (bula Ozempic 17/04/2026) e Victoza (EU-PI 22/11/2024).
 
 ## Limitações

@@ -164,6 +164,11 @@ class PenProduct {
   bool get hasDiabetesIndication =>
       indications.contains(PenIndication.type2Diabetes);
 
+  /// Gate do catálogo: só produto com a bula oficial lida e linkada pode
+  /// ter apresentação escolhida. Os demais ficam visíveis e sinalizados.
+  bool get isSelectable =>
+      evidence == PenEvidence.leaflet && leafletUrl != null;
+
   PenGroup get group {
     if (evidence == PenEvidence.none || indications.isEmpty) {
       return PenGroup.unclassified;

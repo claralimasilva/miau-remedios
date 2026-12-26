@@ -92,6 +92,25 @@ void main() {
     expect(find.textContaining(penCatalogConsultedOn), findsWidgets);
   });
 
+  testWidgets('gate: só produto com bula oficial conferida pode ser escolhido',
+      (tester) async {
+    for (final p in penCatalog) {
+      expect(p.isSelectable, p.evidence == PenEvidence.leaflet, reason: p.id);
+    }
+    final blocked = penCatalog
+        .firstWhere((p) => !p.isSelectable && p.presentations.isNotEmpty);
+    await mount(tester);
+    await openSection(tester, 'Catálogo');
+    await tester.enterText(
+        find.byKey(const ValueKey('pens-search')), blocked.registrationNumber);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text(blocked.commercialName));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Não verificada'), findsOneWidget);
+    expect(find.text('Usar'), findsNothing);
+    expect(find.text('Cadastrar como personalizada'), findsOneWidget);
+  });
+
   testWidgets(
       'fluxo: escolher apresentação, registrar aplicação, sintoma e peso',
       (tester) async {
