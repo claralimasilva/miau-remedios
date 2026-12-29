@@ -688,7 +688,8 @@ class _PensPageState extends State<PensPage> {
           'um ponto de referência hipotético, não após uma aplicação real.',
           style: TextStyle(color: muted, fontSize: 12),
         ),
-        graph(points, 'Ilustração genérica de meia-vida de ${pen.name}', 'half-life'),
+        graph(points, 'Ilustração genérica de meia-vida de ${pen.name}',
+            'half-life'),
       ],
       Text(
         'Escala relativa de 0 a 1 · meia-vida informada na bula: '
