@@ -210,7 +210,8 @@ void main() {
     };
     for (final entry in pairs.entries) {
       final found = searchPenCatalog('Mounjaro ${entry.key}').single;
-      final pr = matchingPenPresentations(found, 'Mounjaro ${entry.key}').single;
+      final pr =
+          matchingPenPresentations(found, 'Mounjaro ${entry.key}').single;
       expect(found.id, p.id);
       expect(pr.id, entry.value.$1);
       expect(pr.concentration, entry.value.$2);

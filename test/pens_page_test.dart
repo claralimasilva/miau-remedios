@@ -136,7 +136,8 @@ void main() {
     expect(find.textContaining('SIMULAÇÃO ILUSTRATIVA'), findsNothing);
   });
 
-  testWidgets('Mounjaro: busca por apresentação, salva sem aplicação e registra data',
+  testWidgets(
+      'Mounjaro: busca por apresentação, salva sem aplicação e registra data',
       (tester) async {
     final diary = await mount(tester);
     await diary.addPen(customName: 'Caneta de teste anterior');
@@ -148,14 +149,19 @@ void main() {
     await tester.pumpAndSettle();
     final ten = find.byKey(const ValueKey('presentation-p1126002020081'));
     expect(ten, findsOneWidget);
-    expect(find.descendant(of: ten, matching: find.text('10 mg por caneta (0,5 mL)')),
+    expect(
+        find.descendant(
+            of: ten, matching: find.text('10 mg por caneta (0,5 mL)')),
         findsOneWidget);
-    expect(find.byKey(const ValueKey('presentation-p1126002020047')), findsNothing);
+    expect(find.byKey(const ValueKey('presentation-p1126002020047')),
+        findsNothing);
     await tester.enterText(search, 'Mounjaro 7,5');
     await tester.pumpAndSettle();
     final selected = find.byKey(const ValueKey('presentation-p1126002020063'));
     expect(selected, findsOneWidget);
-    expect(find.descendant(of: selected, matching: find.text('7,5 mg por caneta (0,5 mL)')),
+    expect(
+        find.descendant(
+            of: selected, matching: find.text('7,5 mg por caneta (0,5 mL)')),
         findsOneWidget);
     expect(ten, findsNothing);
     final use = find.descendant(of: selected, matching: find.text('Usar'));
@@ -179,14 +185,22 @@ void main() {
     await tester.pumpAndSettle();
     final dateTile = find.byKey(const ValueKey('app-date-time'));
     expect(dateTile, findsOneWidget);
-    expect(tester.widget<TextField>(find.byKey(const ValueKey('app-dose'))).controller!.text, isEmpty);
+    expect(
+        tester
+            .widget<TextField>(find.byKey(const ValueKey('app-dose')))
+            .controller!
+            .text,
+        isEmpty);
     await tester.tap(dateTile);
     await tester.pumpAndSettle();
-    await tester.tap(find.descendant(of: find.byType(DatePickerDialog), matching: find.text('24')));
+    await tester.tap(find.descendant(
+        of: find.byType(DatePickerDialog), matching: find.text('24')));
     await tester.pumpAndSettle();
-    await tester.tap(find.descendant(of: find.byType(DatePickerDialog), matching: find.text('OK')));
+    await tester.tap(find.descendant(
+        of: find.byType(DatePickerDialog), matching: find.text('OK')));
     await tester.pumpAndSettle();
-    await tester.tap(find.descendant(of: find.byType(TimePickerDialog), matching: find.text('OK')));
+    await tester.tap(find.descendant(
+        of: find.byType(TimePickerDialog), matching: find.text('OK')));
     await tester.pumpAndSettle();
     expect(find.text('24/12/2026 12:00'), findsOneWidget);
     await tester.enterText(find.byKey(const ValueKey('app-dose')), '7,5');
@@ -198,23 +212,29 @@ void main() {
     expect(diary.pens.first.stock, isNull);
   });
 
-  testWidgets('Mounjaro concentração explícita permite só cadastro manual do 2-pack',
+  testWidgets(
+      'Mounjaro concentração explícita permite só cadastro manual do 2-pack',
       (tester) async {
     final diary = await mount(tester);
     await openSection(tester, 'Catálogo');
-    await tester.enterText(find.byKey(const ValueKey('pens-search')), 'Mounjaro 10 mg/mL');
+    await tester.enterText(
+        find.byKey(const ValueKey('pens-search')), 'Mounjaro 10 mg/mL');
     await tester.pumpAndSettle();
     await tester.tap(find.text('Mounjaro'));
     await tester.pumpAndSettle();
-    final unverified = find.byKey(const ValueKey('presentation-p1126002020039'));
+    final unverified =
+        find.byKey(const ValueKey('presentation-p1126002020039'));
     expect(unverified, findsOneWidget);
-    expect(find.descendant(of: unverified, matching: find.text('Usar')), findsNothing);
-    final manual = find.descendant(of: unverified, matching: find.byTooltip('Cadastrar manualmente'));
+    expect(find.descendant(of: unverified, matching: find.text('Usar')),
+        findsNothing);
+    final manual = find.descendant(
+        of: unverified, matching: find.byTooltip('Cadastrar manualmente'));
     await tester.ensureVisible(manual);
     await tester.pumpAndSettle();
     await tester.tap(manual);
     await tester.pumpAndSettle();
-    final draft = tester.widget<TextField>(find.byKey(const ValueKey('custom-presentation')));
+    final draft = tester
+        .widget<TextField>(find.byKey(const ValueKey('custom-presentation')));
     expect(draft.controller!.text, contains('10 MG/ML'));
     expect(draft.controller!.text, contains('CT 2'));
     await tester.tap(find.byKey(const ValueKey('custom-save')));

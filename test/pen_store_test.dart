@@ -429,13 +429,17 @@ void main() {
     expect(a.stock, isNull);
     expect(b.stock, isNull);
     await expectLater(
-        s.addPen(catalogProductId: 'mounjaro-112600202',
+        s.addPen(
+            catalogProductId: 'mounjaro-112600202',
             catalogPresentationId: 'p1126002020055'),
         throwsArgumentError);
     await s.setStock(a.id, 2, StockUnit.applications);
     final at = _now.subtract(const Duration(days: 3, hours: 1));
     await s.addApplication(
-      penId: a.id, at: at, doseAmount: 7.5, doseUnit: 'mg',
+      penId: a.id,
+      at: at,
+      doseAmount: 7.5,
+      doseUnit: 'mg',
       site: InjectionSite.abdomen,
     );
     final restored = newStore();

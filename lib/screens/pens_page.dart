@@ -1566,123 +1566,124 @@ class _PensPageState extends State<PensPage> {
   Widget _productCard(PenProduct p) {
     final visiblePresentations = matchingPenPresentations(p, _query);
     return Padding(
-        key: ValueKey('product-${p.id}'),
-        padding: const EdgeInsets.only(bottom: 10),
-        child: Material(
-          color: surfaceColor,
-          borderRadius: BorderRadius.circular(20),
-          clipBehavior: Clip.antiAlias,
-          child: Theme(
-            data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
-            child: ExpansionTile(
-              tilePadding: const EdgeInsets.symmetric(horizontal: 16),
-              childrenPadding: const EdgeInsets.fromLTRB(16, 0, 16, 14),
-              expandedCrossAxisAlignment: CrossAxisAlignment.start,
-              title: Text(p.commercialName,
-                  style: TextStyle(color: ink, fontWeight: FontWeight.w800)),
-              subtitle: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    '${p.activeIngredient} · registro ${p.registrationNumber}',
-                    style: TextStyle(color: muted, fontSize: 12),
-                  ),
-                  if (visiblePresentations.isEmpty ||
-                      visiblePresentations.any((pr) => !p.canSelectPresentation(pr)))
-                    Text(
-                      p.isSelectable
-                          ? 'Apresentações não verificadas'
-                          : 'Não verificada',
-                      key: ValueKey('unverified-${p.id}'),
-                      style: TextStyle(
-                        color: ink,
-                        fontSize: 12,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                ],
-              ),
+      key: ValueKey('product-${p.id}'),
+      padding: const EdgeInsets.only(bottom: 10),
+      child: Material(
+        color: surfaceColor,
+        borderRadius: BorderRadius.circular(20),
+        clipBehavior: Clip.antiAlias,
+        child: Theme(
+          data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
+          child: ExpansionTile(
+            tilePadding: const EdgeInsets.symmetric(horizontal: 16),
+            childrenPadding: const EdgeInsets.fromLTRB(16, 0, 16, 14),
+            expandedCrossAxisAlignment: CrossAxisAlignment.start,
+            title: Text(p.commercialName,
+                style: TextStyle(color: ink, fontWeight: FontWeight.w800)),
+            subtitle: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Wrap(spacing: 6, runSpacing: 6, children: [
-                  _badge(p.indicationText, strong: p.hasVerifiedIndication),
-                  _badge(switch (p.evidence) {
-                    PenEvidence.leaflet => 'Bula lida',
-                    PenEvidence.press => 'Imprensa: confirmar no Bulário',
-                    PenEvidence.none => 'Sem fonte da indicação',
-                  }),
-                ]),
-                const SizedBox(height: 8),
-                ..._productFacts(p),
-                const SizedBox(height: 6),
-                Wrap(spacing: 8, runSpacing: 8, children: _leafletButtons(p)),
-                const SizedBox(height: 10),
-                Text('Apresentações (lista CMED)',
-                    style: TextStyle(color: ink, fontWeight: FontWeight.w800)),
-                if (visiblePresentations.isEmpty)
-                  Padding(
-                    padding: const EdgeInsets.only(top: 4),
-                    child: Text(
-                        'Ainda sem apresentação na lista CMED. Confira no Bulário ou use o cadastro personalizado.',
-                        style: TextStyle(color: muted, fontSize: 12)),
-                  ),
-                if (!p.isSelectable)
-                  Padding(
-                    padding: const EdgeInsets.only(top: 4),
-                    child: Text(
-                        'Não verificada: falta comprovação da bula oficial para cada apresentação. Indisponível para escolha no catálogo.',
-                        style: TextStyle(
-                            color: ink,
-                            fontSize: 12,
-                            fontWeight: FontWeight.w700)),
-                  ),
-                for (final pr in visiblePresentations)
-                  ListTile(
-                    key: ValueKey('presentation-${pr.id}'),
-                    dense: true,
-                    contentPadding: EdgeInsets.zero,
-                    title: Text(
-                        pr.displayTitle,
-                        style:
-                            TextStyle(color: ink, fontWeight: FontWeight.w700)),
-                    subtitle: Text(
-                        '${pr.mounjaroStrength == null ? pr.cmedDescription : 'Concentração: ${pr.concentration} · 4 canetas\n${pr.cmedDescription}'}\n${p.canSelectPresentation(pr) ? 'Apresentação verificada' : 'Apresentação não verificada · cadastro manual'}',
-                        style: TextStyle(color: muted, fontSize: 11)),
-                    trailing: p.canSelectPresentation(pr)
-                        ? TextButton(
-                            onPressed: diary.loadFailed
-                                ? null
-                                : () => _useCatalogPresentation(p, pr),
-                            child: const Text('Usar'),
-                          )
-                        : IconButton(
-                            tooltip: 'Cadastrar manualmente',
-                            icon: const Icon(Icons.edit_note),
-                            onPressed: diary.loadFailed
-                                ? null
-                                : () => _addCustomPen(
-                                      name: p.commercialName,
-                                      ingredient: p.activeIngredient,
-                                      presentation: pr.cmedDescription,
-                                    ),
-                          ),
-                  ),
+                Text(
+                  '${p.activeIngredient} · registro ${p.registrationNumber}',
+                  style: TextStyle(color: muted, fontSize: 12),
+                ),
                 if (visiblePresentations.isEmpty ||
-                    visiblePresentations.any((pr) => !p.canSelectPresentation(pr)))
-                  TextButton.icon(
-                    onPressed: diary.loadFailed
-                        ? null
-                        : () => _addCustomPen(
-                            name: p.commercialName,
-                            ingredient: p.activeIngredient),
-                    icon: const Icon(Icons.edit_note),
-                    label: const Text('Cadastrar como personalizada'),
+                    visiblePresentations
+                        .any((pr) => !p.canSelectPresentation(pr)))
+                  Text(
+                    p.isSelectable
+                        ? 'Apresentações não verificadas'
+                        : 'Não verificada',
+                    key: ValueKey('unverified-${p.id}'),
+                    style: TextStyle(
+                      color: ink,
+                      fontSize: 12,
+                      fontWeight: FontWeight.w700,
+                    ),
                   ),
               ],
             ),
+            children: [
+              Wrap(spacing: 6, runSpacing: 6, children: [
+                _badge(p.indicationText, strong: p.hasVerifiedIndication),
+                _badge(switch (p.evidence) {
+                  PenEvidence.leaflet => 'Bula lida',
+                  PenEvidence.press => 'Imprensa: confirmar no Bulário',
+                  PenEvidence.none => 'Sem fonte da indicação',
+                }),
+              ]),
+              const SizedBox(height: 8),
+              ..._productFacts(p),
+              const SizedBox(height: 6),
+              Wrap(spacing: 8, runSpacing: 8, children: _leafletButtons(p)),
+              const SizedBox(height: 10),
+              Text('Apresentações (lista CMED)',
+                  style: TextStyle(color: ink, fontWeight: FontWeight.w800)),
+              if (visiblePresentations.isEmpty)
+                Padding(
+                  padding: const EdgeInsets.only(top: 4),
+                  child: Text(
+                      'Ainda sem apresentação na lista CMED. Confira no Bulário ou use o cadastro personalizado.',
+                      style: TextStyle(color: muted, fontSize: 12)),
+                ),
+              if (!p.isSelectable)
+                Padding(
+                  padding: const EdgeInsets.only(top: 4),
+                  child: Text(
+                      'Não verificada: falta comprovação da bula oficial para cada apresentação. Indisponível para escolha no catálogo.',
+                      style: TextStyle(
+                          color: ink,
+                          fontSize: 12,
+                          fontWeight: FontWeight.w700)),
+                ),
+              for (final pr in visiblePresentations)
+                ListTile(
+                  key: ValueKey('presentation-${pr.id}'),
+                  dense: true,
+                  contentPadding: EdgeInsets.zero,
+                  title: Text(pr.displayTitle,
+                      style:
+                          TextStyle(color: ink, fontWeight: FontWeight.w700)),
+                  subtitle: Text(
+                      '${pr.mounjaroStrength == null ? pr.cmedDescription : 'Concentração: ${pr.concentration} · 4 canetas\n${pr.cmedDescription}'}\n${p.canSelectPresentation(pr) ? 'Apresentação verificada' : 'Apresentação não verificada · cadastro manual'}',
+                      style: TextStyle(color: muted, fontSize: 11)),
+                  trailing: p.canSelectPresentation(pr)
+                      ? TextButton(
+                          onPressed: diary.loadFailed
+                              ? null
+                              : () => _useCatalogPresentation(p, pr),
+                          child: const Text('Usar'),
+                        )
+                      : IconButton(
+                          tooltip: 'Cadastrar manualmente',
+                          icon: const Icon(Icons.edit_note),
+                          onPressed: diary.loadFailed
+                              ? null
+                              : () => _addCustomPen(
+                                    name: p.commercialName,
+                                    ingredient: p.activeIngredient,
+                                    presentation: pr.cmedDescription,
+                                  ),
+                        ),
+                ),
+              if (visiblePresentations.isEmpty ||
+                  visiblePresentations
+                      .any((pr) => !p.canSelectPresentation(pr)))
+                TextButton.icon(
+                  onPressed: diary.loadFailed
+                      ? null
+                      : () => _addCustomPen(
+                          name: p.commercialName,
+                          ingredient: p.activeIngredient),
+                  icon: const Icon(Icons.edit_note),
+                  label: const Text('Cadastrar como personalizada'),
+                ),
+            ],
           ),
         ),
-      );
+      ),
+    );
   }
 
   Future<void> _useCatalogPresentation(
@@ -1730,11 +1731,11 @@ class _PensPageState extends State<PensPage> {
                           error = null;
                         });
                         final err = await _runAction(() async {
-                        created = await diary.addPen(
-                          catalogProductId: product.id,
-                          catalogPresentationId: presentation.id,
-                        );
-                      });
+                          created = await diary.addPen(
+                            catalogProductId: product.id,
+                            catalogPresentationId: presentation.id,
+                          );
+                        });
                         if (!ctx.mounted) return;
                         if (err != null) {
                           setLocal(() {
