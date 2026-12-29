@@ -1,11 +1,27 @@
 part of '../main.dart';
 
-class MedicationList extends StatelessWidget {
-  const MedicationList({super.key, required this.onAdd});
+class MedicationList extends StatefulWidget {
+  const MedicationList({super.key, required this.onAdd, this.diary});
   final VoidCallback onAdd;
+  final PenStore? diary;
 
   @override
-  Widget build(BuildContext context) => ListView(
+  State<MedicationList> createState() => _MedicationListState();
+}
+
+class _MedicationListState extends State<MedicationList> {
+  PenStore get diary => widget.diary ?? penStore;
+
+  @override
+  void initState() {
+    super.initState();
+    if (!diary.isLoaded) diary.load();
+  }
+
+  @override
+  Widget build(BuildContext context) => AnimatedBuilder(
+        animation: diary,
+        builder: (context, _) => ListView(
         padding: const EdgeInsets.fromLTRB(22, 22, 22, 90),
         children: [
           Text('Meus remédios',
@@ -93,13 +109,38 @@ class MedicationList extends StatelessWidget {
                   ]),
                 ),
               )),
+          if (diary.isLoaded &&
+              (diary.pens.isNotEmpty || diary.loadFailed ||
+                  diary.body.isNotEmpty || diary.symptoms.isNotEmpty ||
+                  diary.applications.isNotEmpty))
+            Card(
+              child: ListTile(
+                key: const ValueKey('medications-pens-section'),
+                leading: Icon(
+                    diary.loadFailed
+                        ? Icons.warning_amber_rounded
+                        : Icons.vaccines_outlined,
+                    color: diary.loadFailed ? deepPink : pink),
+                title: Text(diary.loadFailed
+                    ? 'Recuperar dados das canetas'
+                    : diary.pens.isEmpty
+                        ? 'Histórico de canetas'
+                        : 'Canetas'),
+                subtitle: diary.loadFailed
+                    ? const Text('Não foi possível ler os dados. Nada foi apagado.')
+                    : null,
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () => openPensPage(context, diary),
+              ),
+            ),
           const SizedBox(height: 14),
           OutlinedButton.icon(
-              onPressed: onAdd,
+              onPressed: widget.onAdd,
               icon: const Icon(Icons.add),
-              label: Text('Adicionar medicamento')),
+              label: const Text('Adicionar')),
         ],
-      );
+      ),
+    );
 }
 
 class MedicationDialog extends StatefulWidget {

@@ -17,11 +17,36 @@ const _penEmptyIngredientHint = 'ex.: semaglutida';
 // animação de saída do diálogo ainda desenha o campo e descartar antes
 // quebra a tela. Sem ouvintes, não há vazamento; o coletor os recolhe.
 
-/// Aba Canetas: diário de aplicações, sintomas, peso e medidas, estoque,
+Future<void> openPensPage(BuildContext context, PenStore diary,
+    {bool openCatalog = false}) =>
+    Navigator.of(context).push<void>(
+      MaterialPageRoute(
+        builder: (_) => Scaffold(
+          appBar: AppBar(title: const Text('Canetas')),
+          body: SafeArea(
+            child: PensPage(
+              diary: diary,
+              openCatalog: openCatalog,
+              showHeading: false,
+            ),
+          ),
+        ),
+      ),
+    );
+
+/// Diário de aplicações, sintomas, peso e medidas, estoque,
 /// catálogo conferido e relatório. Não calcula nem sugere doses.
 class PensPage extends StatefulWidget {
-  const PensPage({super.key, PenStore? diary, this.now = DateTime.now})
-      : _diary = diary;
+  const PensPage({
+    super.key,
+    PenStore? diary,
+    this.now = DateTime.now,
+    this.openCatalog = false,
+    this.showHeading = true,
+  }) : _diary = diary;
+
+  final bool openCatalog;
+  final bool showHeading;
 
   final PenStore? _diary;
   final DateTime Function() now;
@@ -41,6 +66,7 @@ class _PensPageState extends State<PensPage> {
   @override
   void initState() {
     super.initState();
+    if (widget.openCatalog) _section = _PenSection.catalog;
     if (!diary.isLoaded) diary.load();
   }
 
@@ -97,9 +123,10 @@ class _PensPageState extends State<PensPage> {
           return ListView(
             padding: const EdgeInsets.fromLTRB(22, 22, 22, 96),
             children: [
-              Text('Canetas',
-                  style: TextStyle(
-                      fontSize: 29, fontWeight: FontWeight.w800, color: ink)),
+              if (widget.showHeading)
+                Text('Canetas',
+                    style: TextStyle(
+                        fontSize: 29, fontWeight: FontWeight.w800, color: ink)),
               Text('Seu diário de aplicações, sintomas, peso e medidas.',
                   style: TextStyle(color: muted)),
               const SizedBox(height: 12),
@@ -115,6 +142,11 @@ class _PensPageState extends State<PensPage> {
                     diary.loadErrorMessage ??
                         'Não foi possível ler os dados salvos das canetas. Nada foi apagado ou alterado; '
                             'por segurança, novos registros ficam bloqueados até a leitura funcionar.'),
+                TextButton.icon(
+                  onPressed: diary.isLoading ? null : diary.load,
+                  icon: const Icon(Icons.refresh),
+                  label: const Text('Tentar ler novamente'),
+                ),
               ],
               const SizedBox(height: 14),
               Wrap(spacing: 8, runSpacing: 8, children: [

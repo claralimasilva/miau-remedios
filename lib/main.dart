@@ -436,9 +436,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         // Build only the active tab: reports can traverse months of doses.
         final page = switch (tab) {
           0 => _home(),
-          1 => MedicationList(onAdd: _addMedication),
-          2 => _history(),
-          _ => const PensPage(),
+          1 => MedicationList(onAdd: _chooseMedicationKind),
+          _ => _history(),
         };
         return Scaffold(
           body: SafeArea(
@@ -467,7 +466,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
               ? FloatingActionButton(
                   backgroundColor: pink,
                   foregroundColor: Colors.white,
-                  onPressed: _addMedication,
+                  onPressed: _chooseMedicationKind,
+                  tooltip: 'Adicionar',
                   child: const Icon(Icons.add),
                 )
               : null,
@@ -489,10 +489,6 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                   icon: Icon(Icons.calendar_month_outlined),
                   selectedIcon: Icon(Icons.calendar_month),
                   label: 'Histórico'),
-              NavigationDestination(
-                  icon: Icon(Icons.vaccines_outlined),
-                  selectedIcon: Icon(Icons.vaccines),
-                  label: 'Canetas'),
             ],
           ),
         );
@@ -2413,6 +2409,31 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
               )),
     );
     controller.dispose();
+  }
+
+  Future<void> _chooseMedicationKind() async {
+    final choice = await showMiauDialog<bool>(
+      context: context,
+      builder: (ctx) => SimpleDialog(
+        title: const Text('O que deseja adicionar?'),
+        children: [
+          SimpleDialogOption(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Medicamento'),
+          ),
+          SimpleDialogOption(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Caneta'),
+          ),
+        ],
+      ),
+    );
+    if (choice == null || !mounted) return;
+    if (choice) {
+      await openPensPage(context, penStore, openCatalog: true);
+    } else {
+      await _addMedication();
+    }
   }
 
   Future<void> _addMedication() async {
