@@ -950,9 +950,16 @@ class _PensPageState extends State<PensPage> {
     return DateTime(date.year, date.month, date.day, time.hour, time.minute);
   }
 
-  Future<void> _addApplication() async {
+  String _applicationPenLabel(PenSetup pen) {
+    final presentation = pen.selection?.presentation;
+    final detail = presentation?.displayTitle ?? pen.customPresentation;
+    return detail.isEmpty ? pen.name : '${pen.name} · $detail';
+  }
+
+  Future<void> _addApplication({int? initialPenId}) async {
     if (diary.pens.isEmpty || diary.loadFailed) return;
-    var penId = diary.pens.first.id;
+    if (initialPenId != null && diary.penById(initialPenId) == null) return;
+    var penId = initialPenId ?? diary.pens.first.id;
     var at = widget.now();
     var site = InjectionSite.abdomen;
     var unit = 'mg';
@@ -980,12 +987,23 @@ class _PensPageState extends State<PensPage> {
                   decoration: const InputDecoration(labelText: 'Caneta'),
                   items: [
                     for (final p in diary.pens)
-                      DropdownMenuItem(value: p.id, child: Text(p.name)),
+                      DropdownMenuItem(
+                        value: p.id,
+                        child: Text(
+                          _applicationPenLabel(p),
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
                   ],
                   onChanged:
                       saving ? null : (v) => setLocal(() => penId = v ?? penId),
-                ),
+                )
+              else
+                Text(_applicationPenLabel(diary.pens.single),
+                    style: TextStyle(color: ink, fontWeight: FontWeight.w700)),
               ListTile(
+                key: const ValueKey('app-date-time'),
                 contentPadding: EdgeInsets.zero,
                 leading: Icon(Icons.event_outlined, color: pink),
                 title: const Text('Data e hora'),
@@ -1498,7 +1516,7 @@ class _PensPageState extends State<PensPage> {
       TextField(
         key: const ValueKey('pens-search'),
         decoration: InputDecoration(
-          labelText: 'Buscar por nome, princípio ativo, empresa ou registro',
+          labelText: 'Buscar por nome, apresentação, ativo ou registro',
           prefixIcon: Icon(Icons.search, color: muted),
         ),
         onChanged: (v) => setState(() => _query = v),
@@ -1545,7 +1563,9 @@ class _PensPageState extends State<PensPage> {
 
   // Material (e não Container com cor): o toque do ExpansionTile e dos
   // ListTile precisa pintar o efeito sobre este fundo.
-  Widget _productCard(PenProduct p) => Padding(
+  Widget _productCard(PenProduct p) {
+    final visiblePresentations = matchingPenPresentations(p, _query);
+    return Padding(
         key: ValueKey('product-${p.id}'),
         padding: const EdgeInsets.only(bottom: 10),
         child: Material(
@@ -1568,8 +1588,8 @@ class _PensPageState extends State<PensPage> {
                     '${p.activeIngredient} · registro ${p.registrationNumber}',
                     style: TextStyle(color: muted, fontSize: 12),
                   ),
-                  if (p.presentations.isEmpty ||
-                      p.presentations.any((pr) => !p.canSelectPresentation(pr)))
+                  if (visiblePresentations.isEmpty ||
+                      visiblePresentations.any((pr) => !p.canSelectPresentation(pr)))
                     Text(
                       p.isSelectable
                           ? 'Apresentações não verificadas'
@@ -1599,7 +1619,7 @@ class _PensPageState extends State<PensPage> {
                 const SizedBox(height: 10),
                 Text('Apresentações (lista CMED)',
                     style: TextStyle(color: ink, fontWeight: FontWeight.w800)),
-                if (p.presentations.isEmpty)
+                if (visiblePresentations.isEmpty)
                   Padding(
                     padding: const EdgeInsets.only(top: 4),
                     child: Text(
@@ -1616,19 +1636,17 @@ class _PensPageState extends State<PensPage> {
                             fontSize: 12,
                             fontWeight: FontWeight.w700)),
                   ),
-                for (final pr in p.presentations)
+                for (final pr in visiblePresentations)
                   ListTile(
                     key: ValueKey('presentation-${pr.id}'),
                     dense: true,
                     contentPadding: EdgeInsets.zero,
                     title: Text(
-                        pr.concentration.isEmpty
-                            ? pr.cmedDescription
-                            : pr.concentration,
+                        pr.displayTitle,
                         style:
                             TextStyle(color: ink, fontWeight: FontWeight.w700)),
                     subtitle: Text(
-                        '${pr.cmedDescription}\n${p.canSelectPresentation(pr) ? 'Apresentação verificada' : 'Apresentação não verificada'}',
+                        '${pr.mounjaroStrength == null ? pr.cmedDescription : 'Concentração: ${pr.concentration} · 4 canetas\n${pr.cmedDescription}'}\n${p.canSelectPresentation(pr) ? 'Apresentação verificada' : 'Apresentação não verificada · cadastro manual'}',
                         style: TextStyle(color: muted, fontSize: 11)),
                     trailing: p.canSelectPresentation(pr)
                         ? TextButton(
@@ -1637,10 +1655,20 @@ class _PensPageState extends State<PensPage> {
                                 : () => _useCatalogPresentation(p, pr),
                             child: const Text('Usar'),
                           )
-                        : null,
+                        : IconButton(
+                            tooltip: 'Cadastrar manualmente',
+                            icon: const Icon(Icons.edit_note),
+                            onPressed: diary.loadFailed
+                                ? null
+                                : () => _addCustomPen(
+                                      name: p.commercialName,
+                                      ingredient: p.activeIngredient,
+                                      presentation: pr.cmedDescription,
+                                    ),
+                          ),
                   ),
-                if (p.presentations.isEmpty ||
-                    p.presentations.any((pr) => !p.canSelectPresentation(pr)))
+                if (visiblePresentations.isEmpty ||
+                    visiblePresentations.any((pr) => !p.canSelectPresentation(pr)))
                   TextButton.icon(
                     onPressed: diary.loadFailed
                         ? null
@@ -1655,12 +1683,14 @@ class _PensPageState extends State<PensPage> {
           ),
         ),
       );
+  }
 
   Future<void> _useCatalogPresentation(
       PenProduct product, PenPresentation presentation) async {
     if (diary.loadFailed || !product.canSelectPresentation(presentation)) {
       return;
     }
+    PenSetup? created;
     var saving = false;
     String? error;
     final ok = await showMiauDialog<bool>(
@@ -1676,7 +1706,8 @@ class _PensPageState extends State<PensPage> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                    '${product.commercialName} · ${presentation.concentration}\n${presentation.cmedDescription}\n\n'
+                    '${product.commercialName} · ${presentation.displayTitle}\n'
+                    'Concentração: ${presentation.concentration}\n${presentation.cmedDescription}\n\n'
                     'Apresentação comercial correspondente à bula oficial documentada. '
                     'Compare com a embalagem e a prescrição. Isso não define dose nem frequência.',
                     style: TextStyle(color: ink)),
@@ -1698,10 +1729,12 @@ class _PensPageState extends State<PensPage> {
                           saving = true;
                           error = null;
                         });
-                        final err = await _runAction(() => diary.addPen(
-                              catalogProductId: product.id,
-                              catalogPresentationId: presentation.id,
-                            ));
+                        final err = await _runAction(() async {
+                        created = await diary.addPen(
+                          catalogProductId: product.id,
+                          catalogPresentationId: presentation.id,
+                        );
+                      });
                         if (!ctx.mounted) return;
                         if (err != null) {
                           setLocal(() {
@@ -1717,17 +1750,35 @@ class _PensPageState extends State<PensPage> {
         ),
       ),
     );
-    if (ok == true && mounted) {
-      setState(() => _section = _PenSection.summary);
-      _toast('Caneta salva neste aparelho.');
+    if (ok == true && mounted && created != null) {
+      _afterPenSaved(created!);
     }
   }
 
-  Future<void> _addCustomPen({String name = '', String ingredient = ''}) async {
+  void _afterPenSaved(PenSetup pen) {
+    setState(() => _section = _PenSection.summary);
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+      content: const Text('Caneta salva neste aparelho.'),
+      action: SnackBarAction(
+        key: const ValueKey('pens-register-saved'),
+        label: 'Registrar aplicação',
+        onPressed: () {
+          if (mounted) _addApplication(initialPenId: pen.id);
+        },
+      ),
+    ));
+  }
+
+  Future<void> _addCustomPen({
+    String name = '',
+    String ingredient = '',
+    String presentation = '',
+  }) async {
     if (diary.loadFailed) return;
     final n = TextEditingController(text: name);
     final i = TextEditingController(text: ingredient);
-    final p = TextEditingController();
+    final p = TextEditingController(text: presentation);
+    PenSetup? created;
     var saving = false;
     String? error;
     final saved = await showMiauDialog<bool>(
@@ -1755,6 +1806,7 @@ class _PensPageState extends State<PensPage> {
                       labelText: 'Princípio ativo (opcional)',
                       hintText: _penEmptyIngredientHint)),
               TextField(
+                  key: const ValueKey('custom-presentation'),
                   controller: p,
                   enabled: !saving,
                   decoration: const InputDecoration(
@@ -1780,11 +1832,13 @@ class _PensPageState extends State<PensPage> {
                         saving = true;
                         error = null;
                       });
-                      final err = await _runAction(() => diary.addPen(
-                            customName: n.text,
-                            customIngredient: i.text,
-                            customPresentation: p.text,
-                          ));
+                      final err = await _runAction(() async {
+                        created = await diary.addPen(
+                          customName: n.text,
+                          customIngredient: i.text,
+                          customPresentation: p.text,
+                        );
+                      });
                       if (!ctx.mounted) return;
                       if (err != null) {
                         setLocal(() {
@@ -1801,9 +1855,8 @@ class _PensPageState extends State<PensPage> {
         ),
       ),
     );
-    if (saved == true && mounted) {
-      setState(() => _section = _PenSection.summary);
-      _toast('Caneta salva neste aparelho.');
+    if (saved == true && mounted && created != null) {
+      _afterPenSaved(created!);
     }
   }
 }

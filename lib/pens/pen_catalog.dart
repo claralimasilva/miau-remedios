@@ -28,6 +28,14 @@ const penBularioUrl = 'https://consultas.anvisa.gov.br/#/bulario/';
 /// registrada em docs/canetas.md. Não é um código CMED impresso na bula.
 /// Registro CMED sozinho, bula de outro volume e link genérico não bastam.
 const _verifiedPresentationIds = <String, Set<String>>{
+  'mounjaro-112600202': {
+    'p1126002020020',
+    'p1126002020047',
+    'p1126002020063',
+    'p1126002020081',
+    'p1126002020101',
+    'p1126002020128',
+  },
   'saxenda-117660032': {'p1176600320024'},
   'wegovy-117660039': {
     'p1176600390022',
@@ -36,6 +44,17 @@ const _verifiedPresentationIds = <String, Set<String>>{
     'p1176600390081',
     'p1176600390103',
   },
+};
+
+// Identidade comercial da apresentação, não uma dose recomendada. A
+// concentração e a embalagem também precisam corresponder à CMED existente.
+const _mounjaroSingleUse = <String, (String, String)>{
+  'p1126002020020': ('2,5', '5'),
+  'p1126002020047': ('5', '10'),
+  'p1126002020063': ('7,5', '15'),
+  'p1126002020081': ('10', '20'),
+  'p1126002020101': ('12,5', '25'),
+  'p1126002020128': ('15', '30'),
 };
 
 enum PenIndication { weightControl, type2Diabetes }
@@ -144,8 +163,28 @@ class PenPresentation {
   /// Texto da lista CMED, com as abreviações oficiais.
   final String cmedDescription;
 
-  /// O texto da CMED já começa pela concentração.
-  String get label => cmedDescription;
+  /// Quantidade declarada na bula por caneta de uso único, exclusivamente
+  /// para os seis códigos cuja embalagem foi conferida individualmente.
+  String? get mounjaroStrength {
+    final pair = _mounjaroSingleUse[id];
+    if (pair == null ||
+        registrationCode != id.substring(1) ||
+        concentration != '${pair.$2} mg/mL' ||
+        cmedDescription !=
+            '${pair.$2} MG/ML SOL INJ SC CT 4 SER PREENC VD TRANS X 0,5 ML + 4 CAN APLIC') {
+      return null;
+    }
+    return pair.$1;
+  }
+
+  String get displayTitle => mounjaroStrength == null
+      ? (concentration.isEmpty ? cmedDescription : concentration)
+      : '$mounjaroStrength mg por caneta (0,5 mL)';
+
+  /// Conserva a concentração e distingue a quantidade por caneta.
+  String get label => mounjaroStrength == null
+      ? cmedDescription
+      : '$displayTitle · Concentração: $concentration · 4 canetas';
 }
 
 class PenProduct {
@@ -206,7 +245,8 @@ class PenProduct {
   bool canSelectPresentation(PenPresentation presentation) =>
       hasVerifiedIndication &&
       presentations.contains(presentation) &&
-      (_verifiedPresentationIds[id]?.contains(presentation.id) ?? false);
+      (_verifiedPresentationIds[id]?.contains(presentation.id) ?? false) &&
+      (id != 'mounjaro-112600202' || presentation.mounjaroStrength != null);
 
   bool get isSelectable => presentations.any(canSelectPresentation);
 
@@ -285,25 +325,50 @@ String foldText(String text) {
   return out.toString();
 }
 
-/// Busca por nome comercial, princípio ativo, empresa ou número de registro.
-/// Sem consulta (ou com 1 caractere) devolve o catálogo inteiro.
+// Uma busca numérica pelo Mounjaro usa a apresentação em mg por caneta,
+// exceto quando a pessoa escreve explicitamente mg/mL.
+RegExpMatch? _mounjaroPresentationQuery(String query) => RegExp(
+      r'^mounjaro\s+(\d+(?:[.,]\d+)?)(?:\s*(mg(?:\s*/\s*ml)?))?$',
+    ).firstMatch(foldText(query));
+
+List<PenPresentation> matchingPenPresentations(
+    PenProduct product, String query) {
+  final match = _mounjaroPresentationQuery(query);
+  if (match == null) return product.presentations;
+  if (product.id != 'mounjaro-112600202') return const [];
+  final value = match[1]!.replaceAll('.', ',');
+  final isConcentration = (match[2] ?? '').contains('/');
+  return [
+    for (final presentation in product.presentations)
+      if (isConcentration
+          ? presentation.concentration == '$value mg/mL'
+          : presentation.mounjaroStrength == value)
+        presentation,
+  ];
+}
+
+/// Busca por nome comercial, princípio ativo, empresa, registro ou
+/// apresentação Mounjaro com quantidade explicitamente informada.
 List<PenProduct> searchPenCatalog(
   String query, {
   PenGroup? group,
   List<PenProduct> catalog = penCatalog,
 }) {
   final q = foldText(query);
+  final presentationQuery = _mounjaroPresentationQuery(query);
   return [
     for (final product in catalog)
       if ((group == null || product.group == group) &&
-          (q.length < 2 ||
-              [
-                product.commercialName,
-                product.activeIngredient,
-                product.holder,
-                product.registrationNumber,
-                product.registrationNumber.replaceAll('.', ''),
-              ].any((field) => foldText(field).contains(q))))
+          (presentationQuery != null
+              ? matchingPenPresentations(product, query).isNotEmpty
+              : q.length < 2 ||
+                  [
+                    product.commercialName,
+                    product.activeIngredient,
+                    product.holder,
+                    product.registrationNumber,
+                    product.registrationNumber.replaceAll('.', ''),
+                  ].any((field) => foldText(field).contains(q))))
         product,
   ];
 }

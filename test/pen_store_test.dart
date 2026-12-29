@@ -414,6 +414,38 @@ void main() {
     expect(tampered.name, linked.customName);
   });
 
+  test('Mounjaro 7,5 e 10 mg vinculam códigos distintos; não gravam aplicação',
+      () async {
+    final s = await loaded();
+    final a = await s.addPen(
+        catalogProductId: 'mounjaro-112600202',
+        catalogPresentationId: 'p1126002020063');
+    final b = await s.addPen(
+        catalogProductId: 'mounjaro-112600202',
+        catalogPresentationId: 'p1126002020081');
+    expect(a.presentation, contains('7,5 mg por caneta'));
+    expect(b.presentation, contains('10 mg por caneta'));
+    expect(s.applications, isEmpty);
+    expect(a.stock, isNull);
+    expect(b.stock, isNull);
+    await expectLater(
+        s.addPen(catalogProductId: 'mounjaro-112600202',
+            catalogPresentationId: 'p1126002020055'),
+        throwsArgumentError);
+    await s.setStock(a.id, 2, StockUnit.applications);
+    final at = _now.subtract(const Duration(days: 3, hours: 1));
+    await s.addApplication(
+      penId: a.id, at: at, doseAmount: 7.5, doseUnit: 'mg',
+      site: InjectionSite.abdomen,
+    );
+    final restored = newStore();
+    await restored.load();
+    expect(restored.applications.single.at, at);
+    expect(restored.applications.single.penId, a.id);
+    expect(restored.penById(a.id)!.stock, 1);
+    expect(restored.penById(b.id)!.stock, isNull);
+  });
+
   test('excluir caneta remove suas aplicações, não sintomas nem medidas',
       () async {
     final s = await loaded();
