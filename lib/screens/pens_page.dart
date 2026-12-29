@@ -580,8 +580,9 @@ class _PensPageState extends State<PensPage> {
           _title('Gráfico farmacocinético · ${pen.name}'),
           _notice(
             Icons.science_outlined,
-            'Gráfico desativado até validação clínica. '
-            'O app não calcula doses, não estima concentração no sangue e não prevê efeito individual.',
+            'Gráfico desativado até validação clínica documentada. '
+            'Quando existir, será apenas estimativa ilustrativa relativa: '
+            'nunca concentração real no sangue, efeito individual, dose recomendada ou horário de aplicação.',
           ),
         ]),
       );

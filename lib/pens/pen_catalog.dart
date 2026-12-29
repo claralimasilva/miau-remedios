@@ -110,11 +110,18 @@ class PenPk {
   /// Trecho (parafraseado fielmente) e seção da bula.
   final String quote;
 
-  /// A curva só existe com meia-vida e tempo até o pico documentados.
+  /// A curva só existe com meia-vida, biodisponibilidade e tempo até o pico
+  /// finitos e dentro de limites válidos.
   bool get supportsCurve =>
+      halfLifeHours.isFinite &&
       halfLifeHours > 0 &&
+      bioavailabilityPercent.isFinite &&
+      bioavailabilityPercent > 0 &&
+      bioavailabilityPercent <= 100 &&
       tmaxMinHours != null &&
       tmaxMaxHours != null &&
+      tmaxMinHours!.isFinite &&
+      tmaxMaxHours!.isFinite &&
       tmaxMinHours! > 0 &&
       tmaxMaxHours! >= tmaxMinHours!;
 }
