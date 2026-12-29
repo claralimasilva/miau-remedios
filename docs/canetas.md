@@ -29,13 +29,13 @@ Níveis de evidência da indicação:
 | Imprensa | Reportagem que cita a Anvisa. Aparece como "a confirmar no Bulário". |
 | Sem fonte | Indicação não identificada; nunca é apresentada como emagrecedor. |
 
-**Gate do catálogo:** só pode ser escolhida a apresentação cujo par de IDs de produto e apresentação tenha evidência individual documentada da bula oficial. A allowlist contém apenas seis pares com correspondência comercial documentada abaixo. As restantes continuam visíveis, sinalizadas como não verificadas e sem o botão "Usar"; indicações de imprensa ficam como "a confirmar". O cadastro personalizado segue disponível, sem estimativa automática. A resolução dos registros históricos não muda. A simulação individual continua desativada; a curva genérica é apenas educativa.
+**Gate do catálogo:** só pode ser escolhida a apresentação cujo par de IDs de produto e apresentação tenha evidência individual documentada da bula oficial. A allowlist contém apenas doze pares com correspondência comercial documentada abaixo. As restantes continuam visíveis, sinalizadas como não verificadas e sem o botão "Usar"; indicações de imprensa ficam como "a confirmar". O cadastro personalizado segue disponível, sem estimativa automática. A resolução dos registros históricos não muda. A simulação individual continua desativada; a curva genérica é apenas educativa.
 
 Bulas lidas: Wegovy (EU-PI 12/2025 e FDA 19/03/2026), Poviztra (bula Wegovy 04/05/2026), Saxenda (CCDS v10.0 e EU-PI 22/11/2024), Mounjaro (aprovada em 22/04/2026), Ozempic (EU-PI 12/2025), Extensior (bula Ozempic 17/04/2026) e Victoza (EU-PI 22/11/2024).
 
 ## Alcance da conferência por apresentação
 
-As sete bulas profissionais documentadas são fontes de indicação e farmacocinética **por produto**. A lista de apresentações (34 códigos CMED: Mounjaro 12, Poviztra 5, Saxenda 3, Wegovy 5, Extensior 4, Ozempic 4 e Victoza 1) identifica os registros conforme o cruzamento documentado no catálogo. A coluna Fonte de cada apresentação registra CMED de 24/12/2026, não uma bula individual. Não existe nesta revisão um vínculo de cada código CMED à versão individual da bula no Bulário. Em especial, as bulas documentadas de Extensior e Ozempic são de 3 mL; os códigos de 1,5 mL (1176600430016/1176600430032 e 1176600360042/1176600360069) não têm bula individual comprovada por estes links. Não se afirma que essas apresentações estejam inválidas, apenas que a evidência de bula individual não está demonstrada. Seis correspondências comerciais únicas foram verificadas abaixo; as outras 28 apresentações dos sete produtos e as demais do catálogo seguem bloqueadas. Para incluir pares na allowlist, é necessário registrar fonte oficial, versão/data, identidade e apresentação exata, inclusive concentração e volume/embalagem, e revisar a correspondência ao código individual. A seleção futura não valida dose, indicação individual, equivalência, prescrição ou disponibilidade atual. Confira a embalagem e a bula correspondente no Bulário.
+As sete bulas profissionais documentadas são fontes de indicação e farmacocinética **por produto**. A lista de apresentações (34 códigos CMED: Mounjaro 12, Poviztra 5, Saxenda 3, Wegovy 5, Extensior 4, Ozempic 4 e Victoza 1) identifica os registros conforme o cruzamento documentado no catálogo. A coluna Fonte de cada apresentação registra CMED de 24/12/2026, não uma bula individual. Não existe nesta revisão um vínculo de cada código CMED à versão individual da bula no Bulário. Em especial, as bulas documentadas de Extensior e Ozempic são de 3 mL; os códigos de 1,5 mL (1176600430016/1176600430032 e 1176600360042/1176600360069) não têm bula individual comprovada por estes links. Não se afirma que essas apresentações estejam inválidas, apenas que a evidência de bula individual não está demonstrada. Doze correspondências comerciais únicas foram verificadas abaixo; as outras 22 apresentações dos sete produtos e as demais do catálogo seguem bloqueadas. Para incluir pares na allowlist, é necessário registrar fonte oficial, versão/data, identidade e apresentação exata, inclusive concentração e volume/embalagem, e revisar a correspondência ao código individual. A seleção futura não valida dose, indicação individual, equivalência, prescrição ou disponibilidade atual. Confira a embalagem e a bula correspondente no Bulário.
 
 ### Correspondências comerciais verificadas em 25/12/2026
 
@@ -52,6 +52,21 @@ A conferência cruzou os registros CMED já documentados com duas bulas profissi
 
 - [Saxenda, bula profissional](https://www.novonordisk.com.br/content/dam/nncorp/br/pt/pdfs/bulas/hcp/Saxenda_Bula_Profissional1.pdf): CCDS 10.0 / EU-PI 22/11/2024, v.3, p. 1 (apresentação), p. 25 (registro 1.1766.0032, titular Novo Nordisk Farmacêutica do Brasil Ltda., aprovação Anvisa em 17/04/2026). As embalagens de 1 e 5 sistemas (1176600320016, 1176600320032) não aparecem nessa bula, portanto não são selecionáveis. O modelo de exposição já existente usa os parâmetros da seção de farmacocinética, p. 15–16 da mesma bula; conferidos sem alterar valores ou lógica.
 - [Wegovy, bula profissional](https://www.novonordisk.com.br/content/dam/nncorp/br/pt/pdfs/bulas/hcp/Wegovy_Bula_Profissional.pdf): EU-PI 12/12/2025, EU-PI MASH 03/03/2025 e FDA 19/03/2026, v.1.0, p. 1 e 40 (apresentações/embalagem), p. 39 (registro 1.1766.0039, mesmo titular, aprovação Anvisa em 04/05/2026). Não há estimativa temporal de absorção sem Tmax; somente o decaimento genérico relativo de meia-vida, sem introduzir parâmetros.
+
+### Correspondências Mounjaro conferidas em 29/12/2026
+
+O [portal oficial da Lilly](https://www.lilly.com/br/medicamentos/disponiveis) vincula a [bula profissional brasileira de Mounjaro](https://delivery-p137454-e1438138.adobeaemcloud.com/adobe/assets/urn:aaid:aem:cff02b1c-6f55-4be3-aeca-bf901c5b6be2/renditions/original/as/MOUNJARO_IRMA_LIT_HCP_22APR26.pdf?assetname=MOUNJARO_IRMA_LIT_HCP_22APR26.pdf_NEW_TAB), CDS12FEV26, aprovada pela Anvisa em 22/04/2026. A p. 1 (Apresentações e Composição) descreve seis quantidades por caneta de uso único de 0,5 mL, quatro canetas por embalagem; a p. 53 (Dizeres legais) confirma registro 1.1260.0202 e titular Eli Lilly do Brasil Ltda. O cruzamento com os registros CMED já presentes na base usa identidade, quantidade por sistema de 0,5 mL, concentração e embalagem, sem inferir dose prescrita.
+
+| ID CMED (registro 112600202) | Quantidade por caneta de 0,5 mL | Concentração CMED | Embalagem |
+|---|---|---|---|
+| 1126002020020 | 2,5 mg | 5 mg/mL | 4 canetas, uso único |
+| 1126002020047 | 5 mg | 10 mg/mL | 4 canetas, uso único |
+| 1126002020063 | 7,5 mg | 15 mg/mL | 4 canetas, uso único |
+| 1126002020081 | 10 mg | 20 mg/mL | 4 canetas, uso único |
+| 1126002020101 | 12,5 mg | 25 mg/mL | 4 canetas, uso único |
+| 1126002020128 | 15 mg | 30 mg/mL | 4 canetas, uso único |
+
+A bula não imprime código CMED individual. Correspondências de duas canetas (1126002020012, 1126002020039, 1126002020055, 1126002020071, 1126002020098, 1126002020111), Mounjaro Multidose e outras apresentações permanecem fora da allowlist. O catálogo apresenta o valor comercial por caneta e mantém a concentração original separadamente; não interpreta a concentração como dose, não recomenda posologia e não altera parâmetros farmacocinéticos. Cadastro manual pode aproveitar texto da CMED como rascunho editável, sem vínculo de apresentação verificada.
 
 ## Limitações
 

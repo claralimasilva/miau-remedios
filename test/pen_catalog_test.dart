@@ -77,7 +77,7 @@ void main() {
         '1.0235.1493');
   });
 
-  test('sete fontes por produto, apenas seis apresentações comprovadas', () {
+  test('sete fontes por produto, apenas doze apresentações comprovadas', () {
     final verified = penCatalog.where((p) => p.hasVerifiedIndication);
     expect(
       verified.map((p) => p.commercialName),
@@ -92,6 +92,14 @@ void main() {
       ]),
     );
     const expected = <String, Set<String>>{
+      'mounjaro-112600202': {
+        'p1126002020020',
+        'p1126002020047',
+        'p1126002020063',
+        'p1126002020081',
+        'p1126002020101',
+        'p1126002020128',
+      },
       'saxenda-117660032': {'p1176600320024'},
       'wegovy-117660039': {
         'p1176600390022',
@@ -111,7 +119,7 @@ void main() {
       }
     }
     expect(selectable, unorderedEquals(expected.values.expand((ids) => ids)));
-    expect(selectable, hasLength(6));
+    expect(selectable, hasLength(12));
     final saxenda = product('Saxenda');
     for (final code in ['1176600320016', '1176600320032']) {
       final pr =
@@ -188,6 +196,47 @@ void main() {
     expect(searchPenCatalog('inexistente-xyz'), isEmpty);
     expect(searchPenCatalog('', group: PenGroup.weightConfirmed).length,
         penCatalog.where((p) => p.group == PenGroup.weightConfirmed).length);
+  });
+
+  test('Mounjaro: quantidade comercial por caneta difere de concentração', () {
+    final p = product('Mounjaro');
+    const pairs = {
+      '2,5': ('p1126002020020', '5 mg/mL'),
+      '5': ('p1126002020047', '10 mg/mL'),
+      '7,5': ('p1126002020063', '15 mg/mL'),
+      '10': ('p1126002020081', '20 mg/mL'),
+      '12,5': ('p1126002020101', '25 mg/mL'),
+      '15': ('p1126002020128', '30 mg/mL'),
+    };
+    for (final entry in pairs.entries) {
+      final found = searchPenCatalog('Mounjaro ${entry.key}').single;
+      final pr =
+          matchingPenPresentations(found, 'Mounjaro ${entry.key}').single;
+      expect(found.id, p.id);
+      expect(pr.id, entry.value.$1);
+      expect(pr.concentration, entry.value.$2);
+      expect(pr.displayTitle, '${entry.key} mg por caneta (0,5 mL)');
+      expect(p.canSelectPresentation(pr), isTrue);
+    }
+    expect(matchingPenPresentations(p, 'MOUNJARO 7.5 mg').single.id,
+        'p1126002020063');
+    expect(matchingPenPresentations(p, 'Mounjaro 10 mg/mL').map((pr) => pr.id),
+        unorderedEquals(['p1126002020039', 'p1126002020047']));
+    expect(searchPenCatalog('Mounjaro 7,6 mg'), isEmpty);
+    expect(searchPenCatalog('Mounjaro 10 mg').single.id, p.id);
+    expect(matchingPenPresentations(p, 'Mounjaro 10 mg').single.id,
+        'p1126002020081');
+    expect(p.presentations.where((pr) => pr.mounjaroStrength == null),
+        hasLength(6));
+    expect(product('Mounjaro Multidose').isSelectable, isFalse);
+    final wrong = PenPresentation(
+      id: 'p1126002020063',
+      registrationCode: '1126002020063',
+      concentration: '10 mg/mL',
+      cmedDescription: p.presentations.first.cmedDescription,
+    );
+    expect(wrong.mounjaroStrength, isNull);
+    expect(p.canSelectPresentation(wrong), isFalse);
   });
 
   test('seleção só resolve IDs coerentes; dados adulterados não vinculam', () {
