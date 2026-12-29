@@ -74,7 +74,8 @@ void main() {
     expect(find.text('Minha caneta'), findsWidgets);
   });
 
-  testWidgets('menu preserva cadastro de medicamento e cancelar não cria caneta',
+  testWidgets(
+      'menu preserva cadastro de medicamento e cancelar não cria caneta',
       (tester) async {
     var medicationCalls = 0;
     final diary = await mount(tester, onMedication: () async {
