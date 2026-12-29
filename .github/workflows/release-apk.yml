@@ -88,6 +88,8 @@ jobs:
           APKSIGNER="$(find "${ANDROID_HOME:?}/build-tools" -type f -name apksigner | sort -V | tail -n 1)"
           test -x "$APKSIGNER"
           "$APKSIGNER" verify --print-certs "$APK" | grep -F 'certificate SHA-256 digest:'
+          # Validate the exact APK that will be published, not a debug build.
+          python3 scripts/verificar_audio_apk.py "$APK"
 
       - name: Generate Android update manifest
         env:
