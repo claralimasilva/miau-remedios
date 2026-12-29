@@ -2,6 +2,12 @@
 
 ## [Não lançado]
 
+## [1.0.53] - 2026-12-29
+
+- Melhorias internas e correções de estabilidade.
+
+[Comparação completa](https://github.com/claralimasilva/miau-remedios/compare/v1.0.52...37dcea8be231b01ff4ae8e080fc71f7fb1e05cde)
+
 ## [1.0.52] - 2026-12-29
 
 - Nova aba **Canetas**: catálogo de canetas com registro ativo na Anvisa (nome, princípio ativo, apresentação, concentração, registro, fonte e data de consulta), com indicações de diabetes separadas das de controle de peso e botão "Ver bula oficial".
