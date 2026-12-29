@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -7,6 +8,7 @@ import 'package:remedios_da_clara/pens/pen_models.dart';
 import 'package:remedios_da_clara/pens/pen_report.dart';
 import 'package:remedios_da_clara/pens/pen_store.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:shared_preferences_platform_interface/shared_preferences_platform_interface.dart';
 
 final _now = DateTime(2026, 12, 25, 12);
 
@@ -17,6 +19,46 @@ Future<PenStore> loaded([Map<String, Object> initial = const {}]) async {
   final s = newStore();
   await s.load();
   return s;
+}
+
+class _ControllablePrefsPlatform extends SharedPreferencesStorePlatform {
+  _ControllablePrefsPlatform([Map<String, Object> initial = const {}])
+      : _values = Map<String, Object>.of(initial);
+
+  final Map<String, Object> _values;
+  bool failNextSetString = false;
+  bool throwOnNextSetString = false;
+  Completer<void>? gate;
+
+  @override
+  Future<Map<String, Object>> getAll() async => Map<String, Object>.of(_values);
+
+  @override
+  Future<bool> clear() async {
+    _values.clear();
+    return true;
+  }
+
+  @override
+  Future<bool> remove(String key) async {
+    _values.remove(key);
+    return true;
+  }
+
+  @override
+  Future<bool> setValue(String valueType, String key, Object value) async {
+    if (gate != null) await gate!.future;
+    if (throwOnNextSetString) {
+      throwOnNextSetString = false;
+      throw StateError('Falha simulada de disco');
+    }
+    if (failNextSetString) {
+      failNextSetString = false;
+      return false;
+    }
+    _values[key] = value;
+    return true;
+  }
 }
 
 void main() {
@@ -78,6 +120,7 @@ void main() {
         doseUnit: 'mg',
         site: InjectionSite.abdomen);
     expect(s.penById(pen.id)!.stock, 2);
+    expect(a.stockDeductedUnit, StockUnit.applications);
     await s.removeApplication(a.id);
     expect(s.penById(pen.id)!.stock, 3);
 
@@ -91,9 +134,36 @@ void main() {
     expect(s.penById(pen.id)!.stock, 2);
     await expectLater(
         s.setStock(pen.id, -1, StockUnit.pens), throwsArgumentError);
+    // Aplicações não aceitam fração.
+    await expectLater(
+        s.setStock(pen.id, 1.5, StockUnit.applications), throwsArgumentError);
+    // Canetas aceitam fração sem arredondamento na formatação.
+    await s.setStock(pen.id, 1.25, StockUnit.pens);
+    expect(formatStockNumber(s.penById(pen.id)!.stock!), '1,25');
     // Zero no estoque informado aparece como aviso.
     await s.setStock(pen.id, 0, StockUnit.pens);
     expect(s.outOfStock.single.id, pen.id);
+  });
+
+  test('excluir aplicação após troca de unidade não altera novo estoque',
+      () async {
+    final s = await loaded();
+    final pen = await s.addPen(customName: 'X');
+    await s.setStock(pen.id, 4, StockUnit.applications);
+    final a = await s.addApplication(
+        penId: pen.id,
+        at: _now.subtract(const Duration(days: 1)),
+        doseAmount: 1,
+        doseUnit: 'mg',
+        site: InjectionSite.abdomen);
+    expect(s.penById(pen.id)!.stock, 3);
+
+    // Troca de unidade para canetas.
+    await s.setStock(pen.id, 2, StockUnit.pens);
+    expect(a.canRestoreStockFor(s.penById(pen.id)), isFalse);
+    await s.removeApplication(a.id);
+    expect(s.penById(pen.id)!.stock, 2);
+    expect(s.penById(pen.id)!.stockUnit, StockUnit.pens);
   });
 
   test('sintomas: intensidade 1 a 5; peso e medidas com limites', () async {
@@ -150,7 +220,27 @@ void main() {
     expect(prefs.getString(PenStore.storageKey), '{quebrado');
   });
 
-  test('linhas inválidas são ignoradas; as válidas permanecem', () async {
+  test('versão desconhecida é preservada e bloqueia sobrescrita', () async {
+    final raw = jsonEncode({
+      'version': 99,
+      'pens': [
+        {'id': 1, 'customName': 'Futuro'}
+      ],
+      'applications': [],
+      'symptoms': [],
+      'body': [],
+    });
+    final s = await loaded({PenStore.storageKey: raw});
+    expect(s.loadFailed, isTrue);
+    expect(s.loadErrorMessage, contains('versão desconhecida'));
+    expect(s.pens, isEmpty);
+    await expectLater(s.addPen(customName: 'Nova'), throwsStateError);
+    final prefs = await SharedPreferences.getInstance();
+    expect(prefs.getString(PenStore.storageKey), raw);
+  });
+
+  test('dados parciais/corrompidos preservam original e bloqueiam sobrescrita',
+      () async {
     final good = PenApplication(
         id: 5,
         penId: 1,
@@ -158,54 +248,147 @@ void main() {
         doseAmount: 1,
         doseUnit: 'mg',
         site: InjectionSite.abdomen);
-    final s = await loaded({
-      PenStore.storageKey: jsonEncode({
-        'version': 1,
-        'pens': [
-          {'id': 1, 'customName': 'A'},
-          {'id': 'x'},
-          'lixo',
-        ],
-        'applications': [
-          good.toJson(),
-          {...good.toJson(), 'id': 6, 'doseAmount': -2},
-          {...good.toJson(), 'id': 7, 'site': 'desconhecido'},
-          {...good.toJson(), 'id': 8, 'at': 'ontem'},
-        ],
-        'symptoms': [
-          {
-            'id': 1,
-            'at': '2026-12-01T10:00:00',
-            'name': 'Náusea',
-            'intensity': 9
-          },
-        ],
-        'body': [
-          {'id': 2, 'date': '2026-12-01T00:00:00', 'weightKg': 1.0},
-        ],
-      })
+    final raw = jsonEncode({
+      'version': 1,
+      'pens': [
+        {'id': 1, 'customName': 'A'},
+        {'id': 'x'},
+        'lixo',
+      ],
+      'applications': [
+        good.toJson(),
+        {...good.toJson(), 'id': 6, 'doseAmount': -2},
+        {...good.toJson(), 'id': 7, 'site': 'desconhecido'},
+        {...good.toJson(), 'id': 8, 'at': 'ontem'},
+      ],
+      'symptoms': [
+        {
+          'id': 1,
+          'at': '2026-12-01T10:00:00',
+          'name': 'Náusea',
+          'intensity': 9
+        },
+      ],
+      'body': [
+        {'id': 2, 'date': '2026-12-01T00:00:00', 'weightKg': 1.0},
+      ],
     });
-    expect(s.loadFailed, isFalse);
+    final s = await loaded({PenStore.storageKey: raw});
+    expect(s.loadFailed, isTrue);
     expect(s.pens.single.name, 'A');
     expect(s.applications.single.id, 5);
     expect(s.symptoms, isEmpty);
     expect(s.body, isEmpty);
+    await expectLater(s.addPen(customName: 'B'), throwsStateError);
+    await expectLater(s.removeApplication(5), throwsStateError);
+    final prefs = await SharedPreferences.getInstance();
+    expect(prefs.getString(PenStore.storageKey), raw);
   });
 
-  test('catálogo: vínculo só com IDs coerentes; personalizado preservado',
+  test('estoque fracionário inconsistente em aplicações bloqueia sobrescrita',
       () async {
-    final p = penCatalog.firstWhere((e) => e.commercialName == 'Saxenda');
-    final pr = p.presentations.first;
+    final raw = jsonEncode({
+      'version': 1,
+      'pens': [
+        {
+          'id': 1,
+          'customName': 'Legada',
+          'stock': 0.5,
+          'stockUnit': 'applications',
+        }
+      ],
+      'applications': [],
+      'symptoms': [],
+      'body': [],
+    });
+    final s = await loaded({PenStore.storageKey: raw});
+    expect(s.loadFailed, isTrue);
+    await expectLater(s.setStock(1, 2, StockUnit.pens), throwsStateError);
+    final prefs = await SharedPreferences.getInstance();
+    expect(prefs.getString(PenStore.storageKey), raw);
+  });
+
+  test('só notifica UI após confirmar gravação e faz rollback em falha',
+      () async {
+    final originalPlatform = SharedPreferencesStorePlatform.instance;
+    final fake = _ControllablePrefsPlatform();
+    SharedPreferencesStorePlatform.instance = fake;
+    addTearDown(
+        () => SharedPreferencesStorePlatform.instance = originalPlatform);
+
+    final s = newStore();
+    await s.load();
+    var notifications = 0;
+    s.addListener(() => notifications++);
+
+    // Pausa gravação: não pode notificar antes de concluir.
+    fake.gate = Completer<void>();
+    final pending = s.addPen(customName: 'Confirmada');
+    await Future<void>.delayed(Duration.zero);
+    expect(notifications, 0);
+    fake.gate!.complete();
+    fake.gate = null;
+    final created = await pending;
+    expect(notifications, 1);
+    expect(s.pens.single.id, created.id);
+
+    // Falha retornando false: rollback e sem notificação.
+    fake.failNextSetString = true;
+    await expectLater(
+        s.setStock(created.id, 3, StockUnit.applications), throwsStateError);
+    expect(notifications, 1);
+    expect(s.penById(created.id)!.stock, isNull);
+
+    // Falha lançando exceção: rollback e sem notificação.
+    fake.throwOnNextSetString = true;
+    await expectLater(s.addPen(customName: 'Nao Salva'), throwsStateError);
+    expect(notifications, 1);
+    expect(s.pens, hasLength(1));
+  });
+
+  test('catálogo: PenStore bloqueia apresentações não verificadas', () async {
     final s = await loaded();
-    final linked =
-        await s.addPen(catalogProductId: p.id, catalogPresentationId: pr.id);
+    final saxenda = penCatalog.firstWhere((e) => e.commercialName == 'Saxenda');
+    final verifiedPr =
+        saxenda.presentations.singleWhere((pr) => pr.id == 'p1176600320024');
+    final unverifiedPr =
+        saxenda.presentations.singleWhere((pr) => pr.id == 'p1176600320016');
+    final mounjaro =
+        penCatalog.firstWhere((e) => e.commercialName == 'Mounjaro');
+
+    // Apresentações não verificadas são recusadas no PenStore.
+    await expectLater(
+      s.addPen(
+          catalogProductId: saxenda.id, catalogPresentationId: unverifiedPr.id),
+      throwsArgumentError,
+    );
+    await expectLater(
+      s.addPen(
+          catalogProductId: mounjaro.id,
+          catalogPresentationId: mounjaro.presentations.first.id),
+      throwsArgumentError,
+    );
+    await expectLater(
+      s.addPen(catalogProductId: saxenda.id),
+      throwsArgumentError,
+    );
+    await expectLater(
+      s.addPen(
+          catalogProductId: saxenda.id, catalogPresentationId: 'inventado'),
+      throwsArgumentError,
+    );
+    expect(s.pens, isEmpty);
+
+    // Apresentação verificada e personalizado funcionam normalmente.
+    final linked = await s.addPen(
+        catalogProductId: saxenda.id, catalogPresentationId: verifiedPr.id);
     expect(linked.isCustom, isFalse);
     expect(linked.name, 'Saxenda');
-    expect(linked.ingredient, p.activeIngredient);
+    expect(linked.ingredient, saxenda.activeIngredient);
     final custom = await s.addPen(customName: 'Outra', customIngredient: 'x');
     expect(custom.isCustom, isTrue);
     expect(custom.pk, isNull);
-    // ID de apresentação adulterado: vira personalizada, sem nome do catálogo.
+    // ID de apresentação adulterado em JSON lido: vira personalizada, sem nome do catálogo.
     final tampered = PenSetup.fromJson({
       ...linked.toJson(),
       'catalogPresentationId': 'inventado',
@@ -240,15 +423,15 @@ void main() {
   group('relatório', () {
     test('CSV traz o que foi registrado, fontes e aviso; neutraliza fórmulas',
         () async {
-      final p = penCatalog.firstWhere((e) => e.commercialName == 'Mounjaro');
+      final p = penCatalog.firstWhere((e) => e.commercialName == 'Saxenda');
+      final pr = p.presentations.singleWhere((e) => e.id == 'p1176600320024');
       final s = await loaded();
-      final pen = await s.addPen(
-          catalogProductId: p.id,
-          catalogPresentationId: p.presentations.first.id);
+      final pen =
+          await s.addPen(catalogProductId: p.id, catalogPresentationId: pr.id);
       await s.addApplication(
           penId: pen.id,
           at: DateTime(2026, 12, 20, 21, 30),
-          doseAmount: 5,
+          doseAmount: 0.6,
           doseUnit: 'mg',
           site: InjectionSite.armRight,
           note: '=cmd');
@@ -262,11 +445,11 @@ void main() {
       final csv = utf8.decode(bytes);
       expect(csv, contains('20/12/2026'));
       expect(csv, contains('21:30'));
-      expect(csv, contains('5 mg'));
+      expect(csv, contains('0,6 mg'));
       expect(csv, contains('Braço direito'));
       expect(csv, contains('Náusea'));
       expect(csv, contains('90,5'));
-      expect(csv, contains('Registro 1.1260.0202'));
+      expect(csv, contains('Registro 1.1766.0032'));
       expect(csv, contains('consultado em 25/12/2026'));
       expect(csv, contains('não calcula, recomenda nem ajusta'));
       expect(csv, contains('"\'=cmd"'));

@@ -50,13 +50,16 @@ class _PensPageState extends State<PensPage> {
         .showSnackBar(SnackBar(content: Text(message)));
   }
 
-  Future<void> _guarded(Future<void> Function() action) async {
+  Future<String?> _runAction(Future<void> Function() action) async {
     try {
       await action();
+      return null;
     } on ArgumentError catch (e) {
-      _toast('${e.message}');
+      return '${e.message}';
     } on StateError catch (e) {
-      _toast(e.message);
+      return e.message;
+    } catch (_) {
+      return 'Não foi possível salvar neste aparelho. Nada foi alterado.';
     }
   }
 
@@ -69,6 +72,18 @@ class _PensPageState extends State<PensPage> {
       _toast('Não foi possível abrir o link.');
     }
   }
+
+  Widget _inlineError(String message) => Padding(
+        padding: const EdgeInsets.only(top: 10),
+        child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Icon(Icons.error_outline, color: deepPink, size: 18),
+          const SizedBox(width: 6),
+          Expanded(
+              child: Text(message,
+                  style: TextStyle(
+                      color: ink, fontSize: 12, fontWeight: FontWeight.w600))),
+        ]),
+      );
 
   // ---------------------------------------------------------------- build
 
@@ -97,8 +112,9 @@ class _PensPageState extends State<PensPage> {
                 const SizedBox(height: 10),
                 _notice(
                     Icons.warning_amber_rounded,
-                    'Não foi possível ler os dados salvos das canetas. Nada foi apagado ou alterado; '
-                    'por segurança, novos registros ficam bloqueados até a leitura funcionar.'),
+                    diary.loadErrorMessage ??
+                        'Não foi possível ler os dados salvos das canetas. Nada foi apagado ou alterado; '
+                            'por segurança, novos registros ficam bloqueados até a leitura funcionar.'),
               ],
               const SizedBox(height: 14),
               Wrap(spacing: 8, runSpacing: 8, children: [
@@ -187,7 +203,7 @@ class _PensPageState extends State<PensPage> {
         if (pens.isNotEmpty)
           OutlinedButton.icon(
             key: const ValueKey('pens-register'),
-            onPressed: _addApplication,
+            onPressed: diary.loadFailed ? null : _addApplication,
             icon: const Icon(Icons.vaccines_outlined),
             label: const Text('Registrar aplicação'),
           ),
@@ -235,9 +251,10 @@ class _PensPageState extends State<PensPage> {
               if (v == 'remove') await _removePen(pen);
             },
             itemBuilder: (_) => [
-              const PopupMenuItem(
+              PopupMenuItem(
                   value: 'stock',
-                  child: ListTile(
+                  enabled: !diary.loadFailed,
+                  child: const ListTile(
                       leading: Icon(Icons.inventory_2_outlined),
                       title: Text('Informar estoque'))),
               if (product != null)
@@ -246,9 +263,10 @@ class _PensPageState extends State<PensPage> {
                     child: ListTile(
                         leading: Icon(Icons.fact_check_outlined),
                         title: Text('Registro e fontes'))),
-              const PopupMenuItem(
+              PopupMenuItem(
                   value: 'remove',
-                  child: ListTile(
+                  enabled: !diary.loadFailed,
+                  child: const ListTile(
                       leading: Icon(Icons.delete_outline),
                       title: Text('Remover caneta'))),
             ],
@@ -270,7 +288,7 @@ class _PensPageState extends State<PensPage> {
         Text(
             pen.stock == null
                 ? 'Estoque não informado'
-                : 'Estoque informado: ${_num1(pen.stock!).replaceAll(RegExp(r',0$'), '')} ${pen.stockUnit.label}',
+                : 'Estoque informado: ${formatStockNumber(pen.stock!)} ${pen.stockUnit.label}',
             style: TextStyle(color: ink, fontSize: 13)),
         Text(
             last == null
@@ -381,38 +399,71 @@ class _PensPageState extends State<PensPage> {
 
   Future<void> _removePen(PenSetup pen) async {
     final count = diary.applications.where((a) => a.penId == pen.id).length;
+    var saving = false;
+    String? error;
     final ok = await showMiauDialog<bool>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        backgroundColor: blush,
-        title: Text('Remover ${pen.name}?', style: TextStyle(color: ink)),
-        content: Text(
-            count == 0
-                ? 'A caneta será removida do diário.'
-                : 'A caneta e as $count aplicação(ões) registradas com ela serão apagadas deste aparelho. Sintomas, peso e medidas permanecem.',
-            style: TextStyle(color: ink)),
-        actions: [
-          TextButton(
-              onPressed: () => Navigator.pop(ctx, false),
-              child: const Text('Cancelar')),
-          FilledButton(
-              style: FilledButton.styleFrom(backgroundColor: pink),
-              onPressed: () => Navigator.pop(ctx, true),
-              child: const Text('Remover')),
-        ],
+      barrierDismissible: false,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setLocal) => AlertDialog(
+          backgroundColor: blush,
+          title: Text('Remover ${pen.name}?', style: TextStyle(color: ink)),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                    count == 0
+                        ? 'A caneta será removida do diário.'
+                        : 'A caneta e as $count aplicação(ões) registradas com ela serão apagadas deste aparelho. Sintomas, peso e medidas permanecem.',
+                    style: TextStyle(color: ink)),
+                if (error != null) _inlineError(error!),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+                onPressed: saving ? null : () => Navigator.pop(ctx, false),
+                child: const Text('Cancelar')),
+            FilledButton(
+                style: FilledButton.styleFrom(backgroundColor: pink),
+                onPressed: saving
+                    ? null
+                    : () async {
+                        setLocal(() {
+                          saving = true;
+                          error = null;
+                        });
+                        final err =
+                            await _runAction(() => diary.removePen(pen.id));
+                        if (!ctx.mounted) return;
+                        if (err != null) {
+                          setLocal(() {
+                            saving = false;
+                            error = err;
+                          });
+                        } else {
+                          Navigator.pop(ctx, true);
+                        }
+                      },
+                child: Text(saving ? 'Removendo...' : 'Remover')),
+          ],
+        ),
       ),
     );
-    if (ok == true) await _guarded(() => diary.removePen(pen.id));
+    if (ok == true) _toast('Caneta removida deste aparelho.');
   }
 
   Future<void> _editStock(PenSetup pen) async {
     final controller = TextEditingController(
-        text: pen.stock == null
-            ? ''
-            : _num1(pen.stock!).replaceAll(RegExp(r',0$'), ''));
+        text: pen.stock == null ? '' : formatStockNumber(pen.stock!));
     var unit = pen.stockUnit;
+    var saving = false;
+    String? error;
     final saved = await showMiauDialog<bool>(
       context: context,
+      barrierDismissible: false,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setLocal) => AlertDialog(
           backgroundColor: blush,
@@ -420,11 +471,12 @@ class _PensPageState extends State<PensPage> {
           content: SingleChildScrollView(
             child: Column(mainAxisSize: MainAxisSize.min, children: [
               Text(
-                  'Informe quanto você tem. Com "aplicações", cada registro desconta 1 automaticamente.',
+                  'Informe quanto você tem. Com "aplicações", use número inteiro e cada registro desconta 1 automaticamente.',
                   style: TextStyle(color: muted, fontSize: 12)),
               const SizedBox(height: 10),
               TextField(
                 controller: controller,
+                enabled: !saving,
                 keyboardType:
                     const TextInputType.numberWithOptions(decimal: true),
                 decoration: const InputDecoration(labelText: 'Quantidade'),
@@ -438,30 +490,58 @@ class _PensPageState extends State<PensPage> {
                   for (final u in StockUnit.values)
                     DropdownMenuItem(value: u, child: Text(u.label)),
                 ],
-                onChanged: (u) => setLocal(() => unit = u ?? unit),
+                onChanged:
+                    saving ? null : (u) => setLocal(() => unit = u ?? unit),
               ),
+              if (error != null) _inlineError(error!),
             ]),
           ),
           actions: [
             TextButton(
-                onPressed: () => Navigator.pop(ctx, false),
+                onPressed: saving ? null : () => Navigator.pop(ctx, false),
                 child: const Text('Cancelar')),
             FilledButton(
                 style: FilledButton.styleFrom(backgroundColor: pink),
-                onPressed: () => Navigator.pop(ctx, true),
-                child: const Text('Salvar')),
+                onPressed: saving
+                    ? null
+                    : () async {
+                        final text = controller.text.trim();
+                        final value = text.isEmpty ? null : _parse(text);
+                        if (text.isNotEmpty &&
+                            (value == null || !value.isFinite || value < 0)) {
+                          setLocal(() => error =
+                              'Informe um número válido (zero ou maior) para o estoque.');
+                          return;
+                        }
+                        if (unit == StockUnit.applications &&
+                            value != null &&
+                            value != value.roundToDouble()) {
+                          setLocal(() => error =
+                              'Para aplicações, informe um número inteiro (sem fração).');
+                          return;
+                        }
+                        setLocal(() {
+                          saving = true;
+                          error = null;
+                        });
+                        final err = await _runAction(
+                            () => diary.setStock(pen.id, value, unit));
+                        if (!ctx.mounted) return;
+                        if (err != null) {
+                          setLocal(() {
+                            saving = false;
+                            error = err;
+                          });
+                        } else {
+                          Navigator.pop(ctx, true);
+                        }
+                      },
+                child: Text(saving ? 'Salvando...' : 'Salvar')),
           ],
         ),
       ),
     );
-    final text = controller.text.trim();
-    if (saved != true) return;
-    final value = text.isEmpty ? null : _parse(text);
-    if (text.isNotEmpty && (value == null || value < 0)) {
-      _toast('Informe um número válido para o estoque.');
-      return;
-    }
-    await _guarded(() => diary.setStock(pen.id, value, unit));
+    if (saved == true) _toast('Estoque salvo neste aparelho.');
   }
 
   double? _parse(String text) =>
@@ -494,103 +574,17 @@ class _PensPageState extends State<PensPage> {
     ]));
   }
 
-  Widget _pkCard(PenSetup pen) {
-    final selection = pen.selection;
-    final pk = pen.pk;
-    final apps = diary.applications.where((a) => a.penId == pen.id).toList()
-      ..sort((a, b) => a.at.compareTo(b.at));
-    final title = _title('Estimativa teórica · ${pen.name}');
-    Widget wrap(List<Widget> children) => _card(
+  Widget _pkCard(PenSetup pen) => _card(
         key: ValueKey('pk-${pen.id}'),
-        child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [title, ...children]));
-    if (selection == null || pk == null || !pk.supportsCurve) {
-      return wrap([
-        Text(
-            selection == null
-                ? 'Caneta personalizada: sem parâmetros oficiais verificáveis, a curva não é gerada.'
-                : 'A bula lida não traz meia-vida e tempo até o pico para ${selection.product.commercialName}. Sem parâmetros adequados, a curva não é gerada.',
-            style: TextStyle(color: muted, fontSize: 12)),
-      ]);
-    }
-    if (apps.isEmpty) {
-      return wrap([
-        Text('Registre aplicações desta caneta para ver a estimativa.',
-            style: TextStyle(color: muted, fontSize: 12)),
-      ]);
-    }
-    final units = apps.map((a) => a.doseUnit.trim().toLowerCase()).toSet();
-    if (units.length != 1) {
-      return wrap([
-        Text(
-            'As aplicações usam unidades de dose diferentes (${units.join(', ')}); a curva exige uma unidade única e não é gerada.',
-            style: TextStyle(color: muted, fontSize: 12)),
-      ]);
-    }
-    final now = widget.now();
-    final from = [
-      now.subtract(const Duration(days: 56)),
-      apps.first.at.subtract(const Duration(days: 1)),
-    ].reduce((a, b) => a.isAfter(b) ? a : b);
-    final estimate = estimateRelativeExposure(
-      pk: pk,
-      doses: [for (final a in apps) PkDose(a.at, a.doseAmount)],
-      from: from,
-      to: now,
-    );
-    if (estimate == null) {
-      return wrap([
-        Text('Não foi possível gerar a estimativa com os dados informados.',
-            style: TextStyle(color: muted, fontSize: 12)),
-      ]);
-    }
-    final source = selection.product;
-    final tmax = pk.tmaxMinHours == pk.tmaxMaxHours
-        ? '${pk.tmaxMinHours!.toStringAsFixed(0)} h'
-        : '${pk.tmaxMinHours!.toStringAsFixed(0)} a ${pk.tmaxMaxHours!.toStringAsFixed(0)} h';
-    return wrap([
-      _notice(
-          Icons.science_outlined,
-          'ESTIMATIVA TEÓRICA. Não é a concentração medida no seu sangue e não prevê o seu resultado. '
-          'É um cálculo simples a partir de parâmetros da bula, com as aplicações que você registrou.'),
-      const SizedBox(height: 10),
-      MiauLineChart(
-        points: [
-          for (final p in estimate.points)
-            ChartPoint(p.at, (p.low + p.high) / 2)
-        ],
-        bandLow: [for (final p in estimate.points) ChartPoint(p.at, p.low)],
-        bandHigh: [for (final p in estimate.points) ChartPoint(p.at, p.high)],
-        lineColor: deepPink,
-        textColor: muted,
-        gridColor: progressTrack,
-        dots: false,
-        minY: 0,
-        valueFormat: (v) => v.toStringAsFixed(1).replaceAll('.', ','),
-        semanticsLabel:
-            'Estimativa teórica de exposição relativa de ${pen.name}, não é concentração medida no sangue',
-      ),
-      const SizedBox(height: 6),
-      Text(
-          'Eixo vertical: exposição relativa (1,0 = pico de uma aplicação com a maior dose registrada, '
-          '${estimate.referenceAmount.toString().replaceAll('.', ',')} ${apps.first.doseUnit}). A faixa cobre a variação do tempo até o pico informada na bula.',
-          style: TextStyle(color: muted, fontSize: 11)),
-      const SizedBox(height: 4),
-      Text(
-          'Parâmetros usados (bula profissional, ${source.registrationNumber}): meia-vida ${pk.halfLifeHours.toStringAsFixed(0)} h; tempo até o pico $tmax. '
-          'Trecho: ${pk.quote}.',
-          style: TextStyle(color: muted, fontSize: 11)),
-      if (source.leafletUrl != null)
-        TextButton(
-          style: TextButton.styleFrom(
-              padding: EdgeInsets.zero, alignment: Alignment.centerLeft),
-          onPressed: () => _openUrl(source.leafletUrl!),
-          child:
-              const Text('Abrir a bula citada', style: TextStyle(fontSize: 12)),
-        ),
-    ]);
-  }
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          _title('Gráfico farmacocinético · ${pen.name}'),
+          _notice(
+            Icons.science_outlined,
+            'Gráfico desativado até validação clínica. '
+            'O app não calcula doses, não estima concentração no sangue e não prevê efeito individual.',
+          ),
+        ]),
+      );
 
   // ----------------------------------------------------------- relatório
 
@@ -598,7 +592,7 @@ class _PensPageState extends State<PensPage> {
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           _title('Relatório para acompanhamento médico'),
           Text(
-              'Reúne as aplicações, sintomas, peso e medidas que você registrou. Não inclui a estimativa teórica nem recomendações.',
+              'Reúne as aplicações, sintomas, peso e medidas que você registrou. Não inclui cálculo de doses, estimativa farmacocinética nem recomendações.',
               style: TextStyle(color: muted, fontSize: 12)),
           const SizedBox(height: 8),
           Wrap(spacing: 8, runSpacing: 8, children: [
@@ -670,7 +664,8 @@ class _PensPageState extends State<PensPage> {
     return [
       FilledButton.icon(
         style: FilledButton.styleFrom(backgroundColor: pink),
-        onPressed: diary.pens.isEmpty ? null : _addApplication,
+        onPressed:
+            diary.pens.isEmpty || diary.loadFailed ? null : _addApplication,
         icon: const Icon(Icons.add),
         label: const Text('Registrar aplicação'),
       ),
@@ -684,60 +679,107 @@ class _PensPageState extends State<PensPage> {
         const EmptyState(text: 'Nenhuma aplicação registrada.')
       else
         for (final a in apps)
-          _card(
-            key: ValueKey('app-${a.id}'),
-            child: Row(children: [
-              Icon(Icons.vaccines_outlined, color: pink),
-              const SizedBox(width: 12),
-              Expanded(
-                  child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                    Text(diary.penById(a.penId)?.name ?? 'Caneta removida',
-                        style:
-                            TextStyle(color: ink, fontWeight: FontWeight.w800)),
-                    Text(
-                        '${DateFormat('dd/MM/yyyy HH:mm').format(a.at)} · dose prescrita informada: ${a.doseLabel} · ${a.site.label}',
-                        style: TextStyle(color: muted, fontSize: 12)),
-                    if (a.note.isNotEmpty)
-                      Text(a.note,
+          Builder(builder: (context) {
+            final pen = diary.penById(a.penId);
+            final restoreStock = a.canRestoreStockFor(pen);
+            final body = restoreStock
+                ? 'O desconto de estoque feito neste registro será devolvido.'
+                : a.stockDeducted > 0
+                    ? 'O registro será apagado deste aparelho. Como a unidade ou o estoque atual mudou, o estoque não será alterado.'
+                    : 'O registro será apagado deste aparelho.';
+            return _card(
+              key: ValueKey('app-${a.id}'),
+              child: Row(children: [
+                Icon(Icons.vaccines_outlined, color: pink),
+                const SizedBox(width: 12),
+                Expanded(
+                    child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                      Text(pen?.name ?? 'Caneta removida',
+                          style: TextStyle(
+                              color: ink, fontWeight: FontWeight.w800)),
+                      Text(
+                          '${DateFormat('dd/MM/yyyy HH:mm').format(a.at)} · dose prescrita informada: ${a.doseLabel} · ${a.site.label}',
                           style: TextStyle(color: muted, fontSize: 12)),
-                  ])),
-              IconButton(
-                tooltip: 'Excluir aplicação',
-                onPressed: () => _confirmDelete(
-                    'Excluir esta aplicação?',
-                    a.stockDeducted > 0
-                        ? 'O desconto de estoque feito neste registro será devolvido.'
-                        : 'O registro será apagado deste aparelho.',
-                    () => diary.removeApplication(a.id)),
-                icon: Icon(Icons.delete_outline, color: muted),
-              ),
-            ]),
-          ),
+                      if (a.note.isNotEmpty)
+                        Text(a.note,
+                            style: TextStyle(color: muted, fontSize: 12)),
+                    ])),
+                IconButton(
+                  tooltip: 'Excluir aplicação',
+                  onPressed: diary.loadFailed
+                      ? null
+                      : () => _confirmDelete(
+                            'Excluir esta aplicação?',
+                            body,
+                            () => diary.removeApplication(a.id),
+                            successMessage:
+                                'Aplicação excluída deste aparelho.',
+                          ),
+                  icon: Icon(Icons.delete_outline, color: muted),
+                ),
+              ]),
+            );
+          }),
     ];
   }
 
   Future<void> _confirmDelete(
-      String title, String body, Future<void> Function() action) async {
+    String title,
+    String body,
+    Future<void> Function() action, {
+    String? successMessage,
+  }) async {
+    var saving = false;
+    String? error;
     final ok = await showMiauDialog<bool>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        backgroundColor: blush,
-        title: Text(title, style: TextStyle(color: ink)),
-        content: Text(body, style: TextStyle(color: ink)),
-        actions: [
-          TextButton(
-              onPressed: () => Navigator.pop(ctx, false),
-              child: const Text('Cancelar')),
-          FilledButton(
-              style: FilledButton.styleFrom(backgroundColor: pink),
-              onPressed: () => Navigator.pop(ctx, true),
-              child: const Text('Excluir')),
-        ],
+      barrierDismissible: false,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setLocal) => AlertDialog(
+          backgroundColor: blush,
+          title: Text(title, style: TextStyle(color: ink)),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(body, style: TextStyle(color: ink)),
+                if (error != null) _inlineError(error!),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+                onPressed: saving ? null : () => Navigator.pop(ctx, false),
+                child: const Text('Cancelar')),
+            FilledButton(
+                style: FilledButton.styleFrom(backgroundColor: pink),
+                onPressed: saving
+                    ? null
+                    : () async {
+                        setLocal(() {
+                          saving = true;
+                          error = null;
+                        });
+                        final err = await _runAction(action);
+                        if (!ctx.mounted) return;
+                        if (err != null) {
+                          setLocal(() {
+                            saving = false;
+                            error = err;
+                          });
+                        } else {
+                          Navigator.pop(ctx, true);
+                        }
+                      },
+                child: Text(saving ? 'Excluindo...' : 'Excluir')),
+          ],
+        ),
       ),
     );
-    if (ok == true) await _guarded(action);
+    if (ok == true && successMessage != null) _toast(successMessage);
   }
 
   Future<DateTime?> _pickDateTime(BuildContext ctx, DateTime initial) async {
@@ -757,16 +799,18 @@ class _PensPageState extends State<PensPage> {
   }
 
   Future<void> _addApplication() async {
-    if (diary.pens.isEmpty) return;
+    if (diary.pens.isEmpty || diary.loadFailed) return;
     var penId = diary.pens.first.id;
     var at = widget.now();
     var site = InjectionSite.abdomen;
     var unit = 'mg';
     final dose = TextEditingController();
     final note = TextEditingController();
+    var saving = false;
     String? error;
     final saved = await showMiauDialog<bool>(
       context: context,
+      barrierDismissible: false,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setLocal) => AlertDialog(
           backgroundColor: blush,
@@ -786,7 +830,8 @@ class _PensPageState extends State<PensPage> {
                     for (final p in diary.pens)
                       DropdownMenuItem(value: p.id, child: Text(p.name)),
                   ],
-                  onChanged: (v) => setLocal(() => penId = v ?? penId),
+                  onChanged:
+                      saving ? null : (v) => setLocal(() => penId = v ?? penId),
                 ),
               ListTile(
                 contentPadding: EdgeInsets.zero,
@@ -794,10 +839,12 @@ class _PensPageState extends State<PensPage> {
                 title: const Text('Data e hora'),
                 subtitle: Text(DateFormat('dd/MM/yyyy HH:mm').format(at),
                     style: TextStyle(color: ink, fontWeight: FontWeight.w700)),
-                onTap: () async {
-                  final picked = await _pickDateTime(ctx, at);
-                  if (picked != null) setLocal(() => at = picked);
-                },
+                onTap: saving
+                    ? null
+                    : () async {
+                        final picked = await _pickDateTime(ctx, at);
+                        if (picked != null) setLocal(() => at = picked);
+                      },
               ),
               Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 Expanded(
@@ -805,6 +852,7 @@ class _PensPageState extends State<PensPage> {
                   child: TextField(
                     key: const ValueKey('app-dose'),
                     controller: dose,
+                    enabled: !saving,
                     keyboardType:
                         const TextInputType.numberWithOptions(decimal: true),
                     decoration: const InputDecoration(
@@ -823,7 +871,8 @@ class _PensPageState extends State<PensPage> {
                       DropdownMenuItem(value: 'mcg', child: Text('mcg')),
                       DropdownMenuItem(value: 'unidades', child: Text('unid.')),
                     ],
-                    onChanged: (v) => setLocal(() => unit = v ?? unit),
+                    onChanged:
+                        saving ? null : (v) => setLocal(() => unit = v ?? unit),
                   ),
                 ),
               ]),
@@ -837,56 +886,68 @@ class _PensPageState extends State<PensPage> {
                   for (final s in InjectionSite.values)
                     DropdownMenuItem(value: s, child: Text(s.label)),
                 ],
-                onChanged: (v) => setLocal(() => site = v ?? site),
+                onChanged:
+                    saving ? null : (v) => setLocal(() => site = v ?? site),
               ),
               TextField(
                 controller: note,
+                enabled: !saving,
                 decoration:
                     const InputDecoration(labelText: 'Observação (opcional)'),
               ),
-              if (error != null)
-                Padding(
-                    padding: const EdgeInsets.only(top: 8),
-                    child: Text(error!,
-                        style:
-                            const TextStyle(color: Colors.red, fontSize: 12))),
+              if (error != null) _inlineError(error!),
             ]),
           ),
           actions: [
             TextButton(
-                onPressed: () => Navigator.pop(ctx, false),
+                onPressed: saving ? null : () => Navigator.pop(ctx, false),
                 child: const Text('Cancelar')),
             FilledButton(
               key: const ValueKey('app-save'),
               style: FilledButton.styleFrom(backgroundColor: pink),
-              onPressed: () {
-                final value = _parse(dose.text);
-                if (value == null || value <= 0) {
-                  setLocal(() =>
-                      error = 'Informe a dose prescrita (maior que zero).');
-                } else if (at.isAfter(widget.now())) {
-                  setLocal(
-                      () => error = 'A aplicação não pode estar no futuro.');
-                } else {
-                  Navigator.pop(ctx, true);
-                }
-              },
-              child: const Text('Salvar'),
+              onPressed: saving
+                  ? null
+                  : () async {
+                      final value = _parse(dose.text);
+                      if (value == null || !value.isFinite || value <= 0) {
+                        setLocal(() => error =
+                            'Informe a dose prescrita (maior que zero).');
+                        return;
+                      }
+                      if (at.isAfter(widget.now())) {
+                        setLocal(() =>
+                            error = 'A aplicação não pode estar no futuro.');
+                        return;
+                      }
+                      setLocal(() {
+                        saving = true;
+                        error = null;
+                      });
+                      final err = await _runAction(() => diary.addApplication(
+                            penId: penId,
+                            at: at,
+                            doseAmount: value,
+                            doseUnit: unit,
+                            site: site,
+                            note: note.text,
+                          ));
+                      if (!ctx.mounted) return;
+                      if (err != null) {
+                        setLocal(() {
+                          saving = false;
+                          error = err;
+                        });
+                      } else {
+                        Navigator.pop(ctx, true);
+                      }
+                    },
+              child: Text(saving ? 'Salvando...' : 'Salvar'),
             ),
           ],
         ),
       ),
     );
-    final amount = _parse(dose.text);
-    final noteText = note.text;
-    if (saved != true || amount == null) return;
-    await _guarded(() => diary.addApplication(
-        penId: penId,
-        at: at,
-        doseAmount: amount,
-        doseUnit: unit,
-        site: site,
-        note: noteText));
+    if (saved == true) _toast('Aplicação salva neste aparelho.');
   }
 
   // ------------------------------------------------------------ sintomas
@@ -898,7 +959,7 @@ class _PensPageState extends State<PensPage> {
       FilledButton.icon(
         key: const ValueKey('symptom-add'),
         style: FilledButton.styleFrom(backgroundColor: pink),
-        onPressed: _addSymptom,
+        onPressed: diary.loadFailed ? null : _addSymptom,
         icon: const Icon(Icons.add),
         label: const Text('Registrar sintoma'),
       ),
@@ -949,10 +1010,14 @@ class _PensPageState extends State<PensPage> {
                   ])),
               IconButton(
                 tooltip: 'Excluir sintoma',
-                onPressed: () => _confirmDelete(
-                    'Excluir este sintoma?',
-                    'O registro será apagado deste aparelho.',
-                    () => diary.removeSymptom(s.id)),
+                onPressed: diary.loadFailed
+                    ? null
+                    : () => _confirmDelete(
+                          'Excluir este sintoma?',
+                          'O registro será apagado deste aparelho.',
+                          () => diary.removeSymptom(s.id),
+                          successMessage: 'Sintoma excluído deste aparelho.',
+                        ),
                 icon: Icon(Icons.delete_outline, color: muted),
               ),
             ]),
@@ -961,13 +1026,16 @@ class _PensPageState extends State<PensPage> {
   }
 
   Future<void> _addSymptom() async {
+    if (diary.loadFailed) return;
     var at = widget.now();
     var intensity = 2;
     final name = TextEditingController();
     final note = TextEditingController();
+    var saving = false;
     String? error;
     final saved = await showMiauDialog<bool>(
       context: context,
+      barrierDismissible: false,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setLocal) => AlertDialog(
           backgroundColor: blush,
@@ -978,11 +1046,13 @@ class _PensPageState extends State<PensPage> {
                 for (final s in symptomSuggestions)
                   ActionChip(
                       label: Text(s, style: const TextStyle(fontSize: 12)),
-                      onPressed: () => setLocal(() => name.text = s)),
+                      onPressed:
+                          saving ? null : () => setLocal(() => name.text = s)),
               ]),
               TextField(
                 key: const ValueKey('symptom-name'),
                 controller: name,
+                enabled: !saving,
                 decoration: const InputDecoration(labelText: 'Sintoma'),
               ),
               const SizedBox(height: 8),
@@ -992,10 +1062,12 @@ class _PensPageState extends State<PensPage> {
                 title: const Text('Data e hora'),
                 subtitle: Text(DateFormat('dd/MM/yyyy HH:mm').format(at),
                     style: TextStyle(color: ink, fontWeight: FontWeight.w700)),
-                onTap: () async {
-                  final picked = await _pickDateTime(ctx, at);
-                  if (picked != null) setLocal(() => at = picked);
-                },
+                onTap: saving
+                    ? null
+                    : () async {
+                        final picked = await _pickDateTime(ctx, at);
+                        if (picked != null) setLocal(() => at = picked);
+                      },
               ),
               Align(
                   alignment: Alignment.centerLeft,
@@ -1009,47 +1081,65 @@ class _PensPageState extends State<PensPage> {
                 max: 5,
                 divisions: 4,
                 label: '$intensity',
-                onChanged: (v) => setLocal(() => intensity = v.round()),
+                onChanged: saving
+                    ? null
+                    : (v) => setLocal(() => intensity = v.round()),
               ),
               TextField(
                 controller: note,
+                enabled: !saving,
                 decoration:
                     const InputDecoration(labelText: 'Observação (opcional)'),
               ),
-              if (error != null)
-                Padding(
-                    padding: const EdgeInsets.only(top: 8),
-                    child: Text(error!,
-                        style:
-                            const TextStyle(color: Colors.red, fontSize: 12))),
+              if (error != null) _inlineError(error!),
             ]),
           ),
           actions: [
             TextButton(
-                onPressed: () => Navigator.pop(ctx, false),
+                onPressed: saving ? null : () => Navigator.pop(ctx, false),
                 child: const Text('Cancelar')),
             FilledButton(
               key: const ValueKey('symptom-save'),
               style: FilledButton.styleFrom(backgroundColor: pink),
-              onPressed: () {
-                if (name.text.trim().isEmpty) {
-                  setLocal(() => error = 'Informe o sintoma.');
-                } else if (at.isAfter(widget.now())) {
-                  setLocal(() => error = 'O sintoma não pode estar no futuro.');
-                } else {
-                  Navigator.pop(ctx, true);
-                }
-              },
-              child: const Text('Salvar'),
+              onPressed: saving
+                  ? null
+                  : () async {
+                      if (name.text.trim().isEmpty) {
+                        setLocal(() => error = 'Informe o sintoma.');
+                        return;
+                      }
+                      if (at.isAfter(widget.now())) {
+                        setLocal(() =>
+                            error = 'O sintoma não pode estar no futuro.');
+                        return;
+                      }
+                      setLocal(() {
+                        saving = true;
+                        error = null;
+                      });
+                      final err = await _runAction(() => diary.addSymptom(
+                            at: at,
+                            name: name.text,
+                            intensity: intensity,
+                            note: note.text,
+                          ));
+                      if (!ctx.mounted) return;
+                      if (err != null) {
+                        setLocal(() {
+                          saving = false;
+                          error = err;
+                        });
+                      } else {
+                        Navigator.pop(ctx, true);
+                      }
+                    },
+              child: Text(saving ? 'Salvando...' : 'Salvar'),
             ),
           ],
         ),
       ),
     );
-    final nameText = name.text, noteText = note.text;
-    if (saved != true) return;
-    await _guarded(() => diary.addSymptom(
-        at: at, name: nameText, intensity: intensity, note: noteText));
+    if (saved == true) _toast('Sintoma salvo neste aparelho.');
   }
 
   // ------------------------------------------------------ peso e medidas
@@ -1062,7 +1152,7 @@ class _PensPageState extends State<PensPage> {
       FilledButton.icon(
         key: const ValueKey('body-add'),
         style: FilledButton.styleFrom(backgroundColor: pink),
-        onPressed: _addBody,
+        onPressed: diary.loadFailed ? null : _addBody,
         icon: const Icon(Icons.add),
         label: const Text('Registrar peso ou medidas'),
       ),
@@ -1113,10 +1203,14 @@ class _PensPageState extends State<PensPage> {
                   ])),
               IconButton(
                 tooltip: 'Excluir registro',
-                onPressed: () => _confirmDelete(
-                    'Excluir este registro?',
-                    'O registro será apagado deste aparelho.',
-                    () => diary.removeBody(e.id)),
+                onPressed: diary.loadFailed
+                    ? null
+                    : () => _confirmDelete(
+                          'Excluir este registro?',
+                          'O registro será apagado deste aparelho.',
+                          () => diary.removeBody(e.id),
+                          successMessage: 'Registro excluído deste aparelho.',
+                        ),
                 icon: Icon(Icons.delete_outline, color: muted),
               ),
             ]),
@@ -1125,6 +1219,7 @@ class _PensPageState extends State<PensPage> {
   }
 
   Future<void> _addBody() async {
+    if (diary.loadFailed) return;
     var date = widget.now();
     final fields = {
       for (final k in [
@@ -1137,9 +1232,11 @@ class _PensPageState extends State<PensPage> {
       ])
         k: TextEditingController()
     };
+    var saving = false;
     String? error;
     final saved = await showMiauDialog<bool>(
       context: context,
+      barrierDismissible: false,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setLocal) => AlertDialog(
           backgroundColor: blush,
@@ -1152,77 +1249,86 @@ class _PensPageState extends State<PensPage> {
                 title: const Text('Data'),
                 subtitle: Text(DateFormat('dd/MM/yyyy').format(date),
                     style: TextStyle(color: ink, fontWeight: FontWeight.w700)),
-                onTap: () async {
-                  final now = widget.now();
-                  final picked = await showDatePicker(
-                    context: ctx,
-                    initialDate: date,
-                    firstDate: DateTime(now.year - 5),
-                    lastDate: DateTime(now.year, now.month, now.day),
-                    locale: const Locale('pt', 'BR'),
-                  );
-                  if (picked != null) setLocal(() => date = picked);
-                },
+                onTap: saving
+                    ? null
+                    : () async {
+                        final now = widget.now();
+                        final picked = await showDatePicker(
+                          context: ctx,
+                          initialDate: date,
+                          firstDate: DateTime(now.year - 5),
+                          lastDate: DateTime(now.year, now.month, now.day),
+                          locale: const Locale('pt', 'BR'),
+                        );
+                        if (picked != null) setLocal(() => date = picked);
+                      },
               ),
               for (final entry in fields.entries)
                 TextField(
                   key: ValueKey('body-${entry.key}'),
                   controller: entry.value,
+                  enabled: !saving,
                   keyboardType:
                       const TextInputType.numberWithOptions(decimal: true),
                   decoration: InputDecoration(labelText: entry.key),
                 ),
-              if (error != null)
-                Padding(
-                    padding: const EdgeInsets.only(top: 8),
-                    child: Text(error!,
-                        style:
-                            const TextStyle(color: Colors.red, fontSize: 12))),
+              if (error != null) _inlineError(error!),
             ]),
           ),
           actions: [
             TextButton(
-                onPressed: () => Navigator.pop(ctx, false),
+                onPressed: saving ? null : () => Navigator.pop(ctx, false),
                 child: const Text('Cancelar')),
             FilledButton(
               key: const ValueKey('body-save'),
               style: FilledButton.styleFrom(backgroundColor: pink),
-              onPressed: () {
-                final values = fields.values.map((c) => c.text.trim()).toList();
-                if (values.every((v) => v.isEmpty)) {
-                  setLocal(() => error = 'Informe o peso ou uma medida.');
-                } else if (values
-                    .any((v) => v.isNotEmpty && _parse(v) == null)) {
-                  setLocal(() => error = 'Use apenas números.');
-                } else {
-                  Navigator.pop(ctx, true);
-                }
-              },
-              child: const Text('Salvar'),
+              onPressed: saving
+                  ? null
+                  : () async {
+                      final values =
+                          fields.values.map((c) => c.text.trim()).toList();
+                      if (values.every((v) => v.isEmpty)) {
+                        setLocal(() => error = 'Informe o peso ou uma medida.');
+                        return;
+                      }
+                      if (values
+                          .any((v) => v.isNotEmpty && _parse(v) == null)) {
+                        setLocal(() => error = 'Use apenas números.');
+                        return;
+                      }
+                      double? v(String k) => fields[k]!.text.trim().isEmpty
+                          ? null
+                          : _parse(fields[k]!.text);
+                      setLocal(() {
+                        saving = true;
+                        error = null;
+                      });
+                      final err = await _runAction(() => diary.addBody(
+                            date: date,
+                            weightKg: v('Peso (kg)'),
+                            waistCm: v('Cintura (cm)'),
+                            hipCm: v('Quadril (cm)'),
+                            abdomenCm: v('Abdômen (cm)'),
+                            armCm: v('Braço (cm)'),
+                            thighCm: v('Coxa (cm)'),
+                          ));
+                      if (!ctx.mounted) return;
+                      if (err != null) {
+                        setLocal(() {
+                          saving = false;
+                          error = err;
+                        });
+                      } else {
+                        Navigator.pop(ctx, true);
+                      }
+                    },
+              child: Text(saving ? 'Salvando...' : 'Salvar'),
             ),
           ],
         ),
       ),
     );
-    double? v(String k) =>
-        fields[k]!.text.trim().isEmpty ? null : _parse(fields[k]!.text);
-    final values = [
-      v('Peso (kg)'),
-      v('Cintura (cm)'),
-      v('Quadril (cm)'),
-      v('Abdômen (cm)'),
-      v('Braço (cm)'),
-      v('Coxa (cm)'),
-    ];
-    if (saved != true) return;
-    await _guarded(() => diary.addBody(
-        date: date,
-        weightKg: values[0],
-        waistCm: values[1],
-        hipCm: values[2],
-        abdomenCm: values[3],
-        armCm: values[4],
-        thighCm: values[5]));
+    if (saved == true) _toast('Medidas salvas neste aparelho.');
   }
 
   // ------------------------------------------------------------ catálogo
@@ -1232,7 +1338,7 @@ class _PensPageState extends State<PensPage> {
     return [
       OutlinedButton.icon(
         key: const ValueKey('pens-custom'),
-        onPressed: () => _addCustomPen(),
+        onPressed: diary.loadFailed ? null : () => _addCustomPen(),
         icon: const Icon(Icons.edit_note),
         label: const Text('Cadastro personalizado'),
       ),
@@ -1374,7 +1480,9 @@ class _PensPageState extends State<PensPage> {
                         style: TextStyle(color: muted, fontSize: 11)),
                     trailing: p.canSelectPresentation(pr)
                         ? TextButton(
-                            onPressed: () => _useCatalogPresentation(p, pr),
+                            onPressed: diary.loadFailed
+                                ? null
+                                : () => _useCatalogPresentation(p, pr),
                             child: const Text('Usar'),
                           )
                         : null,
@@ -1382,8 +1490,11 @@ class _PensPageState extends State<PensPage> {
                 if (p.presentations.isEmpty ||
                     p.presentations.any((pr) => !p.canSelectPresentation(pr)))
                   TextButton.icon(
-                    onPressed: () => _addCustomPen(
-                        name: p.commercialName, ingredient: p.activeIngredient),
+                    onPressed: diary.loadFailed
+                        ? null
+                        : () => _addCustomPen(
+                            name: p.commercialName,
+                            ingredient: p.activeIngredient),
                     icon: const Icon(Icons.edit_note),
                     label: const Text('Cadastrar como personalizada'),
                   ),
@@ -1395,46 +1506,81 @@ class _PensPageState extends State<PensPage> {
 
   Future<void> _useCatalogPresentation(
       PenProduct product, PenPresentation presentation) async {
-    if (!product.canSelectPresentation(presentation)) return;
+    if (diary.loadFailed || !product.canSelectPresentation(presentation)) {
+      return;
+    }
+    var saving = false;
+    String? error;
     final ok = await showMiauDialog<bool>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        backgroundColor: blush,
-        title: Text('Usar esta apresentação?', style: TextStyle(color: ink)),
-        content: SingleChildScrollView(
-          child: Text(
-              '${product.commercialName} · ${presentation.concentration}\n${presentation.cmedDescription}\n\n'
-              'Apresentação comercial correspondente à bula oficial documentada. '
-              'Compare com a embalagem e a prescrição. Isso não define dose nem frequência.',
-              style: TextStyle(color: ink)),
+      barrierDismissible: false,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setLocal) => AlertDialog(
+          backgroundColor: blush,
+          title: Text('Usar esta apresentação?', style: TextStyle(color: ink)),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                    '${product.commercialName} · ${presentation.concentration}\n${presentation.cmedDescription}\n\n'
+                    'Apresentação comercial correspondente à bula oficial documentada. '
+                    'Compare com a embalagem e a prescrição. Isso não define dose nem frequência.',
+                    style: TextStyle(color: ink)),
+                if (error != null) _inlineError(error!),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+                onPressed: saving ? null : () => Navigator.pop(ctx, false),
+                child: const Text('Cancelar')),
+            FilledButton(
+                key: const ValueKey('pens-confirm-use'),
+                style: FilledButton.styleFrom(backgroundColor: pink),
+                onPressed: saving
+                    ? null
+                    : () async {
+                        setLocal(() {
+                          saving = true;
+                          error = null;
+                        });
+                        final err = await _runAction(() => diary.addPen(
+                              catalogProductId: product.id,
+                              catalogPresentationId: presentation.id,
+                            ));
+                        if (!ctx.mounted) return;
+                        if (err != null) {
+                          setLocal(() {
+                            saving = false;
+                            error = err;
+                          });
+                        } else {
+                          Navigator.pop(ctx, true);
+                        }
+                      },
+                child: Text(saving ? 'Salvando...' : 'Usar apresentação')),
+          ],
         ),
-        actions: [
-          TextButton(
-              onPressed: () => Navigator.pop(ctx, false),
-              child: const Text('Cancelar')),
-          FilledButton(
-              key: const ValueKey('pens-confirm-use'),
-              style: FilledButton.styleFrom(backgroundColor: pink),
-              onPressed: () => Navigator.pop(ctx, true),
-              child: const Text('Usar apresentação')),
-        ],
       ),
     );
-    if (ok != true || !product.canSelectPresentation(presentation)) return;
-    await _guarded(() async {
-      await diary.addPen(
-          catalogProductId: product.id, catalogPresentationId: presentation.id);
-      if (mounted) setState(() => _section = _PenSection.summary);
-    });
+    if (ok == true && mounted) {
+      setState(() => _section = _PenSection.summary);
+      _toast('Caneta salva neste aparelho.');
+    }
   }
 
   Future<void> _addCustomPen({String name = '', String ingredient = ''}) async {
+    if (diary.loadFailed) return;
     final n = TextEditingController(text: name);
     final i = TextEditingController(text: ingredient);
     final p = TextEditingController();
+    var saving = false;
     String? error;
     final saved = await showMiauDialog<bool>(
       context: context,
+      barrierDismissible: false,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setLocal) => AlertDialog(
           backgroundColor: blush,
@@ -1442,58 +1588,70 @@ class _PensPageState extends State<PensPage> {
           content: SingleChildScrollView(
             child: Column(mainAxisSize: MainAxisSize.min, children: [
               Text(
-                  'Os dados ficam como você digitar, sem verificação de registro. A estimativa teórica não é gerada para cadastros personalizados.',
+                  'Os dados ficam como você digitar, sem verificação de registro. O gráfico farmacocinético está desativado até validação clínica.',
                   style: TextStyle(color: muted, fontSize: 12)),
               TextField(
                   key: const ValueKey('custom-name'),
                   controller: n,
+                  enabled: !saving,
                   decoration:
                       const InputDecoration(labelText: 'Nome da caneta')),
               TextField(
                   controller: i,
+                  enabled: !saving,
                   decoration: const InputDecoration(
                       labelText: 'Princípio ativo (opcional)',
                       hintText: _penEmptyIngredientHint)),
               TextField(
                   controller: p,
+                  enabled: !saving,
                   decoration: const InputDecoration(
                       labelText: 'Apresentação / concentração (opcional)')),
-              if (error != null)
-                Padding(
-                    padding: const EdgeInsets.only(top: 8),
-                    child: Text(error!,
-                        style:
-                            const TextStyle(color: Colors.red, fontSize: 12))),
+              if (error != null) _inlineError(error!),
             ]),
           ),
           actions: [
             TextButton(
-                onPressed: () => Navigator.pop(ctx, false),
+                onPressed: saving ? null : () => Navigator.pop(ctx, false),
                 child: const Text('Cancelar')),
             FilledButton(
               key: const ValueKey('custom-save'),
               style: FilledButton.styleFrom(backgroundColor: pink),
-              onPressed: () {
-                if (n.text.trim().isEmpty) {
-                  setLocal(() => error = 'Informe o nome da caneta.');
-                } else {
-                  Navigator.pop(ctx, true);
-                }
-              },
-              child: const Text('Salvar'),
+              onPressed: saving
+                  ? null
+                  : () async {
+                      if (n.text.trim().isEmpty) {
+                        setLocal(() => error = 'Informe o nome da caneta.');
+                        return;
+                      }
+                      setLocal(() {
+                        saving = true;
+                        error = null;
+                      });
+                      final err = await _runAction(() => diary.addPen(
+                            customName: n.text,
+                            customIngredient: i.text,
+                            customPresentation: p.text,
+                          ));
+                      if (!ctx.mounted) return;
+                      if (err != null) {
+                        setLocal(() {
+                          saving = false;
+                          error = err;
+                        });
+                      } else {
+                        Navigator.pop(ctx, true);
+                      }
+                    },
+              child: Text(saving ? 'Salvando...' : 'Salvar'),
             ),
           ],
         ),
       ),
     );
-    final values = (n.text, i.text, p.text);
-    if (saved != true) return;
-    await _guarded(() async {
-      await diary.addPen(
-          customName: values.$1,
-          customIngredient: values.$2,
-          customPresentation: values.$3);
-      if (mounted) setState(() => _section = _PenSection.summary);
-    });
+    if (saved == true && mounted) {
+      setState(() => _section = _PenSection.summary);
+      _toast('Caneta salva neste aparelho.');
+    }
   }
 }

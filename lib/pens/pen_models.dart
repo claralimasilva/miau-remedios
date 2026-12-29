@@ -52,11 +52,30 @@ enum StockUnit {
 
   const StockUnit(this.label);
   final String label;
+
+  static StockUnit? fromName(Object? name) {
+    for (final unit in values) {
+      if (unit.name == name) return unit;
+    }
+    return null;
+  }
+}
+
+/// Formata quantidade de estoque sem arredondar valores fracionários.
+String formatStockNumber(double value) {
+  if (value == value.roundToDouble()) return value.toStringAsFixed(0);
+  final text = value.toStringAsFixed(6).replaceFirst(RegExp(r'0+$'), '');
+  return text.replaceFirst(RegExp(r'\.$'), '').replaceAll('.', ',');
 }
 
 double? _num(Object? v) => v is num && v.isFinite ? v.toDouble() : null;
 
 DateTime? _date(Object? v) => v is String ? DateTime.tryParse(v) : null;
+
+String? _optionalString(Map raw, String key) {
+  if (!raw.containsKey(key) || raw[key] == null) return '';
+  return raw[key] is String ? raw[key] as String : null;
+}
 
 /// A caneta em uso pela pessoa: uma apresentação do catálogo ou cadastro
 /// personalizado. O vínculo com o catálogo só vale com IDs coerentes.
@@ -99,6 +118,17 @@ class PenSetup {
 
   PenPk? get pk => selection?.product.pk;
 
+  PenSetup copy() => PenSetup(
+        id: id,
+        catalogProductId: catalogProductId,
+        catalogPresentationId: catalogPresentationId,
+        customName: customName,
+        customIngredient: customIngredient,
+        customPresentation: customPresentation,
+        stock: stock,
+        stockUnit: stockUnit,
+      );
+
   Map<String, dynamic> toJson() => {
         'id': id,
         if (catalogProductId != null) 'catalogProductId': catalogProductId,
@@ -117,22 +147,49 @@ class PenSetup {
     if (raw is! Map) return null;
     final id = raw['id'];
     if (id is! int) return null;
-    String text(String k) => raw[k] is String ? raw[k] as String : '';
-    final unit = StockUnit.values.where((u) => u.name == raw['stockUnit']);
-    final stock = _num(raw['stock']);
+    final customName = _optionalString(raw, 'customName');
+    final customIngredient = _optionalString(raw, 'customIngredient');
+    final customPresentation = _optionalString(raw, 'customPresentation');
+    if (customName == null ||
+        customIngredient == null ||
+        customPresentation == null) {
+      return null;
+    }
+    if (raw.containsKey('catalogProductId') &&
+        raw['catalogProductId'] != null &&
+        raw['catalogProductId'] is! String) {
+      return null;
+    }
+    if (raw.containsKey('catalogPresentationId') &&
+        raw['catalogPresentationId'] != null &&
+        raw['catalogPresentationId'] is! String) {
+      return null;
+    }
+    StockUnit stockUnit = StockUnit.pens;
+    if (raw.containsKey('stockUnit') && raw['stockUnit'] != null) {
+      final parsedUnit = StockUnit.fromName(raw['stockUnit']);
+      if (parsedUnit == null) return null;
+      stockUnit = parsedUnit;
+    }
+    double? stock;
+    if (raw.containsKey('stock') && raw['stock'] != null) {
+      final parsedStock = _num(raw['stock']);
+      if (parsedStock == null || parsedStock < 0) return null;
+      if (stockUnit == StockUnit.applications &&
+          parsedStock != parsedStock.roundToDouble()) {
+        return null;
+      }
+      stock = parsedStock;
+    }
     return PenSetup(
       id: id,
-      catalogProductId: raw['catalogProductId'] is String
-          ? raw['catalogProductId'] as String
-          : null,
-      catalogPresentationId: raw['catalogPresentationId'] is String
-          ? raw['catalogPresentationId'] as String
-          : null,
-      customName: text('customName'),
-      customIngredient: text('customIngredient'),
-      customPresentation: text('customPresentation'),
-      stock: stock != null && stock >= 0 ? stock : null,
-      stockUnit: unit.isEmpty ? StockUnit.pens : unit.first,
+      catalogProductId: raw['catalogProductId'] as String?,
+      catalogPresentationId: raw['catalogPresentationId'] as String?,
+      customName: customName,
+      customIngredient: customIngredient,
+      customPresentation: customPresentation,
+      stock: stock,
+      stockUnit: stockUnit,
     );
   }
 }
@@ -148,6 +205,7 @@ class PenApplication {
     required this.site,
     this.note = '',
     this.stockDeducted = 0,
+    this.stockDeductedUnit,
   });
 
   final int id;
@@ -160,8 +218,17 @@ class PenApplication {
   final InjectionSite site;
   final String note;
 
-  /// Baixa de estoque feita ao registrar, para desfazer ao excluir.
+  /// Baixa de estoque feita ao registrar, para desfazer ao excluir apenas se
+  /// a unidade de estoque ainda for a mesma.
   final double stockDeducted;
+  final StockUnit? stockDeductedUnit;
+
+  bool canRestoreStockFor(PenSetup? pen) =>
+      pen != null &&
+      stockDeducted > 0 &&
+      stockDeductedUnit != null &&
+      pen.stockUnit == stockDeductedUnit &&
+      pen.stock != null;
 
   String get doseLabel {
     final n = doseAmount == doseAmount.roundToDouble()
@@ -179,6 +246,8 @@ class PenApplication {
         'site': site.name,
         'note': note,
         if (stockDeducted != 0) 'stockDeducted': stockDeducted,
+        if (stockDeducted != 0 && stockDeductedUnit != null)
+          'stockDeductedUnit': stockDeductedUnit!.name,
       };
 
   static PenApplication? fromJson(Object? raw) {
@@ -188,6 +257,7 @@ class PenApplication {
     final amount = _num(raw['doseAmount']);
     final site = InjectionSite.fromName(raw['site']);
     final unit = raw['doseUnit'];
+    final note = _optionalString(raw, 'note');
     if (id is! int ||
         penId is! int ||
         at == null ||
@@ -195,8 +265,24 @@ class PenApplication {
         amount <= 0 ||
         site == null ||
         unit is! String ||
-        unit.trim().isEmpty) {
+        unit.trim().isEmpty ||
+        note == null) {
       return null;
+    }
+    double stockDeducted = 0;
+    if (raw.containsKey('stockDeducted') && raw['stockDeducted'] != null) {
+      final parsed = _num(raw['stockDeducted']);
+      if (parsed == null || parsed < 0) return null;
+      stockDeducted = parsed;
+    }
+    StockUnit? stockDeductedUnit;
+    if (raw.containsKey('stockDeductedUnit') &&
+        raw['stockDeductedUnit'] != null) {
+      stockDeductedUnit = StockUnit.fromName(raw['stockDeductedUnit']);
+      if (stockDeductedUnit == null) return null;
+    } else if (stockDeducted > 0) {
+      // Compatibilidade com registros v1 antigos, quando só aplicações eram baixadas.
+      stockDeductedUnit = StockUnit.applications;
     }
     return PenApplication(
       id: id,
@@ -205,8 +291,9 @@ class PenApplication {
       doseAmount: amount,
       doseUnit: unit,
       site: site,
-      note: raw['note'] is String ? raw['note'] as String : '',
-      stockDeducted: _num(raw['stockDeducted']) ?? 0,
+      note: note,
+      stockDeducted: stockDeducted,
+      stockDeductedUnit: stockDeducted > 0 ? stockDeductedUnit : null,
     );
   }
 }
@@ -241,13 +328,15 @@ class PenSymptom {
     final id = raw['id'], intensity = raw['intensity'];
     final at = _date(raw['at']);
     final name = raw['name'];
+    final note = _optionalString(raw, 'note');
     if (id is! int ||
         at == null ||
         name is! String ||
         name.trim().isEmpty ||
         intensity is! int ||
         intensity < 1 ||
-        intensity > 5) {
+        intensity > 5 ||
+        note == null) {
       return null;
     }
     return PenSymptom(
@@ -255,7 +344,7 @@ class PenSymptom {
       at: at,
       name: name,
       intensity: intensity,
-      note: raw['note'] is String ? raw['note'] as String : '',
+      note: note,
     );
   }
 }
@@ -309,20 +398,37 @@ class BodyEntry {
     final id = raw['id'];
     final date = _date(raw['date']);
     if (id is! int || date == null) return null;
-    double? ranged(String key, double lo, double hi) {
+    (bool ok, double? value) ranged(String key, double lo, double hi) {
+      if (!raw.containsKey(key) || raw[key] == null) return (true, null);
       final v = _num(raw[key]);
-      return v != null && v >= lo && v <= hi ? v : null;
+      if (v == null || v < lo || v > hi) return (false, null);
+      return (true, v);
+    }
+
+    final weight = ranged('weightKg', minWeightKg, maxWeightKg);
+    final waist = ranged('waistCm', minCm, maxCm);
+    final hip = ranged('hipCm', minCm, maxCm);
+    final abdomen = ranged('abdomenCm', minCm, maxCm);
+    final arm = ranged('armCm', minCm, maxCm);
+    final thigh = ranged('thighCm', minCm, maxCm);
+    if (!weight.$1 ||
+        !waist.$1 ||
+        !hip.$1 ||
+        !abdomen.$1 ||
+        !arm.$1 ||
+        !thigh.$1) {
+      return null;
     }
 
     final entry = BodyEntry(
       id: id,
       date: date,
-      weightKg: ranged('weightKg', minWeightKg, maxWeightKg),
-      waistCm: ranged('waistCm', minCm, maxCm),
-      hipCm: ranged('hipCm', minCm, maxCm),
-      abdomenCm: ranged('abdomenCm', minCm, maxCm),
-      armCm: ranged('armCm', minCm, maxCm),
-      thighCm: ranged('thighCm', minCm, maxCm),
+      weightKg: weight.$2,
+      waistCm: waist.$2,
+      hipCm: hip.$2,
+      abdomenCm: abdomen.$2,
+      armCm: arm.$2,
+      thighCm: thigh.$2,
     );
     return entry.isEmpty ? null : entry;
   }

@@ -121,7 +121,7 @@ void main() {
     await tester.tap(custom.hitTestable());
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('custom-name')), findsOneWidget);
-    expect(find.textContaining('A estimativa teórica não é gerada'),
+    expect(find.textContaining('desativado até validação clínica'),
         findsOneWidget);
     await tester.tap(find.byKey(const ValueKey('custom-save')));
     await tester.pumpAndSettle();
@@ -193,14 +193,14 @@ void main() {
   });
 
   testWidgets(
-      'diário legado: registrar aplicação, sintoma e peso sem perder dados',
+      'diário: registrar aplicação, sintoma e peso sem perder dados e sem gráfico PK',
       (tester) async {
     final diary = await mount(tester);
     final saxenda = penCatalog.firstWhere((p) => p.commercialName == 'Saxenda');
-    // Fixture de cadastro legado, não passa pela escolha do catálogo.
+    final verifiedPr =
+        saxenda.presentations.singleWhere((pr) => pr.id == 'p1176600320024');
     await diary.addPen(
-        catalogProductId: saxenda.id,
-        catalogPresentationId: saxenda.presentations.first.id);
+        catalogProductId: saxenda.id, catalogPresentationId: verifiedPr.id);
     await tester.pumpAndSettle();
     expect(diary.pens, hasLength(1));
     expect(diary.pens.single.selection?.product.commercialName, 'Saxenda');
@@ -220,9 +220,10 @@ void main() {
     expect(diary.applications.single.doseUnit, 'mg');
     expect(diary.applications.single.site, InjectionSite.abdomen);
 
-    // Estimativa teórica identificada como tal.
-    expect(find.textContaining('ESTIMATIVA TEÓRICA'), findsOneWidget);
-    expect(find.textContaining('Não é a concentração medida'), findsOneWidget);
+    // Gráfico farmacocinético permanece desativado até validação clínica.
+    expect(find.textContaining('desativado até validação clínica'),
+        findsOneWidget);
+    expect(find.textContaining('ESTIMATIVA TEÓRICA'), findsNothing);
 
     await openSection(tester, 'Sintomas');
     await tester.tap(find.byKey(const ValueKey('symptom-add')));
@@ -250,7 +251,7 @@ void main() {
     expect(diary.body.single.weightKg, 81.5);
   });
 
-  testWidgets('caneta personalizada não gera curva e explica por quê',
+  testWidgets('caneta personalizada mantém gráfico PK desativado',
       (tester) async {
     final diary = await mount(tester);
     await diary.addPen(customName: 'Minha caneta');
@@ -261,18 +262,18 @@ void main() {
         doseUnit: 'mg',
         site: InjectionSite.abdomen);
     await tester.pumpAndSettle();
-    expect(find.textContaining('sem parâmetros oficiais verificáveis'),
+    expect(find.textContaining('desativado até validação clínica'),
         findsOneWidget);
     expect(find.textContaining('ESTIMATIVA TEÓRICA'), findsNothing);
   });
 
-  testWidgets('produto sem Tmax na bula (Wegovy) não gera curva',
-      (tester) async {
+  testWidgets('Wegovy mantém gráfico PK desativado', (tester) async {
     final diary = await mount(tester);
     final wegovy = penCatalog.firstWhere((p) => p.commercialName == 'Wegovy');
+    final verifiedPr =
+        wegovy.presentations.singleWhere((pr) => pr.id == 'p1176600390022');
     await diary.addPen(
-        catalogProductId: wegovy.id,
-        catalogPresentationId: wegovy.presentations.first.id);
+        catalogProductId: wegovy.id, catalogPresentationId: verifiedPr.id);
     await diary.addApplication(
         penId: diary.pens.single.id,
         at: _now.subtract(const Duration(days: 2)),
@@ -280,27 +281,33 @@ void main() {
         doseUnit: 'mg',
         site: InjectionSite.abdomen);
     await tester.pumpAndSettle();
-    expect(find.textContaining('a curva não é gerada'), findsOneWidget);
+    expect(find.textContaining('desativado até validação clínica'),
+        findsOneWidget);
     expect(find.textContaining('ESTIMATIVA TEÓRICA'), findsNothing);
   });
 
-  testWidgets('unidades de dose misturadas: curva não é gerada',
+  testWidgets(
+      'excluir aplicação após troca de unidade avisa que estoque não muda',
       (tester) async {
     final diary = await mount(tester);
-    final saxenda = penCatalog.firstWhere((p) => p.commercialName == 'Saxenda');
-    await diary.addPen(
-        catalogProductId: saxenda.id,
-        catalogPresentationId: saxenda.presentations.first.id);
-    for (final (unit, days) in [('mg', 3), ('mcg', 2)]) {
-      await diary.addApplication(
-          penId: diary.pens.single.id,
-          at: _now.subtract(Duration(days: days)),
-          doseAmount: 1,
-          doseUnit: unit,
-          site: InjectionSite.abdomen);
-    }
+    final pen = await diary.addPen(customName: 'X');
+    await diary.setStock(pen.id, 3, StockUnit.applications);
+    await diary.addApplication(
+        penId: pen.id,
+        at: _now.subtract(const Duration(days: 1)),
+        doseAmount: 1,
+        doseUnit: 'mg',
+        site: InjectionSite.abdomen);
+    await diary.setStock(pen.id, 2, StockUnit.pens);
     await tester.pumpAndSettle();
-    expect(find.textContaining('unidades de dose diferentes'), findsOneWidget);
+    await openSection(tester, 'Aplicações');
+    await tester.tap(find.byTooltip('Excluir aplicação'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('o estoque não será alterado'), findsOneWidget);
+    await tester.tap(find.text('Excluir'));
+    await tester.pumpAndSettle();
+    expect(diary.applications, isEmpty);
+    expect(diary.penById(pen.id)!.stock, 2);
   });
 
   testWidgets('excluir aplicação pede confirmação', (tester) async {
@@ -354,9 +361,8 @@ void main() {
       final diary =
           await mount(tester, size: const Size(320, 640), textScale: 2);
       final p = penCatalog.firstWhere((e) => e.commercialName == 'Saxenda');
-      await diary.addPen(
-          catalogProductId: p.id,
-          catalogPresentationId: p.presentations.first.id);
+      final pr = p.presentations.singleWhere((e) => e.id == 'p1176600320024');
+      await diary.addPen(catalogProductId: p.id, catalogPresentationId: pr.id);
       await diary.addApplication(
           penId: diary.pens.single.id,
           at: _now.subtract(const Duration(days: 2)),

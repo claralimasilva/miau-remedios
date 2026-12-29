@@ -79,7 +79,7 @@ String _period(PenReportData d) => d.from == null && d.to == null
 
 String _stockText(PenSetup p) => p.stock == null
     ? 'não informado'
-    : '${_num(p.stock).replaceAll(RegExp(r',0$'), '')} ${p.stockUnit.label}';
+    : '${formatStockNumber(p.stock!)} ${p.stockUnit.label}';
 
 String _penSource(PenSetup p) {
   final s = p.selection;
@@ -292,7 +292,7 @@ Future<Uint8List> buildPenReportPdf(PenReportData d) async {
       ),
       pw.SizedBox(height: 10),
       pw.Text(
-          'A estimativa farmacocinética teórica exibida no aplicativo não faz parte deste relatório: não é concentração medida.',
+          'Este relatório reúne apenas os registros informados pela pessoa; não inclui cálculo de doses nem estimativa farmacocinética (desativada até validação clínica).',
           style: const pw.TextStyle(color: muted, fontSize: 7)),
     ],
   ));
