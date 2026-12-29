@@ -23,6 +23,7 @@ class MiauLineChart extends StatelessWidget {
     this.bandHigh,
     this.height = 170,
     this.valueFormat,
+    this.timeFormat,
     this.dots = true,
     this.minY,
     this.maxY,
@@ -37,6 +38,7 @@ class MiauLineChart extends StatelessWidget {
   final String semanticsLabel;
   final double height;
   final String Function(double)? valueFormat;
+  final String Function(DateTime)? timeFormat;
   final bool dots;
   final double? minY;
   final double? maxY;
@@ -113,8 +115,9 @@ class _ChartPainter extends CustomPainter {
           canvas, Offset(plot.left - label.width - 4, y - label.height / 2));
     }
     final df = DateFormat('dd/MM');
-    final first = text(df.format(DateTime.fromMillisecondsSinceEpoch(minX)));
-    final last = text(df.format(DateTime.fromMillisecondsSinceEpoch(maxX)));
+    final timeFmt = c.timeFormat ?? df.format;
+    final first = text(timeFmt(DateTime.fromMillisecondsSinceEpoch(minX)));
+    final last = text(timeFmt(DateTime.fromMillisecondsSinceEpoch(maxX)));
     first.paint(canvas, Offset(plot.left, plot.bottom + 5));
     last.paint(canvas, Offset(plot.right - last.width, plot.bottom + 5));
 
@@ -168,5 +171,6 @@ class _ChartPainter extends CustomPainter {
       old.c.bandLow != c.bandLow ||
       old.c.bandHigh != c.bandHigh ||
       old.c.lineColor != c.lineColor ||
-      old.c.textColor != c.textColor;
+      old.c.textColor != c.textColor ||
+      old.c.timeFormat != c.timeFormat;
 }

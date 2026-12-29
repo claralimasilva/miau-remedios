@@ -11,8 +11,9 @@
 /// extremos identificados** (`earlyPeak` e `latePeak`), nunca como intervalo
 /// de confiança.
 ///
-/// Permanece desativado na interface de produção até validação clínica
-/// documentada.
+/// O cálculo individual permanece desativado até validação clínica.
+/// A interface pode exibir um cenário genérico de uma unidade abstrata,
+/// sem usar registros do diário.
 library;
 
 import 'dart:math' as math;

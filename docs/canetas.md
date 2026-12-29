@@ -9,7 +9,7 @@ Diário local para quem usa canetas injetáveis (semaglutida, liraglutida, tirze
 - **Aplicações realizadas**: dose prescrita (informada pela pessoa), data, hora e local.
 - **Sintomas** (intensidade 1 a 5), **peso e medidas** e **estoque**.
 - **Histórico, gráfico de peso e relatório** (CSV e PDF) para acompanhamento médico.
-- **Estimativa teórica de exposição relativa**, só quando a bula oficial traz meia-vida e tempo até o pico.
+- **Curva ilustrativa relativa** de exemplo genérico independente das aplicações do diário, apenas para apresentação com correspondência documentada. Quando falta o tempo até o pico mas a meia-vida é documentada, ilustra somente o decaimento matemático a partir de um ponto hipotético.
 
 ## Fontes e como o catálogo é gerado
 
@@ -29,7 +29,7 @@ Níveis de evidência da indicação:
 | Imprensa | Reportagem que cita a Anvisa. Aparece como "a confirmar no Bulário". |
 | Sem fonte | Indicação não identificada; nunca é apresentada como emagrecedor. |
 
-**Gate do catálogo:** só pode ser escolhida a apresentação cujo par de IDs de produto e apresentação tenha evidência individual documentada da bula oficial. A allowlist contém apenas seis pares com correspondência comercial documentada abaixo. As restantes continuam visíveis, sinalizadas como não verificadas e sem o botão "Usar"; indicações de imprensa ficam como "a confirmar". O cadastro personalizado segue disponível, sem estimativa automática. A resolução dos registros históricos e o gráfico existente não mudam. Lançamento da aba permanece bloqueado até revisão final.
+**Gate do catálogo:** só pode ser escolhida a apresentação cujo par de IDs de produto e apresentação tenha evidência individual documentada da bula oficial. A allowlist contém apenas seis pares com correspondência comercial documentada abaixo. As restantes continuam visíveis, sinalizadas como não verificadas e sem o botão "Usar"; indicações de imprensa ficam como "a confirmar". O cadastro personalizado segue disponível, sem estimativa automática. A resolução dos registros históricos não muda. A simulação individual continua desativada; a curva genérica é apenas educativa.
 
 Bulas lidas: Wegovy (EU-PI 12/2025 e FDA 19/03/2026), Poviztra (bula Wegovy 04/05/2026), Saxenda (CCDS v10.0 e EU-PI 22/11/2024), Mounjaro (aprovada em 22/04/2026), Ozempic (EU-PI 12/2025), Extensior (bula Ozempic 17/04/2026) e Victoza (EU-PI 22/11/2024).
 
@@ -51,12 +51,12 @@ A conferência cruzou os registros CMED já documentados com duas bulas profissi
 | Wegovy / 1176600390103 | 3,2 mg/mL, 3 mL | 1 sistema + 4 agulhas NovoFine Plus |
 
 - [Saxenda, bula profissional](https://www.novonordisk.com.br/content/dam/nncorp/br/pt/pdfs/bulas/hcp/Saxenda_Bula_Profissional1.pdf): CCDS 10.0 / EU-PI 22/11/2024, v.3, p. 1 (apresentação), p. 25 (registro 1.1766.0032, titular Novo Nordisk Farmacêutica do Brasil Ltda., aprovação Anvisa em 17/04/2026). As embalagens de 1 e 5 sistemas (1176600320016, 1176600320032) não aparecem nessa bula, portanto não são selecionáveis. O modelo de exposição já existente usa os parâmetros da seção de farmacocinética, p. 15–16 da mesma bula; conferidos sem alterar valores ou lógica.
-- [Wegovy, bula profissional](https://www.novonordisk.com.br/content/dam/nncorp/br/pt/pdfs/bulas/hcp/Wegovy_Bula_Profissional.pdf): EU-PI 12/12/2025, EU-PI MASH 03/03/2025 e FDA 19/03/2026, v.1.0, p. 1 e 40 (apresentações/embalagem), p. 39 (registro 1.1766.0039, mesmo titular, aprovação Anvisa em 04/05/2026). A estimativa continua indisponível, sem introduzir parâmetros.
+- [Wegovy, bula profissional](https://www.novonordisk.com.br/content/dam/nncorp/br/pt/pdfs/bulas/hcp/Wegovy_Bula_Profissional.pdf): EU-PI 12/12/2025, EU-PI MASH 03/03/2025 e FDA 19/03/2026, v.1.0, p. 1 e 40 (apresentações/embalagem), p. 39 (registro 1.1766.0039, mesmo titular, aprovação Anvisa em 04/05/2026). Não há estimativa temporal de absorção sem Tmax; somente o decaimento genérico relativo de meia-vida, sem introduzir parâmetros.
 
 ## Limitações
 
 - **O Bulário não pôde ser consultado produto a produto**: a API da Anvisa bloqueia acesso automatizado (HTTP 403). A pessoa deve conferir cada bula pelo botão "Ver bula oficial".
 - Indicações de produtos sem bula lida vêm de reportagens e estão marcadas como "a confirmar". Liraclick, Yluméc, Loryvia, os genéricos de semaglutida e liraglutida e o Mounjaro Multidose ficam sem classificação (fontes inexistentes ou conflitantes).
 - Registros recentes sem apresentação na CMED aparecem sem apresentações; use o cadastro personalizado.
-- **Estimativa teórica**: modelo de um compartimento com absorção de primeira ordem, a partir de meia-vida e tempo até o pico da bula. É exposição **relativa** (pico da maior dose registrada = 1), nunca concentração medida. Não há curva para Wegovy e Poviztra (a bula lida não traz tempo até o pico), canetas personalizadas, Mounjaro Multidose, unidades de dose misturadas ou sem aplicações. A estimativa não entra no relatório.
+- **Curva ilustrativa**: um exemplo matemático normalizado, iniciado em um instante abstrato, sem qualquer valor, dose, unidade ou horário do diário. Com meia-vida e tempo até pico documentados, mostra cenários identificados de uma unidade abstrata; quando falta Tmax, mostra apenas decaimento relativo após referência hipotética. Não é concentração real, intervalo de confiança, efeito individual ou orientação de dose/horário. A estimativa individual continua desativada até validação clínica documentada. Não há curva para cadastro personalizado ou apresentação não verificada. Não entra no relatório.
 - O diário usa a chave própria `pen_diary_v1` no aparelho e **não entra no backup/sincronização atual**; o relatório é o caminho de portabilidade. Dados já existentes não são tocados. Se o diário estiver ilegível, o app preserva o original e bloqueia novos registros.

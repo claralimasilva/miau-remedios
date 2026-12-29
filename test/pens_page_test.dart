@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:remedios_da_clara/main.dart';
+import 'package:remedios_da_clara/pens/line_chart.dart';
 import 'package:remedios_da_clara/pens/pen_catalog.dart';
 import 'package:remedios_da_clara/pens/pen_models.dart';
 import 'package:remedios_da_clara/pens/pen_store.dart';
@@ -121,13 +122,13 @@ void main() {
     await tester.tap(custom.hitTestable());
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('custom-name')), findsOneWidget);
-    expect(find.textContaining('desativado até validação clínica'),
+    expect(find.textContaining('Não há curva ilustrativa sem parâmetros de bula verificados'),
         findsOneWidget);
     await tester.tap(find.byKey(const ValueKey('custom-save')));
     await tester.pumpAndSettle();
     expect(diary.pens.single.selection, isNull);
     expect(diary.applications, isEmpty);
-    expect(find.textContaining('ESTIMATIVA TEÓRICA'), findsNothing);
+    expect(find.textContaining('SIMULAÇÃO ILUSTRATIVA'), findsNothing);
   });
 
   testWidgets('Saxenda: só embalagem de três sistemas pode ser cadastrada',
@@ -193,7 +194,7 @@ void main() {
   });
 
   testWidgets(
-      'diário: registrar aplicação, sintoma e peso sem perder dados e sem gráfico PK',
+      'diário: registrar aplicação, sintoma e peso sem perder dados e curva ilustrativa independente',
       (tester) async {
     final diary = await mount(tester);
     final saxenda = penCatalog.firstWhere((p) => p.commercialName == 'Saxenda');
@@ -204,6 +205,12 @@ void main() {
     await tester.pumpAndSettle();
     expect(diary.pens, hasLength(1));
     expect(diary.pens.single.selection?.product.commercialName, 'Saxenda');
+
+    final chart = find.byKey(
+      ValueKey('pk-educational-${diary.pens.single.id}-tmax_unico'),
+    );
+    expect(chart, findsOneWidget);
+    final before = tester.widget<MiauLineChart>(chart).points.map((p) => p.value).toList();
 
     // Aplicação: dose obrigatória.
     await tester.tap(find.byKey(const ValueKey('pens-register')));
@@ -220,10 +227,8 @@ void main() {
     expect(diary.applications.single.doseUnit, 'mg');
     expect(diary.applications.single.site, InjectionSite.abdomen);
 
-    // Gráfico farmacocinético permanece desativado até validação clínica.
-    expect(find.textContaining('desativado até validação clínica'),
-        findsOneWidget);
-    expect(find.textContaining('ESTIMATIVA TEÓRICA'), findsNothing);
+    expect(find.textContaining('SIMULAÇÃO ILUSTRATIVA'), findsOneWidget);
+    expect(tester.widget<MiauLineChart>(chart).points.map((p) => p.value).toList(), before);
 
     await openSection(tester, 'Sintomas');
     await tester.tap(find.byKey(const ValueKey('symptom-add')));
@@ -251,7 +256,7 @@ void main() {
     expect(diary.body.single.weightKg, 81.5);
   });
 
-  testWidgets('caneta personalizada mantém gráfico PK desativado',
+  testWidgets('caneta personalizada sem parâmetros oficiais não mostra curva',
       (tester) async {
     final diary = await mount(tester);
     await diary.addPen(customName: 'Minha caneta');
@@ -262,12 +267,11 @@ void main() {
         doseUnit: 'mg',
         site: InjectionSite.abdomen);
     await tester.pumpAndSettle();
-    expect(find.textContaining('desativado até validação clínica'),
-        findsOneWidget);
-    expect(find.textContaining('ESTIMATIVA TEÓRICA'), findsNothing);
+    expect(find.textContaining('Sem parâmetros de bula verificáveis'), findsOneWidget);
+    expect(find.textContaining('SIMULAÇÃO ILUSTRATIVA'), findsNothing);
   });
 
-  testWidgets('Wegovy mantém gráfico PK desativado', (tester) async {
+  testWidgets('Wegovy mostra só ilustração de meia-vida sem inventar tempo até pico', (tester) async {
     final diary = await mount(tester);
     final wegovy = penCatalog.firstWhere((p) => p.commercialName == 'Wegovy');
     final verifiedPr =
@@ -281,9 +285,12 @@ void main() {
         doseUnit: 'mg',
         site: InjectionSite.abdomen);
     await tester.pumpAndSettle();
-    expect(find.textContaining('desativado até validação clínica'),
-        findsOneWidget);
-    expect(find.textContaining('ESTIMATIVA TEÓRICA'), findsNothing);
+    expect(find.textContaining('não documenta o tempo até o pico'), findsOneWidget);
+    final curve = find.byKey(ValueKey('pk-educational-${diary.pens.single.id}-half-life'));
+    expect(curve, findsOneWidget);
+    final values = tester.widget<MiauLineChart>(curve).points;
+    expect(values.first.value, 1.0);
+    expect(values[12].value, closeTo(0.5, 1e-9));
   });
 
   testWidgets(

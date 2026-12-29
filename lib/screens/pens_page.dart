@@ -574,18 +574,135 @@ class _PensPageState extends State<PensPage> {
     ]));
   }
 
-  Widget _pkCard(PenSetup pen) => _card(
-        key: ValueKey('pk-${pen.id}'),
-        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          _title('Gráfico farmacocinético · ${pen.name}'),
-          _notice(
-            Icons.science_outlined,
-            'Gráfico desativado até validação clínica documentada. '
-            'Quando existir, será apenas estimativa ilustrativa relativa: '
-            'nunca concentração real no sangue, efeito individual, dose recomendada ou horário de aplicação.',
+  /// Educational graph only: independent of the diary, dose, time and person.
+  /// Never predicts blood concentration, remaining drug or a dosing schedule.
+  Widget _pkCard(PenSetup pen) {
+    final selection = pen.selection;
+    final pk = selection?.product.pk;
+    final title = _title('Curva ilustrativa · ${pen.name}');
+    Widget wrap(List<Widget> children) => _card(
+          key: ValueKey('pk-${pen.id}'),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [title, ...children],
           ),
-        ]),
+        );
+    if (selection == null ||
+        !selection.product.canSelectPresentation(selection.presentation) ||
+        pk == null ||
+        !pk.halfLifeHours.isFinite ||
+        pk.halfLifeHours <= 0 ||
+        pk.halfLifeHours > 100000) {
+      return wrap([
+        Text(
+          'Sem parâmetros de bula verificáveis para esta apresentação.',
+          style: TextStyle(color: muted, fontSize: 12),
+        ),
+      ]);
+    }
+
+    // The fixed epoch and one arbitrary normalized unit are mathematical
+    // placeholders only. No application, date, dose or user datum is read.
+    final origin = DateTime.utc(2000);
+    final points = <ChartPoint>[];
+    final estimates = <PkEstimate>[];
+    final fullCurve = pk.supportsCurve;
+    if (fullCurve) {
+      final hours = (pk.tmaxMaxHours! + pk.halfLifeHours * 5).ceil();
+      if (hours <= 0 || hours > 100000) {
+        return wrap([const Text('Curva ilustrativa indisponível.')]);
+      }
+      final estimate = estimateRelativeExposure(
+        pk: pk,
+        doses: [PkDose(origin, 1)],
+        from: origin,
+        to: origin.add(Duration(hours: hours)),
+        step: Duration(minutes: math.max(1, (hours * 60 / 120).ceil())),
       );
+      if (estimate == null) {
+        return wrap([const Text('Curva ilustrativa indisponível.')]);
+      }
+      estimates.add(estimate);
+    } else {
+      // Only a relative mathematical half-life illustration after a
+      // hypothetical reference point, not a post-injection time curve.
+      for (var i = 0; i <= 60; i++) {
+        final elapsedHours = pk.halfLifeHours * i / 12;
+        points.add(ChartPoint(
+          origin.add(Duration(minutes: (elapsedHours * 60).round())),
+          math.pow(.5, i / 12).toDouble(),
+        ));
+      }
+    }
+    String timeLabel(DateTime at) {
+      final hours = at.difference(origin).inMinutes / 60;
+      return hours >= 48
+          ? '${(hours / 24).toStringAsFixed(0)} d'
+          : '${hours.toStringAsFixed(0)} h';
+    }
+
+    Widget graph(List<ChartPoint> series, String label, String id) =>
+        MiauLineChart(
+          key: ValueKey('pk-educational-${pen.id}-$id'),
+          points: series,
+          lineColor: deepPink,
+          textColor: muted,
+          gridColor: progressTrack,
+          minY: 0,
+          maxY: 1,
+          dots: false,
+          timeFormat: timeLabel,
+          semanticsLabel: label,
+        );
+
+    return wrap([
+      _notice(
+        Icons.science_outlined,
+        'SIMULAÇÃO ILUSTRATIVA: exemplo genérico baseado na bula, independente '
+        'das suas aplicações. Não é concentração real no sangue, não prevê '
+        'efeito individual e não serve para decidir doses ou horários.',
+      ),
+      const SizedBox(height: 8),
+      if (fullCurve)
+        for (final estimate in estimates)
+          for (final scenario in estimate.scenarios) ...[
+            Text(scenario.label, style: TextStyle(color: muted)),
+            graph(
+              [
+                for (final point in estimate.points)
+                  ChartPoint(
+                    point.at,
+                    scenario.id == 'pico_tardio'
+                        ? point.latePeak
+                        : point.earlyPeak,
+                  ),
+              ],
+              'Curva ilustrativa de ${pen.name}: ${scenario.label}',
+              scenario.id,
+            ),
+          ]
+      else ...[
+        Text(
+          'A bula consultada não documenta o tempo até o pico. '
+          'Aqui mostramos apenas o decaimento teórico relativo após '
+          'um ponto de referência hipotético, não após uma aplicação real.',
+          style: TextStyle(color: muted, fontSize: 12),
+        ),
+        graph(points, 'Ilustração genérica de meia-vida de ${pen.name}', 'half-life'),
+      ],
+      Text(
+        'Escala relativa de 0 a 1 · meia-vida informada na bula: '
+        '${pk.halfLifeHours.toStringAsFixed(0)} h. '
+        'Nenhuma dose ou aplicação do diário participa do cálculo.',
+        style: TextStyle(color: muted, fontSize: 11),
+      ),
+      if (selection.product.leafletUrl case final url?)
+        TextButton(
+          onPressed: () => _openUrl(url),
+          child: const Text('Abrir a bula citada'),
+        ),
+    ]);
+  }
 
   // ----------------------------------------------------------- relatório
 
@@ -1589,7 +1706,7 @@ class _PensPageState extends State<PensPage> {
           content: SingleChildScrollView(
             child: Column(mainAxisSize: MainAxisSize.min, children: [
               Text(
-                  'Os dados ficam como você digitar, sem verificação de registro. O gráfico farmacocinético está desativado até validação clínica.',
+                  'Os dados ficam como você digitar, sem verificação de registro. Não há curva ilustrativa sem parâmetros de bula verificados.',
                   style: TextStyle(color: muted, fontSize: 12)),
               TextField(
                   key: const ValueKey('custom-name'),
