@@ -89,38 +89,15 @@ jobs:
           name: dart-format-patch
           path: ${{ runner.temp }}/dart-format.patch
           if-no-files-found: ignore
-      # Dart-only PRs do not need a Gradle build. Assets and android-res/
-      # are bundled or copied into the APK, so they count as native changes.
+      # Native PRs still exercise the clean-checkout debug build. On main,
+      # a new release validates those resources in its actual signed APK.
       - name: Detect native build changes
         id: native
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
-          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-        run: |
-          # A push to main is about to become a release: always build.
-          if [[ "${{ github.event_name }}" == "push" ]]; then
-            echo 'build=true' >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
-          if [[ "${{ github.event_name }}" != "pull_request" ]]; then
-            echo 'build=${{ inputs.native_build && 'true' || 'false' }}' >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
-          # Without the base history, fail safe and build.
-          if ! git cat-file -e "$BASE_SHA^{commit}" 2>/dev/null &&
-             ! git fetch --no-tags --depth=1 origin "$BASE_SHA"; then
-            echo 'build=true' >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
-          if ! git diff --name-only "$BASE_SHA" "$HEAD_SHA" > "$RUNNER_TEMP/native-paths"; then
-            echo 'build=true' >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
-          if grep -Eq '^(android/|android-res/|assets/|scripts/|\.github/gradle/|\.github/workflows/|pubspec\.)' "$RUNNER_TEMP/native-paths"; then
-            echo 'build=true' >> "$GITHUB_OUTPUT"
-          else
-            echo 'build=false' >> "$GITHUB_OUTPUT"
-          fi
+          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+          MANUAL_NATIVE_BUILD: ${{ inputs.native_build && 'true' || 'false' }}
+        run: python3 scripts/ci_native_apk_scope.py >> "$GITHUB_OUTPUT"
       - name: Set up Java
         if: steps.native.outputs.build == 'true'
         uses: actions/setup-java@v4

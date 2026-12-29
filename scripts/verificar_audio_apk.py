@@ -1,4 +1,4 @@
-"""Check reminder resources in a clean Android debug APK."""
+"""Check reminder resources in an Android APK."""
 import io
 import sys
 import wave
