@@ -2,6 +2,12 @@
 
 ## [Não lançado]
 
+- Nova aba **Canetas**: catálogo de canetas com registro ativo na Anvisa (nome, princípio ativo, apresentação, concentração, registro, fonte e data de consulta), com indicações de diabetes separadas das de controle de peso e botão "Ver bula oficial".
+- Registro das aplicações realizadas (dose informada por você, data, hora e local), sintomas com intensidade, peso, medidas e estoque, com histórico, gráfico de peso e relatório em CSV ou PDF para levar ao médico.
+- Curva educativa normalizada baseada nos parâmetros verificados da bula, independente das aplicações do diário. Sem concentração individual, dose recomendada ou previsão de horário.
+- Seleção limitada às seis apresentações com correspondência comercial documentada de Saxenda e Wegovy; demais sinalizadas como não verificadas, sem escolha automática ou estimativa para novos cadastros personalizados. Indicações de imprensa ficam como "a confirmar". Lançamento da aba bloqueado até revisão da evidência.
+- Os dados da aba ficam apenas no aparelho e ainda não entram no backup.
+
 ## [1.0.51] - 2026-12-25
 
 - Melhorias internas e correções de estabilidade.
