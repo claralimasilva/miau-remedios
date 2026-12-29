@@ -269,6 +269,68 @@ class RemediosApp extends StatelessWidget {
       );
 }
 
+class MiauMedicationNavigationBar extends StatelessWidget {
+  const MiauMedicationNavigationBar({
+    super.key,
+    required this.selectedIndex,
+    required this.onDestinationSelected,
+  });
+
+  final int selectedIndex;
+  final ValueChanged<int> onDestinationSelected;
+
+  @override
+  Widget build(BuildContext context) => NavigationBar(
+        selectedIndex: selectedIndex,
+        backgroundColor: surfaceColor,
+        indicatorColor: softPink,
+        onDestinationSelected: onDestinationSelected,
+        destinations: const [
+          NavigationDestination(
+              icon: Icon(Icons.home_outlined),
+              selectedIcon: Icon(Icons.home),
+              label: 'Início'),
+          NavigationDestination(
+              icon: Icon(Icons.medication_outlined),
+              selectedIcon: Icon(Icons.medication),
+              label: 'Remédios'),
+          NavigationDestination(
+              icon: Icon(Icons.calendar_month_outlined),
+              selectedIcon: Icon(Icons.calendar_month),
+              label: 'Histórico'),
+        ],
+      );
+}
+
+Future<void> openMedicationAddMenu(
+  BuildContext context, {
+  required PenStore diary,
+  required Future<void> Function() addMedication,
+}) async {
+  final choice = await showMiauDialog<bool>(
+    context: context,
+    builder: (ctx) => SimpleDialog(
+      title: const Text('O que deseja adicionar?'),
+      children: [
+        SimpleDialogOption(
+          onPressed: () => Navigator.pop(ctx, false),
+          child: const Text('Medicamento'),
+        ),
+        SimpleDialogOption(
+          onPressed: () => Navigator.pop(ctx, true),
+          child: const Text('Caneta'),
+        ),
+      ],
+    ),
+  );
+  if (choice == null || !context.mounted) return;
+  if (choice) {
+    await openPensPage(context, diary, openCatalog: true);
+  } else {
+    await addMedication();
+  }
+}
+
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
   @override
@@ -436,9 +498,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         // Build only the active tab: reports can traverse months of doses.
         final page = switch (tab) {
           0 => _home(),
-          1 => MedicationList(onAdd: _addMedication),
-          2 => _history(),
-          _ => const PensPage(),
+          1 => MedicationList(onAdd: _chooseMedicationKind),
+          _ => _history(),
         };
         return Scaffold(
           body: SafeArea(
@@ -467,33 +528,14 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
               ? FloatingActionButton(
                   backgroundColor: pink,
                   foregroundColor: Colors.white,
-                  onPressed: _addMedication,
+                  onPressed: _chooseMedicationKind,
+                  tooltip: 'Adicionar',
                   child: const Icon(Icons.add),
                 )
               : null,
-          bottomNavigationBar: NavigationBar(
+          bottomNavigationBar: MiauMedicationNavigationBar(
             selectedIndex: tab,
-            backgroundColor: surfaceColor,
-            indicatorColor: softPink,
             onDestinationSelected: (value) => setState(() => tab = value),
-            destinations: const [
-              NavigationDestination(
-                  icon: Icon(Icons.home_outlined),
-                  selectedIcon: Icon(Icons.home),
-                  label: 'Início'),
-              NavigationDestination(
-                  icon: Icon(Icons.medication_outlined),
-                  selectedIcon: Icon(Icons.medication),
-                  label: 'Remédios'),
-              NavigationDestination(
-                  icon: Icon(Icons.calendar_month_outlined),
-                  selectedIcon: Icon(Icons.calendar_month),
-                  label: 'Histórico'),
-              NavigationDestination(
-                  icon: Icon(Icons.vaccines_outlined),
-                  selectedIcon: Icon(Icons.vaccines),
-                  label: 'Canetas'),
-            ],
           ),
         );
       },
@@ -2414,6 +2456,12 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     );
     controller.dispose();
   }
+
+  Future<void> _chooseMedicationKind() => openMedicationAddMenu(
+        context,
+        diary: penStore,
+        addMedication: _addMedication,
+      );
 
   Future<void> _addMedication() async {
     final result = await showMiauDialog<Medication>(

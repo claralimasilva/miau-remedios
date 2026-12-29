@@ -1,104 +1,151 @@
 part of '../main.dart';
 
-class MedicationList extends StatelessWidget {
-  const MedicationList({super.key, required this.onAdd});
+class MedicationList extends StatefulWidget {
+  const MedicationList({super.key, required this.onAdd, this.diary});
   final VoidCallback onAdd;
+  final PenStore? diary;
 
   @override
-  Widget build(BuildContext context) => ListView(
-        padding: const EdgeInsets.fromLTRB(22, 22, 22, 90),
-        children: [
-          Text('Meus remédios',
-              style: TextStyle(
-                  fontSize: 29, fontWeight: FontWeight.w800, color: ink)),
-          Text('Organize seus medicamentos e horários.',
-              style: TextStyle(color: muted)),
-          const SizedBox(height: 20),
-          if (store.items.isEmpty)
-            const EmptyState(text: 'Você ainda não cadastrou medicamentos.'),
-          ...store.items.map((m) => Card(
-                color: surfaceColor,
-                elevation: 0,
-                shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(22)),
-                child: ListTile(
-                  contentPadding:
-                      const EdgeInsets.symmetric(horizontal: 18, vertical: 8),
-                  leading: CircleAvatar(
-                      backgroundColor: blush,
-                      child: Icon(m.form.icon, color: pink)),
-                  title: Text(m.name,
+  State<MedicationList> createState() => _MedicationListState();
+}
+
+class _MedicationListState extends State<MedicationList> {
+  PenStore get diary => widget.diary ?? penStore;
+
+  @override
+  void initState() {
+    super.initState();
+    if (!diary.isLoaded) diary.load();
+  }
+
+  @override
+  Widget build(BuildContext context) => AnimatedBuilder(
+        animation: diary,
+        builder: (context, _) => ListView(
+          padding: const EdgeInsets.fromLTRB(22, 22, 22, 90),
+          children: [
+            Text('Meus remédios',
+                style: TextStyle(
+                    fontSize: 29, fontWeight: FontWeight.w800, color: ink)),
+            Text('Organize seus medicamentos e horários.',
+                style: TextStyle(color: muted)),
+            const SizedBox(height: 20),
+            if (store.items.isEmpty)
+              const EmptyState(text: 'Você ainda não cadastrou medicamentos.'),
+            ...store.items.map((m) => Card(
+                  color: surfaceColor,
+                  elevation: 0,
+                  shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(22)),
+                  child: ListTile(
+                    contentPadding:
+                        const EdgeInsets.symmetric(horizontal: 18, vertical: 8),
+                    leading: CircleAvatar(
+                        backgroundColor: blush,
+                        child: Icon(m.form.icon, color: pink)),
+                    title: Text(m.name,
+                        style:
+                            TextStyle(fontWeight: FontWeight.w800, color: ink)),
+                    subtitle: Text(
+                      '${m.form == MedicationForm.unspecified ? '' : '${m.form.label} · '}'
+                      '${m.amount} · ${m.isAsNeeded ? 'uso eventual' : m.isContinuous ? 'intervalo de ${m.currentVersion.intervalMinutes} min' : m.times.join(' / ')}'
+                      '\n${describeSchedule(m.schedule)}'
+                      '${cycleStatus(m.schedule, DateTime.now()) == null ? '' : '\n${cycleStatus(m.schedule, DateTime.now())}'}'
+                      '${m.note.isEmpty ? '' : '\n${m.note}'}'
+                      '${m.stockRemaining == null ? '\nEstoque não cadastrado' : '\nEstoque: ${m.stockLabel}'}'
+                      '${m.estimatedStockDays == null ? '' : '\nDuração estimada: ${m.stockForecastLabel}'}'
+                      '${m.needsRestock ? ' · Comprar mais' : ''}',
                       style:
-                          TextStyle(fontWeight: FontWeight.w800, color: ink)),
-                  subtitle: Text(
-                    '${m.form == MedicationForm.unspecified ? '' : '${m.form.label} · '}'
-                    '${m.amount} · ${m.isAsNeeded ? 'uso eventual' : m.isContinuous ? 'intervalo de ${m.currentVersion.intervalMinutes} min' : m.times.join(' / ')}'
-                    '\n${describeSchedule(m.schedule)}'
-                    '${cycleStatus(m.schedule, DateTime.now()) == null ? '' : '\n${cycleStatus(m.schedule, DateTime.now())}'}'
-                    '${m.note.isEmpty ? '' : '\n${m.note}'}'
-                    '${m.stockRemaining == null ? '\nEstoque não cadastrado' : '\nEstoque: ${m.stockLabel}'}'
-                    '${m.estimatedStockDays == null ? '' : '\nDuração estimada: ${m.stockForecastLabel}'}'
-                    '${m.needsRestock ? ' · Comprar mais' : ''}',
-                    style: TextStyle(color: m.needsRestock ? deepPink : muted),
-                  ),
-                  isThreeLine: true,
-                  trailing: Row(mainAxisSize: MainAxisSize.min, children: [
-                    if (m.isAsNeeded)
+                          TextStyle(color: m.needsRestock ? deepPink : muted),
+                    ),
+                    isThreeLine: true,
+                    trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+                      if (m.isAsNeeded)
+                        IconButton(
+                          tooltip: 'Registrar uso agora',
+                          icon: Icon(Icons.add_task, color: pink),
+                          onPressed: () async {
+                            await store.recordDose(m, DateTime.now());
+                            if (context.mounted) {
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                  SnackBar(
+                                      content: Text(
+                                          'Uso de ${m.name} registrado.')));
+                            }
+                          },
+                        ),
                       IconButton(
-                        tooltip: 'Registrar uso agora',
-                        icon: Icon(Icons.add_task, color: pink),
+                        tooltip: 'Editar medicamento',
+                        icon: Icon(Icons.edit_outlined, color: pink),
                         onPressed: () async {
-                          await store.recordDose(m, DateTime.now());
-                          if (context.mounted) {
-                            ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-                                content: Text('Uso de ${m.name} registrado.')));
-                          }
+                          final updated = await showMiauDialog<Medication>(
+                            context: context,
+                            builder: (_) => MedicationDialog(medication: m),
+                          );
+                          if (updated != null) await store.update(updated);
                         },
                       ),
-                    IconButton(
-                      tooltip: 'Editar medicamento',
-                      icon: Icon(Icons.edit_outlined, color: pink),
-                      onPressed: () async {
-                        final updated = await showMiauDialog<Medication>(
-                          context: context,
-                          builder: (_) => MedicationDialog(medication: m),
-                        );
-                        if (updated != null) await store.update(updated);
-                      },
-                    ),
-                    IconButton(
-                      tooltip: 'Excluir',
-                      icon: Icon(Icons.delete_outline, color: muted),
-                      onPressed: () async {
-                        final ok = await showMiauDialog<bool>(
-                            context: context,
-                            builder: (ctx) => AlertDialog(
-                                  title: Text('Excluir medicamento?'),
-                                  content: Text(
-                                      'Deseja excluir ${m.name} e seu lembrete?'),
-                                  actions: [
-                                    TextButton(
-                                        onPressed: () =>
-                                            Navigator.pop(ctx, false),
-                                        child: Text('Cancelar')),
-                                    FilledButton(
-                                        onPressed: () =>
-                                            Navigator.pop(ctx, true),
-                                        child: Text('Excluir')),
-                                  ],
-                                ));
-                        if (ok == true) await store.delete(m);
-                      },
-                    ),
-                  ]),
+                      IconButton(
+                        tooltip: 'Excluir',
+                        icon: Icon(Icons.delete_outline, color: muted),
+                        onPressed: () async {
+                          final ok = await showMiauDialog<bool>(
+                              context: context,
+                              builder: (ctx) => AlertDialog(
+                                    title: Text('Excluir medicamento?'),
+                                    content: Text(
+                                        'Deseja excluir ${m.name} e seu lembrete?'),
+                                    actions: [
+                                      TextButton(
+                                          onPressed: () =>
+                                              Navigator.pop(ctx, false),
+                                          child: Text('Cancelar')),
+                                      FilledButton(
+                                          onPressed: () =>
+                                              Navigator.pop(ctx, true),
+                                          child: Text('Excluir')),
+                                    ],
+                                  ));
+                          if (ok == true) await store.delete(m);
+                        },
+                      ),
+                    ]),
+                  ),
+                )),
+            if (diary.isLoaded &&
+                (diary.pens.isNotEmpty ||
+                    diary.loadFailed ||
+                    diary.body.isNotEmpty ||
+                    diary.symptoms.isNotEmpty ||
+                    diary.applications.isNotEmpty))
+              Card(
+                child: ListTile(
+                  key: const ValueKey('medications-pens-section'),
+                  leading: Icon(
+                      diary.loadFailed
+                          ? Icons.warning_amber_rounded
+                          : Icons.vaccines_outlined,
+                      color: diary.loadFailed ? deepPink : pink),
+                  title: Text(diary.loadFailed
+                      ? 'Recuperar dados das canetas'
+                      : diary.pens.isEmpty
+                          ? 'Histórico de canetas'
+                          : 'Canetas'),
+                  subtitle: diary.loadFailed
+                      ? const Text(
+                          'Não foi possível ler os dados. Nada foi apagado.')
+                      : null,
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: () => openPensPage(context, diary),
                 ),
-              )),
-          const SizedBox(height: 14),
-          OutlinedButton.icon(
-              onPressed: onAdd,
-              icon: const Icon(Icons.add),
-              label: Text('Adicionar medicamento')),
-        ],
+              ),
+            const SizedBox(height: 14),
+            OutlinedButton.icon(
+                onPressed: widget.onAdd,
+                icon: const Icon(Icons.add),
+                label: const Text('Adicionar')),
+          ],
+        ),
       );
 }
 

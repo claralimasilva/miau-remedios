@@ -41,16 +41,36 @@ class PenStore extends ChangeNotifier {
     return _lastId;
   }
 
-  Future<void> load() async {
+  Future<void>? _loading;
+  bool get isLoading => _loading != null;
+
+  Future<void> load() => _loading ??= _loadSafely().whenComplete(() {
+        _loading = null;
+        notifyListeners();
+      });
+
+  Future<void> _loadSafely() async {
+    try {
+      await _load();
+    } catch (_) {
+      loadFailed = true;
+      isLoaded = true;
+      loadErrorMessage =
+          'Não foi possível acessar os dados das canetas. Nada foi apagado ou alterado; '
+          'por segurança, edições ficam bloqueadas até a leitura funcionar.';
+    }
+  }
+
+  Future<void> _load() async {
     final prefs = await SharedPreferences.getInstance();
     await prefs.reload();
+    final raw = prefs.getString(storageKey);
     pens.clear();
     applications.clear();
     symptoms.clear();
     body.clear();
     loadFailed = false;
     loadErrorMessage = null;
-    final raw = prefs.getString(storageKey);
     if (raw != null) {
       try {
         final data = jsonDecode(raw);
@@ -131,7 +151,6 @@ class PenStore extends ChangeNotifier {
     }
     _sort();
     isLoaded = true;
-    notifyListeners();
   }
 
   void _sort() {
@@ -142,7 +161,7 @@ class PenStore extends ChangeNotifier {
 
   /// Não deixa alterar nem sobrescrever dados salvos que não foram lidos.
   void _ensureWritable() {
-    if (loadFailed) {
+    if (!isLoaded || isLoading || loadFailed) {
       throw StateError(loadErrorMessage ??
           'Os dados salvos das canetas não puderam ser lidos. Nada foi alterado.');
     }
