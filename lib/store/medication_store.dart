@@ -18,7 +18,13 @@ class MedicationStore extends ChangeNotifier {
   static const _equippedSkinKey = 'miau_equipped_skin_v1';
   final List<Medication> items = [];
   final List<DoseRecord> history = [];
-  final _persistence = SerialDoseActions();
+  SerialDoseActions _persistence = SerialDoseActions();
+
+  @visibleForTesting
+  void resetPersistenceForTest() {
+    _persistence = SerialDoseActions();
+  }
+
   bool isLoaded = false;
   String profileName = '';
   String themePreference = 'system'; // system, light, dark
@@ -233,6 +239,11 @@ class MedicationStore extends ChangeNotifier {
     final hasTakenRecord = history.any(
         (record) => record.identity == identity && record.status == 'taken');
     if (hasTakenRecord) return false;
+    final previousHistory = List<DoseRecord>.of(history);
+    final previousCoins = coins;
+    final previousStock = medication.stockRemaining;
+    final previousTaken = medication.taken;
+    final previousTakenDate = medication.takenDate;
     history.removeWhere((record) => record.identity == identity);
 
     // Toda tomada confirmada pelo usuário, inclusive quando registrada
@@ -274,7 +285,18 @@ class MedicationStore extends ChangeNotifier {
     });
 
     if (date == today) _refreshTakenToday(medication);
-    await _save();
+    try {
+      await _save(strict: true);
+    } catch (_) {
+      history
+        ..clear()
+        ..addAll(previousHistory);
+      coins = previousCoins;
+      medication.stockRemaining = previousStock;
+      medication.taken = previousTaken;
+      medication.takenDate = previousTakenDate;
+      rethrow;
+    }
     await reconcileAlarms();
     return true;
   }
@@ -291,6 +313,7 @@ class MedicationStore extends ChangeNotifier {
     final hasTakenRecord = history.any(
         (record) => record.identity == identity && record.status == 'taken');
     if (hasTakenRecord) return false;
+    final previousHistory = List<DoseRecord>.of(history);
     history.removeWhere((record) => record.identity == identity);
     history.add(DoseRecord(
       medicationId: medication.id,
@@ -302,7 +325,14 @@ class MedicationStore extends ChangeNotifier {
       status: status,
     ));
     history.sort((a, b) => b.dateKey.compareTo(a.dateKey));
-    await _save();
+    try {
+      await _save(strict: true);
+    } catch (_) {
+      history
+        ..clear()
+        ..addAll(previousHistory);
+      rethrow;
+    }
     await reconcileAlarms();
     return true;
   }
@@ -391,9 +421,14 @@ class MedicationStore extends ChangeNotifier {
     final index = history.indexWhere((item) =>
         item.identity == record.identity && item.takenAt == record.takenAt);
     if (index < 0) return;
+    final previousHistory = List<DoseRecord>.of(history);
+    final previousCoins = coins;
     final removed = history.removeAt(index);
     final medication =
         items.where((item) => item.id == removed.medicationId).firstOrNull;
+    final previousStock = medication?.stockRemaining;
+    final previousTaken = medication?.taken;
+    final previousTakenDate = medication?.takenDate;
     if (medication != null &&
         medication.stockRemaining != null &&
         removed.stockConsumed > 0) {
@@ -405,7 +440,20 @@ class MedicationStore extends ChangeNotifier {
     if (medication != null && removed.dateKey == doseDateKey(DateTime.now())) {
       _refreshTakenToday(medication);
     }
-    await _save();
+    try {
+      await _save(strict: true);
+    } catch (_) {
+      history
+        ..clear()
+        ..addAll(previousHistory);
+      coins = previousCoins;
+      if (medication != null) {
+        medication.stockRemaining = previousStock;
+        medication.taken = previousTaken ?? false;
+        medication.takenDate = previousTakenDate;
+      }
+      rethrow;
+    }
     await reconcileAlarms();
   }
 

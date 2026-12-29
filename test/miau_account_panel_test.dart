@@ -277,8 +277,8 @@ void main() {
       await tester.pump();
       expect(find.textContaining('Estoque alterado em 1 medicamento'),
           findsOneWidget);
-      await tapAndWait(
-          tester, 'Aplicar', find.textContaining('Sincronização aplicada'));
+      await tapAndWait(tester, 'Aplicar alterações e sincronizar',
+          find.textContaining('Sincronização aplicada'));
       expect((phone.local['medications'] as List).single['stockRemaining'], 2);
       expect(find.text('Finalizar'), findsOneWidget);
       expect(find.text('Recuperar cópia anterior'), findsOneWidget);
@@ -322,7 +322,7 @@ void main() {
     await tester.tap(find.text('abrir'));
     await tester.pumpAndSettle();
     expect(find.textContaining('Ainda não há backup'), findsOneWidget);
-    await tester.tap(find.text('Aplicar'));
+    await tester.tap(find.text('Aplicar alterações e sincronizar'));
     await tester.pumpAndSettle();
     expect(result, isEmpty);
   });

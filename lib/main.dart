@@ -344,6 +344,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   bool _notificationsEnabled = true;
   bool _exactAlarmsEnabled = true;
   bool _notificationPromptShown = false;
+  final Set<String> _busyDoseKeys = {};
 
   @override
   void initState() {
@@ -524,15 +525,6 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
               Expanded(child: page),
             ],
           )),
-          floatingActionButton: tab == 1
-              ? FloatingActionButton(
-                  backgroundColor: pink,
-                  foregroundColor: Colors.white,
-                  onPressed: _chooseMedicationKind,
-                  tooltip: 'Adicionar',
-                  child: const Icon(Icons.add),
-                )
-              : null,
           bottomNavigationBar: MiauMedicationNavigationBar(
             selectedIndex: tab,
             onDestinationSelected: (value) => setState(() => tab = value),
@@ -610,6 +602,15 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                       await NotificationAccess.openSettings();
                     } catch (_) {
                       debugPrint('Não foi possível abrir configurações.');
+                      if (mounted) {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          const SnackBar(
+                            content: Text(
+                              'Não foi possível abrir as configurações de notificação. Abra Ajustes > Aplicativos > Miau Remédios > Notificações manualmente.',
+                            ),
+                          ),
+                        );
+                      }
                     }
                   },
                   child: const Text('Abrir configurações'),
@@ -639,6 +640,22 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
             entry.medication.id, dayKey, entry.time,
             occurrenceUtc: entry.occurrenceUtc))
         .length;
+    final skippedToday = scheduleEntries
+        .where((entry) =>
+            historyIndex
+                .recordFor(entry.medication.id, dayKey, entry.time,
+                    occurrenceUtc: entry.occurrenceUtc)
+                ?.status ==
+            'skipped')
+        .length;
+    final missedToday = scheduleEntries
+        .where((entry) =>
+            historyIndex
+                .recordFor(entry.medication.id, dayKey, entry.time,
+                    occurrenceUtc: entry.occurrenceUtc)
+                ?.status ==
+            'missed')
+        .length;
     final totalToday = scheduleEntries.length;
     final next = scheduleEntries
         .where((entry) =>
@@ -646,80 +663,152 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                 occurrenceUtc: entry.occurrenceUtc) ==
             null)
         .firstOrNull;
+    final statusParts = <String>[
+      if (skippedToday > 0) '$skippedToday pulada(s)',
+      if (missedToday > 0) '$missedToday esquecida(s)',
+    ];
     return ListView(
-      padding: const EdgeInsets.fromLTRB(22, 20, 22, 28),
+      padding: const EdgeInsets.fromLTRB(18, 12, 18, 24),
       children: [
-        Row(children: [
-          Expanded(
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.center,
+          children: [
+            GestureDetector(
+              onTap: _showAbout,
+              child: Semantics(
+                button: true,
+                label: 'Sobre o Miau Remédios',
+                child: CatFace(size: 52),
+              ),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
               child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                Text('Oi, ${store.profileName} 🌸',
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    'Oi, ${store.profileName}',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
                     style: TextStyle(
-                        fontSize: 29, fontWeight: FontWeight.w800, color: ink)),
-                const SizedBox(height: 5),
-                Text('${today[0].toUpperCase()}${today.substring(1)}',
-                    style: TextStyle(fontSize: 16, color: muted)),
-                const SizedBox(height: 4),
-                TextButton.icon(
-                  onPressed: _openCoinShop,
-                  icon: Icon(Icons.monetization_on_outlined, color: pink),
-                  label: Text('${store.coins} moedas · Loja',
-                      style:
-                          TextStyle(color: pink, fontWeight: FontWeight.w700)),
-                  style: TextButton.styleFrom(
-                      padding: EdgeInsets.zero,
-                      alignment: Alignment.centerLeft),
-                ),
-              ])),
-          IconButton(
-            tooltip: 'Personalizar nome e alarmes',
-            onPressed: _openSettings,
-            icon: Icon(Icons.settings_outlined, color: pink),
-          ),
-          GestureDetector(onTap: _showAbout, child: CatFace(size: 72)),
-        ]),
-        const SizedBox(height: 24),
-        Container(
-          padding: const EdgeInsets.all(20),
-          decoration: BoxDecoration(
-              color: surfaceColor, borderRadius: BorderRadius.circular(28)),
-          child:
-              Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text('${takenToday} de ${totalToday} doses tomadas hoje',
-                style: TextStyle(
-                    fontSize: 17, fontWeight: FontWeight.w700, color: ink)),
-            const SizedBox(height: 14),
-            ClipRRect(
-                borderRadius: BorderRadius.circular(20),
-                child: LinearProgressIndicator(
-                  minHeight: 11,
-                  value: totalToday == 0
-                      ? 0
-                      : (takenToday / totalToday).clamp(0.0, 1.0),
-                  backgroundColor: progressTrack,
-                  color: pink,
-                )),
-          ]),
+                      fontSize: 21,
+                      fontWeight: FontWeight.w800,
+                      color: ink,
+                    ),
+                  ),
+                  Text(
+                    '${today[0].toUpperCase()}${today.substring(1)}',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(fontSize: 12, color: muted),
+                  ),
+                ],
+              ),
+            ),
+            IconButton(
+              tooltip: 'Ajustes do aplicativo',
+              onPressed: _openSettings,
+              icon: Icon(Icons.settings_outlined, color: pink),
+            ),
+          ],
         ),
-        const SizedBox(height: 20),
-        if (store.lowStockItems.isNotEmpty) ...[
-          _stockAlertCard(store.lowStockItems),
-          const SizedBox(height: 20),
-        ],
+        const SizedBox(height: 8),
+        Wrap(
+          spacing: 8,
+          runSpacing: 6,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            ActionChip(
+              avatar:
+                  Icon(Icons.monetization_on_outlined, color: pink, size: 18),
+              backgroundColor: surfaceColor,
+              side: BorderSide(color: alertBorder),
+              label: Text(
+                '${store.coins} moedas · Loja',
+                style: TextStyle(color: pink, fontWeight: FontWeight.w700),
+              ),
+              onPressed: _openCoinShop,
+            ),
+          ],
+        ),
+        const SizedBox(height: 12),
         if (next != null)
           _nextCard(next.medication, next.time,
               occurrenceUtc: next.occurrenceUtc)
         else
-          _emptyNext(store.nextOccurrence(DateTime.now())),
-        const SizedBox(height: 24),
+          _emptyNext(store.nextOccurrence(DateTime.now()),
+              hasTodaySchedule: totalToday > 0),
+        const SizedBox(height: 12),
+        Container(
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+          decoration: BoxDecoration(
+              color: surfaceColor, borderRadius: BorderRadius.circular(22)),
+          child: totalToday == 0
+              ? Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Nenhuma dose prevista para hoje',
+                      style: TextStyle(
+                        fontSize: 15,
+                        fontWeight: FontWeight.w700,
+                        color: ink,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      'Dias sem doses programadas permanecem neutros.',
+                      style: TextStyle(color: muted, fontSize: 12),
+                    ),
+                  ],
+                )
+              : Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      '$takenToday de $totalToday doses tomadas hoje',
+                      style: TextStyle(
+                        fontSize: 15,
+                        fontWeight: FontWeight.w700,
+                        color: ink,
+                      ),
+                    ),
+                    if (statusParts.isNotEmpty)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 2),
+                        child: Text(
+                          statusParts.join(' · '),
+                          style: TextStyle(color: muted, fontSize: 12),
+                        ),
+                      ),
+                    const SizedBox(height: 10),
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(20),
+                      child: LinearProgressIndicator(
+                        minHeight: 10,
+                        value: (takenToday / totalToday).clamp(0.0, 1.0),
+                        backgroundColor: progressTrack,
+                        color: pink,
+                      ),
+                    ),
+                  ],
+                ),
+        ),
+        if (store.lowStockItems.isNotEmpty) ...[
+          const SizedBox(height: 12),
+          _stockAlertCard(store.lowStockItems),
+        ],
+        const SizedBox(height: 16),
         Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
-          Text('Doses de hoje 🐾',
-              style: TextStyle(
-                  fontSize: 20, fontWeight: FontWeight.w800, color: ink)),
+          Flexible(
+            child: Text('Doses de hoje',
+                style: TextStyle(
+                    fontSize: 19, fontWeight: FontWeight.w800, color: ink)),
+          ),
           TextButton(
               onPressed: () => setState(() => tab = 1),
-              child: Text('Ver todas')),
+              child: const Text('Ver todas')),
         ]),
         if (sorted.isEmpty)
           const EmptyState(text: 'Nenhum medicamento cadastrado ainda.')
@@ -737,211 +826,491 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   }
 
   Widget _stockAlertCard(List<Medication> lowStock) => Container(
-        padding: const EdgeInsets.all(18),
+        padding: const EdgeInsets.all(16),
         decoration: BoxDecoration(
           color: alertSurface,
-          borderRadius: BorderRadius.circular(24),
+          borderRadius: BorderRadius.circular(22),
           border: Border.all(color: alertBorder),
         ),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Row(children: [
             Icon(Icons.shopping_bag_outlined, color: deepPink),
-            SizedBox(width: 8),
-            Text('Atenção ao estoque',
-                style: TextStyle(
-                  color: ink,
-                  fontWeight: FontWeight.w800,
-                  fontSize: 17,
-                )),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text('Atenção ao estoque',
+                  style: TextStyle(
+                    color: ink,
+                    fontWeight: FontWeight.w800,
+                    fontSize: 16,
+                  )),
+            ),
           ]),
-          const SizedBox(height: 8),
+          const SizedBox(height: 6),
           ...lowStock.map((m) => Padding(
-                padding: const EdgeInsets.only(top: 5),
-                child: Row(children: [
-                  Expanded(child: Text(m.name, style: TextStyle(color: ink))),
-                  Text(
-                    m.stockRemaining == 0 ? 'Acabou' : 'Restam ${m.stockLabel}',
-                    style:
-                        TextStyle(color: deepPink, fontWeight: FontWeight.w700),
-                  ),
-                ]),
+                padding: const EdgeInsets.only(top: 4),
+                child: Wrap(
+                  spacing: 8,
+                  runSpacing: 2,
+                  children: [
+                    Text(m.name, style: TextStyle(color: ink)),
+                    Text(
+                      m.stockRemaining == 0
+                          ? 'Acabou'
+                          : 'Restam ${m.stockLabel}',
+                      style: TextStyle(
+                          color: deepPink, fontWeight: FontWeight.w700),
+                    ),
+                  ],
+                ),
               )),
-          const SizedBox(height: 5),
+          const SizedBox(height: 4),
           Text('Considere comprar mais antes de acabar.',
               style: TextStyle(color: muted, fontSize: 12)),
         ]),
       );
 
-  Widget _nextCard(Medication m, String scheduledTime, {int? occurrenceUtc}) =>
-      Container(
-        padding: const EdgeInsets.all(22),
-        decoration:
-            BoxDecoration(color: pink, borderRadius: BorderRadius.circular(30)),
-        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
-            Text('Próximo remédio',
-                style: TextStyle(color: Color(0xFFFFE5EF), fontSize: 16)),
-            CatFace(size: 66),
-          ]),
-          Text(scheduledTime,
-              style: const TextStyle(
+  Widget _nextCard(Medication m, String scheduledTime, {int? occurrenceUtc}) {
+    final dayKey = doseDateKey(DateTime.now());
+    final busy = _busyDoseKeys.contains(
+      doseIdentity(m.id, dayKey, scheduledTime, occurrenceUtc),
+    );
+    return Container(
+      padding: const EdgeInsets.all(20),
+      decoration:
+          BoxDecoration(color: pink, borderRadius: BorderRadius.circular(28)),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Wrap(
+          spacing: 8,
+          runSpacing: 6,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            const Text('Próxima dose',
+                style: TextStyle(
+                  color: Color(0xFFFFE5EF),
+                  fontSize: 14,
+                  fontWeight: FontWeight.w700,
+                )),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+              decoration: BoxDecoration(
+                color: Colors.white.withValues(alpha: 0.18),
+                borderRadius: BorderRadius.circular(14),
+              ),
+              child: Text(
+                scheduledTime,
+                style: const TextStyle(
                   color: Colors.white,
-                  fontSize: 38,
-                  fontWeight: FontWeight.w800)),
-          const SizedBox(height: 4),
-          Text(m.name,
-              style: const TextStyle(
-                  color: Colors.white,
-                  fontSize: 25,
-                  fontWeight: FontWeight.w800)),
-          Text(m.amount,
-              style: const TextStyle(color: Colors.white, fontSize: 17)),
-          if (m.note.isNotEmpty)
-            Padding(
-              padding: const EdgeInsets.only(top: 5),
-              child: Text(m.note, style: TextStyle(color: Color(0xFFFFE5EF))),
+                  fontSize: 15,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
             ),
-          const SizedBox(height: 18),
-          Row(children: [
-            Expanded(
-                child: FilledButton(
-              style: FilledButton.styleFrom(
-                  backgroundColor: surfaceColor,
-                  foregroundColor: pink,
-                  padding: const EdgeInsets.symmetric(vertical: 16)),
-              onPressed: () => _handleDoseAction(m, scheduledTime,
-                  occurrenceUtc: occurrenceUtc),
-              child: Text('Registrar tomada',
-                  style: TextStyle(fontWeight: FontWeight.w800)),
-            )),
-          ]),
+          ],
+        ),
+        const SizedBox(height: 6),
+        Text(
+          scheduledTime,
+          style: const TextStyle(
+            color: Colors.white,
+            fontSize: 40,
+            fontWeight: FontWeight.w800,
+            height: 1.05,
+          ),
+        ),
+        const SizedBox(height: 4),
+        Text(
+          m.name,
+          style: const TextStyle(
+            color: Colors.white,
+            fontSize: 23,
+            fontWeight: FontWeight.w800,
+          ),
+        ),
+        Text(
+          m.amount,
+          style: const TextStyle(color: Colors.white, fontSize: 16),
+        ),
+        if (m.note.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.only(top: 4),
+            child:
+                Text(m.note, style: const TextStyle(color: Color(0xFFFFE5EF))),
+          ),
+        const SizedBox(height: 14),
+        SizedBox(
+          width: double.infinity,
+          child: FilledButton.icon(
+            style: FilledButton.styleFrom(
+              backgroundColor: surfaceColor,
+              foregroundColor: pink,
+              minimumSize: const Size(0, 48),
+              padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 16),
+            ),
+            onPressed: busy
+                ? null
+                : () => _recordDoseNow(
+                      m,
+                      scheduledTime,
+                      occurrenceUtc: occurrenceUtc,
+                    ),
+            icon: busy
+                ? const SizedBox(
+                    width: 18,
+                    height: 18,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  )
+                : const Icon(Icons.check_rounded),
+            label: Text(
+              busy ? 'Registrando...' : 'Tomei agora',
+              style: const TextStyle(fontWeight: FontWeight.w800),
+            ),
+          ),
+        ),
+        const SizedBox(height: 6),
+        SizedBox(
+          width: double.infinity,
+          child: TextButton.icon(
+            style: TextButton.styleFrom(
+              foregroundColor: Colors.white,
+              minimumSize: const Size(0, 44),
+            ),
+            onPressed: busy
+                ? null
+                : () => _recordDoseOtherTime(
+                      m,
+                      scheduledTime,
+                      occurrenceUtc: occurrenceUtc,
+                    ),
+            icon: const Icon(Icons.schedule, size: 18),
+            label: const Text('Registrar outro horário'),
+          ),
+        ),
+      ]),
+    );
+  }
+
+  Widget _emptyNext(
+    ({Medication medication, DateTime day, String time})? upcoming, {
+    required bool hasTodaySchedule,
+  }) =>
+      Container(
+        padding: const EdgeInsets.all(20),
+        decoration: BoxDecoration(
+          color: hasTodaySchedule ? pink : surfaceColor,
+          borderRadius: BorderRadius.circular(26),
+          border: hasTodaySchedule ? null : Border.all(color: alertBorder),
+        ),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text(
+            hasTodaySchedule ? 'Doses de hoje concluídas' : 'Sem doses hoje',
+            style: TextStyle(
+              color: hasTodaySchedule ? Colors.white : ink,
+              fontSize: 21,
+              fontWeight: FontWeight.w800,
+            ),
+          ),
+          const SizedBox(height: 6),
+          Text(
+            upcoming == null
+                ? 'Nenhuma próxima dose programada no momento.'
+                : 'Próxima dose: ${upcoming.medication.name}, '
+                    '${DateFormat("EEE, d/MM", 'pt_BR').format(upcoming.day)} às ${upcoming.time}.',
+            style: TextStyle(color: hasTodaySchedule ? Colors.white : muted),
+          ),
         ]),
       );
 
-  Widget _emptyNext(
-          ({Medication medication, DateTime day, String time})? upcoming) =>
+  Widget _doseStatusBadge({
+    required IconData icon,
+    required String label,
+    required Color background,
+    required Color foreground,
+    Color? border,
+  }) =>
       Container(
-        padding: const EdgeInsets.all(22),
-        decoration:
-            BoxDecoration(color: pink, borderRadius: BorderRadius.circular(30)),
-        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          const Text('Tudo em dia! 🌷',
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+        decoration: BoxDecoration(
+          color: background,
+          borderRadius: BorderRadius.circular(14),
+          border: border == null ? null : Border.all(color: border),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(icon, size: 16, color: foreground),
+            const SizedBox(width: 5),
+            Text(
+              label,
               style: TextStyle(
-                  color: Colors.white,
-                  fontSize: 25,
-                  fontWeight: FontWeight.w800)),
-          const SizedBox(height: 6),
-          Text(
-              upcoming == null
-                  ? 'Cadastre um medicamento ou aproveite seu descanso.'
-                  : 'Próxima dose: ${upcoming.medication.name}, '
-                      '${DateFormat("EEE, d/MM", 'pt_BR').format(upcoming.day)} às ${upcoming.time}.',
-              style: const TextStyle(color: Colors.white)),
-        ]),
+                color: foreground,
+                fontSize: 12,
+                fontWeight: FontWeight.w800,
+              ),
+            ),
+          ],
+        ),
       );
 
   Widget _doseTile(Medication m, String scheduledTime,
       {int? occurrenceUtc, required DoseRecord? record}) {
-    final isTaken = record?.status == 'taken';
+    final dayKey = doseDateKey(DateTime.now());
+    final doseKey = doseIdentity(m.id, dayKey, scheduledTime, occurrenceUtc);
+    final busy = _busyDoseKeys.contains(doseKey);
+    final status = record?.status;
+    final isTaken = status == 'taken';
+    final isSkipped = status == 'skipped';
+    final isMissed = status == 'missed';
+    final takenBg =
+        _darkPalette ? const Color(0xFF213A2B) : const Color(0xFFE7F6EC);
+    final takenFg =
+        _darkPalette ? const Color(0xFF9BE0B2) : const Color(0xFF1E6A3A);
+    final skippedBg =
+        _darkPalette ? const Color(0xFF3E3221) : const Color(0xFFFFF4E0);
+    final skippedFg =
+        _darkPalette ? const Color(0xFFF3C677) : const Color(0xFF8A5600);
+    final missedBg =
+        _darkPalette ? const Color(0xFF442724) : const Color(0xFFFFEAE6);
+    final missedFg =
+        _darkPalette ? const Color(0xFFFFAFA6) : const Color(0xFFA62B1F);
+    final errorColor = Theme.of(context).colorScheme.error;
+
     return Container(
       margin: const EdgeInsets.only(bottom: 10),
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 13),
+      padding: const EdgeInsets.fromLTRB(14, 12, 8, 12),
       decoration: BoxDecoration(
-          color: surfaceColor, borderRadius: BorderRadius.circular(24)),
-      child: Row(children: [
-        Container(
-            width: 48,
-            height: 48,
-            decoration: BoxDecoration(color: blush, shape: BoxShape.circle),
-            child: Icon(Icons.medication_outlined, color: pink, size: 27)),
-        const SizedBox(width: 12),
-        Expanded(
-            child:
-                Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text(m.name,
-              style: TextStyle(
-                  fontSize: 16, fontWeight: FontWeight.w800, color: ink)),
-          Text('${m.amount} · $scheduledTime', style: TextStyle(color: muted)),
-          if (occurrenceUtc != null &&
-              m
-                      .slotsOn(DateTime.now())
-                      .where((slot) => slot.time == scheduledTime)
-                      .length >
-                  1)
-            Text(
-                '${DateTime.fromMillisecondsSinceEpoch(occurrenceUtc, isUtc: true).toIso8601String().substring(11, 16)} UTC',
-                style: TextStyle(color: muted, fontSize: 11)),
-          if (m.stockRemaining != null)
-            Text(
-              'Estoque: ${m.stockLabel}',
-              style: TextStyle(
-                color: m.needsRestock ? deepPink : muted,
-                fontSize: 12,
-                fontWeight:
-                    m.needsRestock ? FontWeight.w700 : FontWeight.normal,
+        color: surfaceColor,
+        borderRadius: BorderRadius.circular(22),
+        border: Border.all(
+          color: isTaken
+              ? takenFg.withValues(alpha: 0.35)
+              : isSkipped
+                  ? skippedFg.withValues(alpha: 0.4)
+                  : isMissed
+                      ? missedFg.withValues(alpha: 0.45)
+                      : Colors.transparent,
+        ),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Container(
+                width: 44,
+                height: 44,
+                decoration: BoxDecoration(
+                  color: isTaken
+                      ? takenBg
+                      : isSkipped
+                          ? skippedBg
+                          : isMissed
+                              ? missedBg
+                              : blush,
+                  shape: BoxShape.circle,
+                ),
+                child: Icon(
+                  isTaken
+                      ? Icons.check_circle_outline
+                      : isSkipped
+                          ? Icons.fast_forward_rounded
+                          : isMissed
+                              ? Icons.error_outline_rounded
+                              : Icons.medication_outlined,
+                  color: isTaken
+                      ? takenFg
+                      : isSkipped
+                          ? skippedFg
+                          : isMissed
+                              ? missedFg
+                              : pink,
+                  size: 24,
+                ),
               ),
-            ),
-        ])),
-        Column(mainAxisSize: MainAxisSize.min, children: [
-          FilledButton(
-            style: FilledButton.styleFrom(
-                backgroundColor: isTaken ? disabledSurface : pink,
-                foregroundColor: isTaken ? muted : Colors.white),
-            onPressed: () => _handleDoseAction(m, scheduledTime,
-                occurrenceUtc: occurrenceUtc),
-            child: Text(isTaken
-                ? 'Tomado'
-                : record?.status == 'skipped'
-                    ? 'Pulei'
-                    : record?.status == 'missed'
-                        ? 'Esquecida'
-                        : 'Tomei'),
-          ),
-          PopupMenuButton<String>(
-            enabled: !isTaken,
-            tooltip: 'Mais opções para esta dose',
-            icon: Icon(Icons.more_horiz, color: muted),
-            onSelected: (value) async {
-              final dateKey = doseDateKey(DateTime.now());
-              if (value == 'skipped' || value == 'missed') {
-                await store.setDoseStatus(m, scheduledTime, dateKey, value,
-                    occurrenceUtc: occurrenceUtc);
-              } else {
-                try {
-                  await store.snoozeDose(
-                      m, scheduledTime, dateKey, int.parse(value),
-                      occurrenceUtc: occurrenceUtc);
-                  if (mounted) {
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      SnackBar(
-                          content: Text('Lembrete adiado por $value minutos.')),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      m.name,
+                      style: TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.w800,
+                        color: ink,
+                      ),
+                    ),
+                    Text(
+                      '${m.amount} · previsto $scheduledTime',
+                      style: TextStyle(color: muted, fontSize: 13),
+                    ),
+                    if (isTaken && record?.takenAt != null)
+                      Text(
+                        'Tomado às ${DateFormat('HH:mm').format(record!.takenAt!)}',
+                        style: TextStyle(
+                          color: takenFg,
+                          fontSize: 12,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    if (occurrenceUtc != null &&
+                        m
+                                .slotsOn(DateTime.now())
+                                .where((slot) => slot.time == scheduledTime)
+                                .length >
+                            1)
+                      Text(
+                        '${DateTime.fromMillisecondsSinceEpoch(occurrenceUtc, isUtc: true).toIso8601String().substring(11, 16)} UTC',
+                        style: TextStyle(color: muted, fontSize: 11),
+                      ),
+                    if (m.needsRestock)
+                      Text(
+                        'Estoque baixo: ${m.stockLabel}',
+                        style: TextStyle(
+                          color: deepPink,
+                          fontSize: 12,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+              PopupMenuButton<String>(
+                enabled: !busy,
+                tooltip: 'Mais opções para ${m.name} às $scheduledTime',
+                icon: Icon(Icons.more_horiz, color: muted),
+                onSelected: (value) async {
+                  if (value == 'undo' && record != null) {
+                    await _confirmUndoDose(record, doseKey);
+                  } else if (value == 'edit_time' && record != null) {
+                    await _editDoseTime(record);
+                  } else if (value == 'other_time') {
+                    await _recordDoseOtherTime(m, scheduledTime,
+                        occurrenceUtc: occurrenceUtc);
+                  } else if (value == 'skipped' || value == 'missed') {
+                    await _setDoseStatusWithFeedback(
+                      m,
+                      scheduledTime,
+                      dayKey,
+                      value,
+                      occurrenceUtc: occurrenceUtc,
+                    );
+                  } else {
+                    await _snoozeDoseWithFeedback(
+                      m,
+                      scheduledTime,
+                      dayKey,
+                      int.parse(value),
+                      occurrenceUtc: occurrenceUtc,
                     );
                   }
-                } catch (error) {
-                  if (mounted) {
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      SnackBar(
-                          content: Text(
-                              'Não foi possível adiar o lembrete: $error')),
-                    );
-                  }
-                }
-              }
-            },
-            itemBuilder: (_) => const [
-              PopupMenuItem(
-                  value: 'skipped', child: Text('Marcar como pulada')),
-              PopupMenuItem(
-                  value: 'missed', child: Text('Marcar como esquecida')),
-              PopupMenuDivider(),
-              PopupMenuItem(value: '5', child: Text('Adiar 5 minutos')),
-              PopupMenuItem(value: '10', child: Text('Adiar 10 minutos')),
-              PopupMenuItem(value: '15', child: Text('Adiar 15 minutos')),
-              PopupMenuItem(value: '30', child: Text('Adiar 30 minutos')),
+                },
+                itemBuilder: (_) => isTaken
+                    ? [
+                        const PopupMenuItem(
+                          value: 'edit_time',
+                          child: Text('Corrigir horário da tomada'),
+                        ),
+                        const PopupMenuDivider(),
+                        PopupMenuItem(
+                          value: 'undo',
+                          child: Row(
+                            children: [
+                              Icon(Icons.undo_rounded, color: errorColor),
+                              const SizedBox(width: 8),
+                              Flexible(
+                                child: Text(
+                                  'Desfazer tomada',
+                                  style: TextStyle(
+                                    color: errorColor,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ]
+                    : const [
+                        PopupMenuItem(
+                          value: 'other_time',
+                          child: Text('Registrar outro horário'),
+                        ),
+                        PopupMenuItem(
+                          value: 'skipped',
+                          child: Text('Marcar como pulada'),
+                        ),
+                        PopupMenuItem(
+                          value: 'missed',
+                          child: Text('Marcar como esquecida'),
+                        ),
+                        PopupMenuDivider(),
+                        PopupMenuItem(
+                            value: '5', child: Text('Adiar 5 minutos')),
+                        PopupMenuItem(
+                            value: '10', child: Text('Adiar 10 minutos')),
+                        PopupMenuItem(
+                            value: '15', child: Text('Adiar 15 minutos')),
+                        PopupMenuItem(
+                            value: '30', child: Text('Adiar 30 minutos')),
+                      ],
+              ),
             ],
           ),
-        ]),
-      ]),
+          const SizedBox(height: 8),
+          Padding(
+            padding: const EdgeInsets.only(left: 56, right: 6),
+            child: Wrap(
+              spacing: 8,
+              runSpacing: 6,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                if (isTaken)
+                  _doseStatusBadge(
+                    icon: Icons.check_circle,
+                    label: 'Tomado',
+                    background: takenBg,
+                    foreground: takenFg,
+                    border: takenFg.withValues(alpha: 0.3),
+                  )
+                else ...[
+                  if (isSkipped)
+                    _doseStatusBadge(
+                      icon: Icons.fast_forward_rounded,
+                      label: 'Pulada',
+                      background: skippedBg,
+                      foreground: skippedFg,
+                      border: skippedFg.withValues(alpha: 0.3),
+                    )
+                  else if (isMissed)
+                    _doseStatusBadge(
+                      icon: Icons.error_outline_rounded,
+                      label: 'Esquecida',
+                      background: missedBg,
+                      foreground: missedFg,
+                      border: missedFg.withValues(alpha: 0.3),
+                    ),
+                  FilledButton(
+                    style: FilledButton.styleFrom(
+                      backgroundColor: pink,
+                      foregroundColor: Colors.white,
+                      minimumSize: const Size(0, 44),
+                    ),
+                    onPressed: busy
+                        ? null
+                        : () => _recordDoseNow(
+                              m,
+                              scheduledTime,
+                              occurrenceUtc: occurrenceUtc,
+                            ),
+                    child: Text(busy ? 'Registrando...' : 'Tomei agora'),
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ],
+      ),
     );
   }
 
@@ -966,7 +1335,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
             ListTile(
               contentPadding: EdgeInsets.zero,
               leading: Icon(Icons.calendar_today_outlined, color: pink),
-              title: Text('Data'),
+              title: const Text('Data'),
               subtitle: Text(DateFormat('dd/MM/yyyy').format(selectedDate),
                   style: TextStyle(color: ink, fontWeight: FontWeight.w700)),
               onTap: () async {
@@ -988,7 +1357,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
             ListTile(
               contentPadding: EdgeInsets.zero,
               leading: Icon(Icons.access_time, color: pink),
-              title: Text('Horário'),
+              title: const Text('Horário'),
               subtitle: Text(selectedTime.format(dialogContext),
                   style: TextStyle(color: ink, fontWeight: FontWeight.w700)),
               onTap: () async {
@@ -1006,7 +1375,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
               Align(
                   alignment: Alignment.centerLeft,
                   child: Text(validationMessage!,
-                      style: TextStyle(color: Colors.red, fontSize: 12))),
+                      style: const TextStyle(color: Colors.red, fontSize: 12))),
           ]),
           actions: [
             TextButton(
@@ -1032,27 +1401,214 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     );
   }
 
-  Future<void> _handleDoseAction(Medication medication, String scheduledTime,
-      {int? occurrenceUtc}) async {
-    final scheduledDay = DateTime.now();
-    final existing = store.recordFor(medication, scheduledDay, scheduledTime,
-        occurrenceUtc: occurrenceUtc);
-    if (existing?.status == 'taken') {
-      await store.removeDoseRecord(existing!);
-      return;
-    }
-    final takenAt = await _chooseTakenDateTime();
-    if (takenAt == null || !mounted) return;
-    final recorded = await store.recordDose(medication, takenAt,
+  Future<void> _recordDoseWithFeedback(
+    Medication medication,
+    String scheduledTime,
+    DateTime takenAt, {
+    int? occurrenceUtc,
+    String? scheduledDateKey,
+  }) async {
+    final dayKey = scheduledDateKey ?? doseDateKey(DateTime.now());
+    final doseKey =
+        doseIdentity(medication.id, dayKey, scheduledTime, occurrenceUtc);
+    if (_busyDoseKeys.contains(doseKey)) return;
+    setState(() => _busyDoseKeys.add(doseKey));
+    try {
+      final recorded = await store.recordDose(
+        medication,
+        takenAt,
         scheduledTime: scheduledTime,
-        scheduledDateKey: doseDateKey(scheduledDay),
-        occurrenceUtc: occurrenceUtc);
-    if (!recorded && mounted) {
+        scheduledDateKey: dayKey,
+        occurrenceUtc: occurrenceUtc,
+      );
+      if (!mounted) return;
+      if (!recorded) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content:
+                Text('Esta dose deste horário já foi registrada nesta data.'),
+          ),
+        );
+        return;
+      }
+      final takenLabel = DateFormat('HH:mm').format(takenAt);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            'Tomada de ${medication.name} registrada às $takenLabel (prevista $scheduledTime).',
+          ),
+        ),
+      );
+    } catch (_) {
+      if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
-            content:
-                Text('Esta dose deste horário já foi registrada nesta data.')),
+          content: Text(
+            'Não foi possível salvar a tomada. Nenhum registro foi confirmado; tente novamente.',
+          ),
+        ),
       );
+    } finally {
+      if (mounted) setState(() => _busyDoseKeys.remove(doseKey));
+    }
+  }
+
+  Future<void> _recordDoseNow(Medication medication, String scheduledTime,
+          {int? occurrenceUtc}) =>
+      _recordDoseWithFeedback(
+        medication,
+        scheduledTime,
+        DateTime.now(),
+        occurrenceUtc: occurrenceUtc,
+      );
+
+  Future<void> _recordDoseOtherTime(Medication medication, String scheduledTime,
+      {int? occurrenceUtc}) async {
+    final takenAt = await _chooseTakenDateTime();
+    if (takenAt == null || !mounted) return;
+    await _recordDoseWithFeedback(
+      medication,
+      scheduledTime,
+      takenAt,
+      occurrenceUtc: occurrenceUtc,
+    );
+  }
+
+  Future<void> _confirmUndoDose(DoseRecord record, String doseKey) async {
+    if (_busyDoseKeys.contains(doseKey)) return;
+    final errorColor = Theme.of(context).colorScheme.error;
+    final confirmed = await showMiauDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: blush,
+        title: Text(
+          'Desfazer tomada?',
+          style: TextStyle(color: ink, fontWeight: FontWeight.w800),
+        ),
+        content: Text(
+          'O registro de ${record.medicationName} (previsto para ${record.scheduledTime}) será removido do histórico.',
+          style: TextStyle(color: ink),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Cancelar'),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(
+              backgroundColor: errorColor,
+              foregroundColor: Theme.of(ctx).colorScheme.onError,
+            ),
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Desfazer tomada'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    setState(() => _busyDoseKeys.add(doseKey));
+    try {
+      await store.removeDoseRecord(record);
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Tomada de ${record.medicationName} desfeita.'),
+        ),
+      );
+    } catch (_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'Não foi possível desfazer a tomada. O registro foi mantido.',
+          ),
+        ),
+      );
+    } finally {
+      if (mounted) setState(() => _busyDoseKeys.remove(doseKey));
+    }
+  }
+
+  Future<void> _setDoseStatusWithFeedback(
+    Medication medication,
+    String scheduledTime,
+    String dateKey,
+    String status, {
+    int? occurrenceUtc,
+  }) async {
+    final doseKey =
+        doseIdentity(medication.id, dateKey, scheduledTime, occurrenceUtc);
+    if (_busyDoseKeys.contains(doseKey)) return;
+    setState(() => _busyDoseKeys.add(doseKey));
+    try {
+      final saved = await store.setDoseStatus(
+        medication,
+        scheduledTime,
+        dateKey,
+        status,
+        occurrenceUtc: occurrenceUtc,
+      );
+      if (!mounted || saved) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Esta dose já foi marcada como tomada.'),
+        ),
+      );
+    } catch (_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'Não foi possível atualizar o estado da dose. Tente novamente.',
+          ),
+        ),
+      );
+    } finally {
+      if (mounted) setState(() => _busyDoseKeys.remove(doseKey));
+    }
+  }
+
+  Future<void> _snoozeDoseWithFeedback(
+    Medication medication,
+    String scheduledTime,
+    String dateKey,
+    int minutes, {
+    int? occurrenceUtc,
+  }) async {
+    final doseKey =
+        doseIdentity(medication.id, dateKey, scheduledTime, occurrenceUtc);
+    if (_busyDoseKeys.contains(doseKey)) return;
+    setState(() => _busyDoseKeys.add(doseKey));
+    try {
+      await store.snoozeDose(
+        medication,
+        scheduledTime,
+        dateKey,
+        minutes,
+        occurrenceUtc: occurrenceUtc,
+      );
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Lembrete adiado por $minutes minutos.')),
+        );
+      }
+    } on SnoozeFailure catch (failure) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(failure.message)),
+        );
+      }
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content:
+                Text('Não foi possível adiar o lembrete. Tente novamente.'),
+          ),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _busyDoseKeys.remove(doseKey));
     }
   }
 
@@ -1135,19 +1691,29 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
             ),
           );
     if ((selectedSlot == null && !historicalAsNeeded) || !mounted) return;
-    final recorded = await store.recordDose(medication, takenAt,
-        scheduledTime: selectedSlot?.time,
-        occurrenceUtc: selectedSlot?.occurrenceUtc,
-        scheduledDateKey:
-            historicalAsNeeded ? null : doseDateKey(scheduledDay));
-    if (!recorded && mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-            content:
-                Text('Esta dose deste horário já foi registrada nesta data.')),
-      );
-    } else if (mounted) {
-      setState(() => _historyDate = scheduledDay);
+    try {
+      final recorded = await store.recordDose(medication, takenAt,
+          scheduledTime: selectedSlot?.time,
+          occurrenceUtc: selectedSlot?.occurrenceUtc,
+          scheduledDateKey:
+              historicalAsNeeded ? null : doseDateKey(scheduledDay));
+      if (!recorded && mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+              content: Text(
+                  'Esta dose deste horário já foi registrada nesta data.')),
+        );
+      } else if (mounted) {
+        setState(() => _historyDate = scheduledDay);
+      }
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+              content: Text(
+                  'Não foi possível salvar o registro. Nenhum dado foi confirmado; tente novamente.')),
+        );
+      }
     }
   }
 
@@ -1561,8 +2127,11 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
           const SizedBox(height: 8),
           Row(children: [
             Expanded(
-                child: _reportMetric(
-                    '${(adherence * 100).round()}%', 'Adesão estimada')),
+              child: _reportMetric(
+                totalDue == 0 ? '—' : '${(adherence * 100).round()}%',
+                totalDue == 0 ? 'Sem doses previstas' : 'Adesão estimada',
+              ),
+            ),
             const SizedBox(width: 7),
             Expanded(child: _reportMetric('$activeDays', 'Dias com tomadas')),
             const SizedBox(width: 7),
@@ -1640,53 +2209,27 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                       ),
                       const SizedBox(height: 8),
                       Align(
-                          alignment: Alignment.centerRight,
-                          child: FilledButton.tonalIcon(
-                            onPressed: suggestion.conflictsWithExistingTime
-                                ? null
-                                : () async {
-                                    final newTimes = medication.times
-                                        .map((time) =>
-                                            time == suggestion.scheduledTime
-                                                ? suggestion.averageTakenTime
-                                                : time)
-                                        .toList();
-                                    // A new version from today keeps the
-                                    // schedule and the past untouched.
-                                    final now = DateTime.now();
-                                    final updated = medication.withSchedules(
-                                      medication.schedules.withVersion(
-                                        ScheduleVersion(
-                                          effectiveFrom: DateTime(
-                                              now.year, now.month, now.day),
-                                          schedule: medication.schedule,
-                                          times: _normalizeMedicationTimes(
-                                              newTimes),
-                                        ),
-                                      ),
-                                    );
-                                    await store.update(updated);
-                                    if (mounted) {
-                                      ScaffoldMessenger.of(context)
-                                          .showSnackBar(SnackBar(
-                                        content: Text(
-                                            'Horário de ${medication.name} alterado para ${suggestion.averageTakenTime}.'),
-                                      ));
-                                    }
-                                  },
-                            icon: const Icon(Icons.edit_calendar_outlined,
-                                size: 18),
-                            label: Text(suggestion.conflictsWithExistingTime
+                        alignment: Alignment.centerRight,
+                        child: FilledButton.tonalIcon(
+                          onPressed: suggestion.conflictsWithExistingTime
+                              ? null
+                              : () => _reviewTimeSuggestion(suggestion),
+                          icon: const Icon(Icons.edit_calendar_outlined,
+                              size: 18),
+                          label: Text(
+                            suggestion.conflictsWithExistingTime
                                 ? 'Horário já cadastrado'
-                                : 'Ajustar para ${suggestion.averageTakenTime}'),
-                          )),
+                                : 'Revisar alteração (${suggestion.averageTakenTime})',
+                          ),
+                        ),
+                      ),
                     ]),
               );
             }),
             Padding(
               padding: const EdgeInsets.only(bottom: 4),
               child: Text(
-                'Ajustar o alarme não altera a dose. Confirme se o novo horário respeita a orientação da prescrição ou de um profissional de saúde.',
+                'Ajustar o alarme não altera a dose nem a prescrição. Toda alteração exige sua revisão e confirmação.',
                 style: TextStyle(color: muted, fontSize: 11),
               ),
             ),
@@ -1696,15 +2239,16 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
               style: TextStyle(
                   color: ink, fontSize: 16, fontWeight: FontWeight.w800)),
           const SizedBox(height: 8),
-          Row(children: [
-            _reportLegend(pink, 'Tomadas'),
-            const SizedBox(width: 12),
-            _reportLegend(Colors.orange.shade400, 'Puladas'),
-            const SizedBox(width: 12),
-            _reportLegend(Colors.deepOrange, 'Esquecidas'),
-            const SizedBox(width: 12),
-            _reportLegend(Colors.blueGrey, 'Sem registro'),
-          ]),
+          Wrap(
+            spacing: 12,
+            runSpacing: 6,
+            children: [
+              _reportLegend(pink, 'Tomadas'),
+              _reportLegend(Colors.orange.shade400, 'Puladas'),
+              _reportLegend(Colors.deepOrange, 'Esquecidas'),
+              _reportLegend(Colors.blueGrey, 'Sem registro'),
+            ],
+          ),
           const SizedBox(height: 12),
           if (totalDue == 0)
             Text('Ainda não há doses previstas ou registradas neste período.',
@@ -2311,37 +2855,232 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     }
   }
 
+  Future<void> _reviewTimeSuggestion(DoseTimeSuggestion suggestion) async {
+    final medication = suggestion.medication;
+    final proposedTimes = _normalizeMedicationTimes(
+      medication.times
+          .map((time) => time == suggestion.scheduledTime
+              ? suggestion.averageTakenTime
+              : time)
+          .toList(),
+    );
+    final confirmed = await showMiauDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: blush,
+        title: Text(
+          'Revisar alteração de horário',
+          style: TextStyle(color: ink, fontWeight: FontWeight.w800),
+        ),
+        content: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                medication.name,
+                style: TextStyle(
+                  color: ink,
+                  fontSize: 17,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+              Text(
+                'Dose atual: ${medication.amount} (não será alterada)',
+                style: TextStyle(color: muted, fontSize: 13),
+              ),
+              const SizedBox(height: 12),
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: surfaceColor,
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(color: alertBorder),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Horário sugerido: de ${suggestion.scheduledTime} para ${suggestion.averageTakenTime}',
+                      style: TextStyle(
+                        color: deepPink,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                    const SizedBox(height: 6),
+                    Text(
+                      'Programação atual: ${medication.times.join(', ')}',
+                      style: TextStyle(color: muted, fontSize: 13),
+                    ),
+                    Text(
+                      'Nova programação: ${proposedTimes.join(', ')}',
+                      style: TextStyle(
+                        color: ink,
+                        fontSize: 13,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 12),
+              Text(
+                'Baseado na média de ${suggestion.sampleCount} tomadas registradas. A mudança vale a partir de hoje; o histórico anterior e a prescrição permanecem intactos.',
+                style: TextStyle(color: muted, fontSize: 12),
+              ),
+              const SizedBox(height: 6),
+              Text(
+                'Confirme somente se o novo horário respeita a orientação do profissional de saúde.',
+                style: TextStyle(color: ink, fontSize: 12),
+              ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Cancelar'),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(backgroundColor: pink),
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Confirmar novo horário'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    final now = DateTime.now();
+    final updated = medication.withSchedules(
+      medication.schedules.withVersion(
+        ScheduleVersion(
+          effectiveFrom: DateTime(now.year, now.month, now.day),
+          schedule: medication.schedule,
+          times: proposedTimes,
+        ),
+      ),
+    );
+    try {
+      await store.update(updated);
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            'Horário de ${medication.name} atualizado de ${suggestion.scheduledTime} para ${suggestion.averageTakenTime}.',
+          ),
+        ),
+      );
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            'Horário salvo, mas não foi possível atualizar o alarme: $error',
+          ),
+        ),
+      );
+    }
+  }
+
+  Widget _settingsCategoryHeader(String title) => Padding(
+        padding: const EdgeInsets.only(top: 14, bottom: 6),
+        child: Align(
+          alignment: Alignment.centerLeft,
+          child: Text(
+            title,
+            style: TextStyle(
+              color: deepPink,
+              fontWeight: FontWeight.w800,
+              fontSize: 14,
+            ),
+          ),
+        ),
+      );
+
   Future<void> _openSettings() async {
     final controller = TextEditingController(text: store.profileName);
+    var nameFeedback = '';
+    var savingName = false;
     await showMiauDialog<void>(
       context: context,
       builder: (dialogContext) => StatefulBuilder(
-          builder: (dialogContext, setDialogState) => AlertDialog(
-                backgroundColor: blush,
-                title: Text('Personalizar aplicativo'),
-                content: SingleChildScrollView(
-                    child: Column(mainAxisSize: MainAxisSize.min, children: [
-                  MiauAccountPanel(
-                    readLocal: store.createBackupData,
-                    restoreLocal: (data) => store.restoreBackupData(data,
-                        requireAlarmSuccess: true),
+        builder: (dialogContext, setDialogState) {
+          final currentTrimmed = controller.text.trim();
+          final nameDirty = currentTrimmed != store.profileName.trim();
+          final canSaveName =
+              !savingName && currentTrimmed.isNotEmpty && nameDirty;
+          return AlertDialog(
+            backgroundColor: blush,
+            title: Text(
+              'Ajustes',
+              style: TextStyle(color: ink, fontWeight: FontWeight.w800),
+            ),
+            content: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Text(
+                    'Preferências de tema, lembrete padrão e ações de conta são aplicadas imediatamente.',
+                    style: TextStyle(color: muted, fontSize: 12),
                   ),
-                  const SizedBox(height: 12),
+                  _settingsCategoryHeader('Perfil'),
                   TextField(
                     controller: controller,
+                    enabled: !savingName,
+                    onChanged: (_) => setDialogState(() => nameFeedback = ''),
                     textCapitalization: TextCapitalization.words,
-                    decoration:
-                        const InputDecoration(labelText: 'Nome da pessoa'),
+                    decoration: const InputDecoration(
+                      labelText: 'Nome da pessoa',
+                    ),
                   ),
-                  const SizedBox(height: 18),
-                  Align(
-                      alignment: Alignment.centerLeft,
-                      child: Text('Aparência',
-                          style: TextStyle(
-                              fontWeight: FontWeight.w700, color: ink))),
                   const SizedBox(height: 6),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 4,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      FilledButton.tonal(
+                        onPressed: canSaveName
+                            ? () async {
+                                setDialogState(() {
+                                  savingName = true;
+                                  nameFeedback = '';
+                                });
+                                try {
+                                  await store.setProfileName(currentTrimmed);
+                                  if (dialogContext.mounted) {
+                                    setDialogState(() {
+                                      savingName = false;
+                                      nameFeedback = 'Nome atualizado.';
+                                    });
+                                  }
+                                } catch (_) {
+                                  if (dialogContext.mounted) {
+                                    setDialogState(() {
+                                      savingName = false;
+                                      nameFeedback =
+                                          'Não foi possível salvar o nome.';
+                                    });
+                                  }
+                                }
+                              }
+                            : null,
+                        child: Text(savingName ? 'Salvando...' : 'Salvar nome'),
+                      ),
+                      if (nameFeedback.isNotEmpty)
+                        Text(
+                          nameFeedback,
+                          style: TextStyle(color: muted, fontSize: 12),
+                        ),
+                    ],
+                  ),
+                  const Divider(height: 22),
+                  _settingsCategoryHeader('Aparência'),
                   DropdownButtonFormField<String>(
                     initialValue: store.themePreference,
+                    isExpanded: true,
                     decoration:
                         const InputDecoration(labelText: 'Tema do aplicativo'),
                     items: const [
@@ -2351,33 +3090,24 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                       DropdownMenuItem(value: 'light', child: Text('Claro')),
                       DropdownMenuItem(value: 'dark', child: Text('Escuro')),
                     ],
-                    onChanged: (value) {
-                      if (value != null) {
-                        store.setThemePreference(value);
-                        setDialogState(() {});
+                    onChanged: (value) async {
+                      if (value == null) return;
+                      try {
+                        await store.setThemePreference(value);
+                        if (dialogContext.mounted) setDialogState(() {});
+                      } catch (_) {
+                        if (dialogContext.mounted) {
+                          ScaffoldMessenger.of(dialogContext).showSnackBar(
+                            const SnackBar(
+                              content: Text('Não foi possível alterar o tema.'),
+                            ),
+                          );
+                        }
                       }
                     },
                   ),
-                  const SizedBox(height: 8),
-                  Align(
-                      alignment: Alignment.centerLeft,
-                      child: OutlinedButton.icon(
-                        onPressed: () {
-                          Navigator.pop(dialogContext);
-                          _checkForAppUpdates();
-                        },
-                        icon: const Icon(Icons.system_update_alt),
-                        label: const Text('Verificar atualizações'),
-                      )),
-                  const SizedBox(height: 8),
-                  Align(
-                      alignment: Alignment.centerLeft,
-                      child: OutlinedButton.icon(
-                        onPressed: _requestNotificationAccess,
-                        icon: const Icon(Icons.notifications_active_outlined),
-                        label: const Text('Ativar notificações e alarmes'),
-                      )),
-                  const SizedBox(height: 6),
+                  const Divider(height: 22),
+                  _settingsCategoryHeader('Lembretes e alarmes'),
                   DropdownButtonFormField<ReminderMode>(
                     initialValue: store.defaultReminderMode,
                     isExpanded: true,
@@ -2389,70 +3119,107 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                     ],
                     onChanged: (mode) async {
                       if (mode == null) return;
-                      await store.setDefaultReminderMode(mode);
-                      if (dialogContext.mounted) setDialogState(() {});
+                      try {
+                        await store.setDefaultReminderMode(mode);
+                        if (dialogContext.mounted) setDialogState(() {});
+                      } catch (_) {
+                        if (dialogContext.mounted) {
+                          ScaffoldMessenger.of(dialogContext).showSnackBar(
+                            const SnackBar(
+                              content: Text(
+                                  'Não foi possível salvar o lembrete padrão.'),
+                            ),
+                          );
+                        }
+                      }
                     },
+                  ),
+                  const SizedBox(height: 8),
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: OutlinedButton.icon(
+                      onPressed: _requestNotificationAccess,
+                      icon: const Icon(Icons.notifications_active_outlined),
+                      label: const Text('Ativar notificações e alarmes'),
+                    ),
                   ),
                   const SizedBox(height: 6),
                   Align(
-                      alignment: Alignment.centerLeft,
-                      child: OutlinedButton.icon(
-                        onPressed: () async {
-                          try {
-                            final mode = await showMiauDialog<ReminderMode>(
-                              context: dialogContext,
-                              builder: (testContext) => SimpleDialog(
-                                title: const Text('Testar lembrete'),
-                                children: [
-                                  for (final mode in ReminderMode.values)
-                                    SimpleDialogOption(
-                                      onPressed: () =>
-                                          Navigator.pop(testContext, mode),
-                                      child: Text(mode.label),
-                                    ),
-                                ],
+                    alignment: Alignment.centerLeft,
+                    child: OutlinedButton.icon(
+                      onPressed: () async {
+                        try {
+                          final mode = await showMiauDialog<ReminderMode>(
+                            context: dialogContext,
+                            builder: (testContext) => SimpleDialog(
+                              title: const Text('Testar lembrete'),
+                              children: [
+                                for (final mode in ReminderMode.values)
+                                  SimpleDialogOption(
+                                    onPressed: () =>
+                                        Navigator.pop(testContext, mode),
+                                    child: Text(mode.label),
+                                  ),
+                              ],
+                            ),
+                          );
+                          if (mode == null || !dialogContext.mounted) return;
+                          await NotificationService.showTestNotification(
+                              mode: mode);
+                          if (dialogContext.mounted) {
+                            ScaffoldMessenger.of(dialogContext).showSnackBar(
+                              const SnackBar(
+                                content: Text(
+                                    'Teste agendado para 10 segundos. Você pode bloquear a tela.'),
                               ),
                             );
-                            if (mode == null || !dialogContext.mounted) return;
-                            await NotificationService.showTestNotification(
-                                mode: mode);
-                            if (dialogContext.mounted) {
-                              ScaffoldMessenger.of(dialogContext).showSnackBar(
-                                const SnackBar(
-                                    content: Text(
-                                        'Teste agendado para 10 segundos. Você pode bloquear a tela.')),
-                              );
-                            }
-                          } catch (_) {
-                            if (dialogContext.mounted) {
-                              ScaffoldMessenger.of(dialogContext).showSnackBar(
-                                const SnackBar(
-                                    content:
-                                        Text('Falha ao enviar notificação.')),
-                              );
-                            }
                           }
-                        },
-                        icon: const Icon(Icons.notification_important_outlined),
-                        label: const Text('Testar sons e despertador'),
-                      )),
-                  const SizedBox(height: 12),
-                ])),
-                actions: [
-                  TextButton(
-                      onPressed: () => Navigator.pop(dialogContext),
-                      child: Text('Cancelar')),
-                  FilledButton(
-                    style: FilledButton.styleFrom(backgroundColor: pink),
-                    onPressed: () async {
-                      if (controller.text.trim().isEmpty) return;
-                      await store.setProfileName(controller.text);
-                      if (dialogContext.mounted) Navigator.pop(dialogContext);
-                    },
-                    child: Text('Salvar'),
+                        } catch (_) {
+                          if (dialogContext.mounted) {
+                            ScaffoldMessenger.of(dialogContext).showSnackBar(
+                              const SnackBar(
+                                content: Text('Falha ao enviar notificação.'),
+                              ),
+                            );
+                          }
+                        }
+                      },
+                      icon: const Icon(Icons.notification_important_outlined),
+                      label: const Text('Testar sons e despertador'),
+                    ),
+                  ),
+                  const Divider(height: 22),
+                  MiauAccountPanel(
+                    readLocal: store.createBackupData,
+                    restoreLocal: (data) => store.restoreBackupData(data,
+                        requireAlarmSuccess: true),
+                  ),
+                  const Divider(height: 22),
+                  _settingsCategoryHeader('Aplicativo'),
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: OutlinedButton.icon(
+                      onPressed: () {
+                        Navigator.pop(dialogContext);
+                        _checkForAppUpdates();
+                      },
+                      icon: const Icon(Icons.system_update_alt),
+                      label: const Text('Verificar atualizações'),
+                    ),
                   ),
                 ],
-              )),
+              ),
+            ),
+            actions: [
+              FilledButton(
+                style: FilledButton.styleFrom(backgroundColor: pink),
+                onPressed: () => Navigator.pop(dialogContext),
+                child: const Text('Fechar'),
+              ),
+            ],
+          );
+        },
+      ),
     );
     controller.dispose();
   }
