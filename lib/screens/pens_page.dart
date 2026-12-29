@@ -18,21 +18,22 @@ const _penEmptyIngredientHint = 'ex.: semaglutida';
 // quebra a tela. Sem ouvintes, não há vazamento; o coletor os recolhe.
 
 Future<void> openPensPage(BuildContext context, PenStore diary,
-    {bool openCatalog = false}) =>
-    Navigator.of(context).push<void>(
-      MaterialPageRoute(
-        builder: (_) => Scaffold(
-          appBar: AppBar(title: const Text('Canetas')),
-          body: SafeArea(
-            child: PensPage(
-              diary: diary,
-              openCatalog: openCatalog,
-              showHeading: false,
-            ),
+    {bool openCatalog = false}) async {
+  await Navigator.of(context).push<void>(
+    MaterialPageRoute(
+      builder: (_) => Scaffold(
+        appBar: AppBar(title: const Text('Canetas')),
+        body: SafeArea(
+          child: PensPage(
+            diary: diary,
+            openCatalog: openCatalog,
+            showHeading: false,
           ),
         ),
       ),
-    );
+    ),
+  );
+}
 
 /// Diário de aplicações, sintomas, peso e medidas, estoque,
 /// catálogo conferido e relatório. Não calcula nem sugere doses.

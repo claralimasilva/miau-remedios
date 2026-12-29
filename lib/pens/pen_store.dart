@@ -58,20 +58,19 @@ class PenStore extends ChangeNotifier {
       loadErrorMessage =
           'Não foi possível acessar os dados das canetas. Nada foi apagado ou alterado; '
           'por segurança, edições ficam bloqueadas até a leitura funcionar.';
-      notifyListeners();
     }
   }
 
   Future<void> _load() async {
     final prefs = await SharedPreferences.getInstance();
     await prefs.reload();
+    final raw = prefs.getString(storageKey);
     pens.clear();
     applications.clear();
     symptoms.clear();
     body.clear();
     loadFailed = false;
     loadErrorMessage = null;
-    final raw = prefs.getString(storageKey);
     if (raw != null) {
       try {
         final data = jsonDecode(raw);
@@ -152,7 +151,6 @@ class PenStore extends ChangeNotifier {
     }
     _sort();
     isLoaded = true;
-    notifyListeners();
   }
 
   void _sort() {

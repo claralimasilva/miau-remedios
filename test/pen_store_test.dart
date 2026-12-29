@@ -208,6 +208,23 @@ void main() {
         prefs.getKeys(), containsAll(['medications_v1', PenStore.storageKey]));
   });
 
+  test('gravação antes de carregar é bloqueada e tipo ilegível não é apagado',
+      () async {
+    SharedPreferences.setMockInitialValues({PenStore.storageKey: 42});
+    final s = newStore();
+    await expectLater(s.addPen(customName: 'Nova'), throwsStateError);
+    final first = s.load();
+    final second = s.load();
+    expect(identical(first, second), isTrue);
+    await first;
+    expect(s.loadFailed, isTrue);
+    expect(s.isLoaded, isTrue);
+    expect(s.isLoading, isFalse);
+    await expectLater(s.addPen(customName: 'Nova'), throwsStateError);
+    final prefs = await SharedPreferences.getInstance();
+    expect(prefs.getInt(PenStore.storageKey), 42);
+  });
+
   test('dados ilegíveis são preservados: nada é sobrescrito', () async {
     final s = await loaded({PenStore.storageKey: '{quebrado'});
     expect(s.loadFailed, isTrue);
