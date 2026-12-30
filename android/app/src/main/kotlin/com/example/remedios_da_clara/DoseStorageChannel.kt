@@ -25,12 +25,13 @@ internal object DoseStorageChannel {
                     val candidate = call.argument<Map<String, Any?>>("candidate") ?: error("Missing candidate")
                     check(expected.keys == core && candidate.keys == keys)
                     val prefs = context.getSharedPreferences("FlutterSharedPreferences", Context.MODE_PRIVATE)
-                    val old = keys.associateWith { key ->
-                        if (key == "miau_coins_v1") {
-                            if (prefs.contains("flutter.$key")) prefs.getInt("flutter.$key", 0) else null
-                        } else prefs.getString("flutter.$key", null)
-                    }
-                    if (core.any { old[it] != expected[it] }) {
+                    val stored = prefs.all
+                    val old = keys.associateWith { key -> stored["flutter.$key"] }
+                    // Flutter's legacy plugin stores Dart int values as Long.
+                    // Older native widget writes may instead have used Int.
+                    fun normalized(value: Any?): Any? =
+                        if (value is Number) value.toLong() else value
+                    if (core.any { normalized(old[it]) != normalized(expected[it]) }) {
                         result.success(false)
                         return@setMethodCallHandler
                     }
@@ -39,7 +40,7 @@ internal object DoseStorageChannel {
                     JSONObject(candidate["widget_occurrences_v1"] as String)
                     val editor = prefs.edit()
                     for (key in keys) {
-                        if (key == "miau_coins_v1") editor.putInt("flutter.$key", candidate[key] as Int)
+                        if (key == "miau_coins_v1") editor.putLong("flutter.$key", (candidate[key] as Number).toLong())
                         else editor.putString("flutter.$key", candidate[key] as String)
                     }
                     val saved = editor.commit()
@@ -50,6 +51,7 @@ internal object DoseStorageChannel {
                             when (value) {
                                 null -> rollback.remove("flutter.$key")
                                 is Int -> rollback.putInt("flutter.$key", value)
+                                is Long -> rollback.putLong("flutter.$key", value)
                                 is String -> rollback.putString("flutter.$key", value)
                             }
                         }
