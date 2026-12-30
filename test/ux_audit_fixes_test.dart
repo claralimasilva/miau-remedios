@@ -170,6 +170,58 @@ void main() {
   });
 
   group('store safety and write failures', () {
+    test('native transaction rejection preserves persisted dose state', () async {
+      const channel = MethodChannel('miau_remedios/dose_storage');
+      final messenger = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+      store.useNativeDoseStorageForTest = true;
+      final med = Medication(
+        id: 100,
+        name: 'Sintético transação',
+        amount: '1 comprimido',
+        time: '08:00',
+        note: '',
+        stockRemaining: 10,
+        stockUnit: 'comprimidos',
+      );
+      store.items.add(med);
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(MedicationStore.medicationsKey, jsonEncode([med.toJson()]));
+      await prefs.setString('dose_history_v1', '[]');
+      await prefs.setInt('miau_coins_v1', 20);
+      final originalMedications = prefs.getString(MedicationStore.medicationsKey);
+      var calls = 0;
+      messenger.setMockMethodCallHandler(channel, (call) async {
+        calls++;
+        expect(call.method, 'commit');
+        final args = call.arguments as Map;
+        final expected = args['expected'] as Map;
+        final candidate = args['candidate'] as Map;
+        expect(expected['miau_coins_v1'], 20);
+        expect(candidate['miau_coins_v1'], 25);
+        expect(jsonDecode(candidate['dose_history_v1'] as String), hasLength(1));
+        // The sync/UI view must still be the old state during the write.
+        expect(store.history, isEmpty);
+        expect(store.coins, 20);
+        expect(med.stockRemaining, 10);
+        return false;
+      });
+      addTearDown(() {
+        messenger.setMockMethodCallHandler(channel, null);
+        store.useNativeDoseStorageForTest = false;
+      });
+      await expectLater(
+        store.recordDose(med, DateTime.now(), scheduledTime: '08:00'),
+        throwsStateError,
+      );
+      expect(calls, 1);
+      await prefs.reload();
+      expect(prefs.getString(MedicationStore.medicationsKey), originalMedications);
+      expect(prefs.getString('dose_history_v1'), '[]');
+      expect(prefs.getInt('miau_coins_v1'), 20);
+      expect(store.history, isEmpty);
+      expect(med.stockRemaining, 10);
+    });
+
     test('write failure rolls back recordDose, setDoseStatus, and undo',
         () async {
       final today = DateTime.now();

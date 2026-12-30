@@ -1,4 +1,6 @@
 import 'dart:convert';
+import 'dart:io' show Platform;
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'miau_account_panel.dart';
 import 'screens/welcome_page.dart';
 import 'miau_oauth_return.dart';
