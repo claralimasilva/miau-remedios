@@ -2,6 +2,17 @@
 
 ## [Não lançado]
 
+## [1.0.54] - 2026-12-30
+
+### Correções
+
+- Correções verificadas da auditoria de uso real
+- Commit dose history, stock and coins together before UX confirmation
+- Preserve legacy Flutter long coin values in native storage and widget
+- Serialize concurrent dose registrations without rejecting distinct doses
+
+[Comparação completa](https://github.com/claralimasilva/miau-remedios/compare/v1.0.53...d700964d1cd13d9fc19facef7c0afe0d99798d5c)
+
 ## [1.0.53] - 2026-12-29
 
 - Melhorias internas e correções de estabilidade.
