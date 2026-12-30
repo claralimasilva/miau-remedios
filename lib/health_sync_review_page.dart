@@ -15,6 +15,7 @@ class HealthSyncReviewPage extends StatefulWidget {
 
 class _HealthSyncReviewPageState extends State<HealthSyncReviewPage> {
   final choices = <String, HealthConflictChoice>{};
+  bool _submitting = false;
 
   Widget _summary(String title, List<String> lines) => Card(
         child: Padding(
@@ -35,6 +36,7 @@ class _HealthSyncReviewPageState extends State<HealthSyncReviewPage> {
     return ListTile(
       key: Key('${item.key}:${side.name}'),
       dense: true,
+      enabled: !_submitting,
       selected: selected,
       leading: Icon(
           selected ? Icons.radio_button_checked : Icons.radio_button_unchecked),
@@ -42,8 +44,15 @@ class _HealthSyncReviewPageState extends State<HealthSyncReviewPage> {
           ? 'Manter deste aparelho'
           : 'Usar da nuvem'),
       subtitle: Text(item.describe(side)),
-      onTap: () => setState(() => choices[item.key] = side),
+      onTap:
+          _submitting ? null : () => setState(() => choices[item.key] = side),
     );
+  }
+
+  void _apply() {
+    if (_submitting || !widget.review.isComplete(choices)) return;
+    setState(() => _submitting = true);
+    Navigator.pop(context, Map<String, HealthConflictChoice>.of(choices));
   }
 
   @override
@@ -55,6 +64,15 @@ class _HealthSyncReviewPageState extends State<HealthSyncReviewPage> {
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
+          if (_submitting) ...[
+            const LinearProgressIndicator(),
+            const SizedBox(height: 6),
+            Semantics(
+              liveRegion: true,
+              child: const Text('Aplicando alterações e sincronizando...'),
+            ),
+            const SizedBox(height: 10),
+          ],
           if (review.recreatesDeletedBackup)
             const Text(
                 'O backup anterior foi excluído. Um novo backup será criado com os dados deste aparelho.')
@@ -94,22 +112,25 @@ class _HealthSyncReviewPageState extends State<HealthSyncReviewPage> {
       bottomNavigationBar: SafeArea(
         child: Padding(
           padding: const EdgeInsets.all(12),
-          child: Row(
+          child: OverflowBar(
+            spacing: 8,
+            overflowSpacing: 8,
+            alignment: MainAxisAlignment.end,
+            overflowAlignment: OverflowBarAlignment.end,
             children: [
-              Expanded(
-                child: TextButton(
-                    onPressed: () => Navigator.pop(context),
-                    child: const Text('Cancelar')),
+              TextButton(
+                onPressed: _submitting ? null : () => Navigator.pop(context),
+                child: const Text('Cancelar'),
               ),
-              Expanded(
-                child: FilledButton(
-                  onPressed: complete
-                      ? () => Navigator.pop(context,
-                          Map<String, HealthConflictChoice>.of(choices))
-                      : null,
-                  child: Text(complete
-                      ? 'Aplicar'
-                      : 'Escolha ${review.conflicts.length - choices.length} item(ns)'),
+              FilledButton(
+                onPressed: complete && !_submitting ? _apply : null,
+                child: Text(
+                  _submitting
+                      ? 'Aplicando alterações e sincronizando...'
+                      : complete
+                          ? 'Aplicar alterações e sincronizar'
+                          : 'Escolha ${review.conflicts.length - choices.length} item(ns)',
+                  textAlign: TextAlign.center,
                 ),
               ),
             ],

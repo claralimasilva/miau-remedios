@@ -93,6 +93,7 @@ class AlarmReconcileReceiver : BroadcastReceiver() {
                 loader.ensureInitializationComplete(app, null)
                 val created = FlutterEngine(app)
                 engine = created
+                DoseStorageChannel.register(app, created)
                 MethodChannel(created.dartExecutor.binaryMessenger, CHANNEL)
                     .setMethodCallHandler { call, result ->
                         if (call.method == "done") {

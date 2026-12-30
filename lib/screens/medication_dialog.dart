@@ -11,6 +11,7 @@ class MedicationList extends StatefulWidget {
 
 class _MedicationListState extends State<MedicationList> {
   PenStore get diary => widget.diary ?? penStore;
+  final Set<int> _busyAsNeeded = {};
 
   @override
   void initState() {
@@ -18,100 +19,331 @@ class _MedicationListState extends State<MedicationList> {
     if (!diary.isLoaded) diary.load();
   }
 
+  String _scheduleTimesSummary(Medication m) {
+    if (m.isAsNeeded) return 'Uso eventual (sem horário fixo)';
+    if (m.isContinuous) {
+      final mins = m.currentVersion.intervalMinutes ?? 0;
+      final h = mins ~/ 60;
+      final rem = mins % 60;
+      if (h > 0 && rem > 0) return 'A cada ${h}h ${rem}min';
+      if (h > 0) return 'A cada ${h}h';
+      return 'A cada $mins min';
+    }
+    return m.times.join(' / ');
+  }
+
+  Future<void> _recordAsNeededNow(Medication m) async {
+    if (_busyAsNeeded.contains(m.id)) return;
+    setState(() => _busyAsNeeded.add(m.id));
+    try {
+      final saved = await store.recordDose(m, DateTime.now());
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            saved
+                ? 'Uso de ${m.name} registrado.'
+                : 'Já existe um registro de ${m.name} para este horário. Use outro horário se for uma nova dose.',
+          ),
+        ),
+      );
+    } catch (_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            'Não foi possível registrar o uso de ${m.name}. Tente novamente.',
+          ),
+        ),
+      );
+    } finally {
+      if (mounted) setState(() => _busyAsNeeded.remove(m.id));
+    }
+  }
+
+  Future<void> _recordAsNeededCustomTime(Medication m) async {
+    final now = DateTime.now();
+    await showMiauDialog<void>(
+      context: context,
+      builder: (_) => _AsNeededRecordDialog(
+        medication: m,
+        initial: now,
+        onSubmit: (takenAt) => store.recordDose(m, takenAt),
+      ),
+    );
+  }
+
+  Future<void> _editMedication(Medication m) async {
+    final updated = await showMiauDialog<Medication>(
+      context: context,
+      builder: (_) => MedicationDialog(medication: m),
+    );
+    if (updated == null) return;
+    try {
+      await store.update(updated);
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            'Medicamento atualizado, mas o alarme não foi confirmado: $error',
+          ),
+        ),
+      );
+    }
+  }
+
+  Future<void> _confirmDeleteMedication(Medication m) async {
+    final errorColor = Theme.of(context).colorScheme.error;
+    final ok = await showMiauDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: blush,
+        title: Text(
+          'Excluir medicamento?',
+          style: TextStyle(color: ink, fontWeight: FontWeight.w800),
+        ),
+        content: Text(
+          'Deseja retirar ${m.name} da lista e cancelar seu lembrete? O histórico de doses já registradas será preservado.',
+          style: TextStyle(color: ink),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Cancelar'),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(
+              backgroundColor: errorColor,
+              foregroundColor: Theme.of(ctx).colorScheme.onError,
+            ),
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Excluir'),
+          ),
+        ],
+      ),
+    );
+    if (ok != true) return;
+    try {
+      await store.delete(m);
+    } catch (_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Não foi possível excluir ${m.name}. Tente novamente.'),
+        ),
+      );
+    }
+  }
+
+  Widget _medicationCard(BuildContext context, Medication m) {
+    final errorColor = Theme.of(context).colorScheme.error;
+    final isBusy = _busyAsNeeded.contains(m.id);
+    final cycle = cycleStatus(m.schedule, DateTime.now());
+    final doseLine = m.form == MedicationForm.unspecified
+        ? m.amount
+        : '${m.amount} · ${m.form.label}';
+    return Card(
+      color: surfaceColor,
+      elevation: 0,
+      margin: const EdgeInsets.only(bottom: 10),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22)),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 14, 10, 12),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                CircleAvatar(
+                  backgroundColor: blush,
+                  child: Icon(m.form.icon, color: pink),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        m.name,
+                        style: TextStyle(
+                          fontSize: 17,
+                          fontWeight: FontWeight.w800,
+                          color: ink,
+                        ),
+                      ),
+                      const SizedBox(height: 3),
+                      Row(
+                        children: [
+                          Icon(Icons.schedule_outlined, size: 15, color: pink),
+                          const SizedBox(width: 5),
+                          Expanded(
+                            child: Text(
+                              _scheduleTimesSummary(m),
+                              style: TextStyle(
+                                color: ink,
+                                fontWeight: FontWeight.w700,
+                                fontSize: 13,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        doseLine,
+                        style: TextStyle(color: muted, fontSize: 13),
+                      ),
+                      Text(
+                        describeSchedule(m.schedule),
+                        style: TextStyle(color: muted, fontSize: 12),
+                      ),
+                      if (cycle != null)
+                        Text(
+                          cycle,
+                          style: TextStyle(color: muted, fontSize: 12),
+                        ),
+                      if (m.note.isNotEmpty)
+                        Padding(
+                          padding: const EdgeInsets.only(top: 2),
+                          child: Text(
+                            m.note,
+                            style: TextStyle(color: muted, fontSize: 12),
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+                PopupMenuButton<String>(
+                  tooltip: 'Mais opções para ${m.name}',
+                  icon: Icon(Icons.more_vert, color: muted),
+                  onSelected: (value) {
+                    if (value == 'as_needed_custom') {
+                      _recordAsNeededCustomTime(m);
+                    } else if (value == 'delete') {
+                      _confirmDeleteMedication(m);
+                    }
+                  },
+                  itemBuilder: (_) => [
+                    if (m.isAsNeeded)
+                      const PopupMenuItem(
+                        value: 'as_needed_custom',
+                        child: Text('Registrar uso em outro horário'),
+                      ),
+                    PopupMenuItem(
+                      value: 'delete',
+                      child: Row(
+                        children: [
+                          Icon(Icons.delete_outline, color: errorColor),
+                          const SizedBox(width: 8),
+                          Flexible(
+                            child: Text(
+                              'Excluir medicamento',
+                              style: TextStyle(
+                                color: errorColor,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+            if (m.needsRestock)
+              Container(
+                margin: const EdgeInsets.only(top: 10),
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                decoration: BoxDecoration(
+                  color: alertSurface,
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: alertBorder),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(Icons.warning_amber_rounded,
+                        size: 16, color: deepPink),
+                    const SizedBox(width: 6),
+                    Flexible(
+                      child: Text(
+                        m.stockRemaining == 0
+                            ? 'Estoque zerado · Comprar mais'
+                            : 'Estoque baixo: ${m.stockLabel}${m.estimatedStockDays == null ? '' : ' · ${m.stockForecastLabel}'}',
+                        style: TextStyle(
+                          color: deepPink,
+                          fontSize: 12,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              )
+            else if (m.stockRemaining != null)
+              Padding(
+                padding: const EdgeInsets.only(top: 6, left: 52),
+                child: Text(
+                  'Estoque: ${m.stockLabel}${m.estimatedStockDays == null ? '' : ' · ${m.stockForecastLabel}'}',
+                  style: TextStyle(color: muted, fontSize: 12),
+                ),
+              ),
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 8,
+              runSpacing: 6,
+              alignment: WrapAlignment.end,
+              children: [
+                if (m.isAsNeeded)
+                  FilledButton.tonalIcon(
+                    onPressed: isBusy ? null : () => _recordAsNeededNow(m),
+                    icon: isBusy
+                        ? const SizedBox(
+                            width: 16,
+                            height: 16,
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          )
+                        : const Icon(Icons.add_task, size: 18),
+                    label: Text(isBusy ? 'Registrando...' : 'Registrar uso'),
+                    style: FilledButton.styleFrom(
+                      minimumSize: const Size(0, 44),
+                    ),
+                  ),
+                OutlinedButton.icon(
+                  onPressed: () => _editMedication(m),
+                  icon: const Icon(Icons.edit_outlined, size: 18),
+                  label: const Text('Editar'),
+                  style: OutlinedButton.styleFrom(
+                    minimumSize: const Size(0, 44),
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) => AnimatedBuilder(
         animation: diary,
         builder: (context, _) => ListView(
-          padding: const EdgeInsets.fromLTRB(22, 22, 22, 90),
+          padding: const EdgeInsets.fromLTRB(20, 18, 20, 28),
           children: [
             Text('Meus remédios',
                 style: TextStyle(
-                    fontSize: 29, fontWeight: FontWeight.w800, color: ink)),
+                    fontSize: 26, fontWeight: FontWeight.w800, color: ink)),
             Text('Organize seus medicamentos e horários.',
                 style: TextStyle(color: muted)),
-            const SizedBox(height: 20),
+            const SizedBox(height: 16),
             if (store.items.isEmpty)
               const EmptyState(text: 'Você ainda não cadastrou medicamentos.'),
-            ...store.items.map((m) => Card(
-                  color: surfaceColor,
-                  elevation: 0,
-                  shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(22)),
-                  child: ListTile(
-                    contentPadding:
-                        const EdgeInsets.symmetric(horizontal: 18, vertical: 8),
-                    leading: CircleAvatar(
-                        backgroundColor: blush,
-                        child: Icon(m.form.icon, color: pink)),
-                    title: Text(m.name,
-                        style:
-                            TextStyle(fontWeight: FontWeight.w800, color: ink)),
-                    subtitle: Text(
-                      '${m.form == MedicationForm.unspecified ? '' : '${m.form.label} · '}'
-                      '${m.amount} · ${m.isAsNeeded ? 'uso eventual' : m.isContinuous ? 'intervalo de ${m.currentVersion.intervalMinutes} min' : m.times.join(' / ')}'
-                      '\n${describeSchedule(m.schedule)}'
-                      '${cycleStatus(m.schedule, DateTime.now()) == null ? '' : '\n${cycleStatus(m.schedule, DateTime.now())}'}'
-                      '${m.note.isEmpty ? '' : '\n${m.note}'}'
-                      '${m.stockRemaining == null ? '\nEstoque não cadastrado' : '\nEstoque: ${m.stockLabel}'}'
-                      '${m.estimatedStockDays == null ? '' : '\nDuração estimada: ${m.stockForecastLabel}'}'
-                      '${m.needsRestock ? ' · Comprar mais' : ''}',
-                      style:
-                          TextStyle(color: m.needsRestock ? deepPink : muted),
-                    ),
-                    isThreeLine: true,
-                    trailing: Row(mainAxisSize: MainAxisSize.min, children: [
-                      if (m.isAsNeeded)
-                        IconButton(
-                          tooltip: 'Registrar uso agora',
-                          icon: Icon(Icons.add_task, color: pink),
-                          onPressed: () async {
-                            await store.recordDose(m, DateTime.now());
-                            if (context.mounted) {
-                              ScaffoldMessenger.of(context).showSnackBar(
-                                  SnackBar(
-                                      content: Text(
-                                          'Uso de ${m.name} registrado.')));
-                            }
-                          },
-                        ),
-                      IconButton(
-                        tooltip: 'Editar medicamento',
-                        icon: Icon(Icons.edit_outlined, color: pink),
-                        onPressed: () async {
-                          final updated = await showMiauDialog<Medication>(
-                            context: context,
-                            builder: (_) => MedicationDialog(medication: m),
-                          );
-                          if (updated != null) await store.update(updated);
-                        },
-                      ),
-                      IconButton(
-                        tooltip: 'Excluir',
-                        icon: Icon(Icons.delete_outline, color: muted),
-                        onPressed: () async {
-                          final ok = await showMiauDialog<bool>(
-                              context: context,
-                              builder: (ctx) => AlertDialog(
-                                    title: Text('Excluir medicamento?'),
-                                    content: Text(
-                                        'Deseja excluir ${m.name} e seu lembrete?'),
-                                    actions: [
-                                      TextButton(
-                                          onPressed: () =>
-                                              Navigator.pop(ctx, false),
-                                          child: Text('Cancelar')),
-                                      FilledButton(
-                                          onPressed: () =>
-                                              Navigator.pop(ctx, true),
-                                          child: Text('Excluir')),
-                                    ],
-                                  ));
-                          if (ok == true) await store.delete(m);
-                        },
-                      ),
-                    ]),
-                  ),
-                )),
+            ...store.items.map((m) => _medicationCard(context, m)),
             if (diary.isLoaded &&
                 (diary.pens.isNotEmpty ||
                     diary.loadFailed ||
@@ -147,25 +379,198 @@ class _MedicationListState extends State<MedicationList> {
                 OutlinedButton.icon(
                     onPressed: widget.onAdd,
                     icon: const Icon(Icons.add),
-                    label: const Text('Adicionar')),
+                    label: const Text('Adicionar'),
+                    style: OutlinedButton.styleFrom(
+                      minimumSize: const Size(0, 48),
+                    )),
                 OutlinedButton.icon(
                     key: const ValueKey('medications-record-adhoc'),
                     onPressed: () async {
                       final saved = await openAdHocDoseDialog(context);
                       if (saved && context.mounted) {
                         ScaffoldMessenger.of(context).showSnackBar(
-                          const SnackBar(
-                              content: Text('Dose avulsa salva no histórico.')),
+                          const SnackBar(content: Text('Dose avulsa salva no histórico.')),
                         );
                       }
                     },
                     icon: const Icon(Icons.post_add_outlined),
-                    label: const Text('Registrar dose avulsa')),
+                    label: const Text('Registrar dose avulsa'),
+                    style: OutlinedButton.styleFrom(
+                      minimumSize: const Size(0, 48),
+                    )),
               ],
             ),
           ],
         ),
       );
+}
+
+class _AsNeededRecordDialog extends StatefulWidget {
+  const _AsNeededRecordDialog({
+    required this.medication,
+    required this.initial,
+    required this.onSubmit,
+  });
+
+  final Medication medication;
+  final DateTime initial;
+  final Future<bool> Function(DateTime takenAt) onSubmit;
+
+  @override
+  State<_AsNeededRecordDialog> createState() => _AsNeededRecordDialogState();
+}
+
+class _AsNeededRecordDialogState extends State<_AsNeededRecordDialog> {
+  late DateTime selectedDate = DateTime(
+    widget.initial.year,
+    widget.initial.month,
+    widget.initial.day,
+  );
+  late TimeOfDay selectedTime = TimeOfDay.fromDateTime(widget.initial);
+  bool saving = false;
+  String? errorMessage;
+
+  Future<void> _submit() async {
+    if (saving) return;
+    final takenAt = DateTime(
+      selectedDate.year,
+      selectedDate.month,
+      selectedDate.day,
+      selectedTime.hour,
+      selectedTime.minute,
+    );
+    if (takenAt.isAfter(DateTime.now())) {
+      setState(
+          () => errorMessage = 'A data e o horário não podem estar no futuro.');
+      return;
+    }
+    setState(() {
+      saving = true;
+      errorMessage = null;
+    });
+    try {
+      final saved = await widget.onSubmit(takenAt);
+      if (!mounted) return;
+      if (!saved) {
+        setState(() {
+          saving = false;
+          errorMessage =
+              'Já existe um registro de ${widget.medication.name} para este horário. Altere o horário para registrar outra dose.';
+        });
+        return;
+      }
+      final messenger = ScaffoldMessenger.of(context);
+      Navigator.pop(context);
+      messenger.showSnackBar(
+        SnackBar(
+          content: Text('Uso de ${widget.medication.name} registrado.'),
+        ),
+      );
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        saving = false;
+        errorMessage =
+            'Não foi possível salvar o registro. Seus dados do formulário foram mantidos; tente novamente.';
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final now = DateTime.now();
+    return AlertDialog(
+      backgroundColor: blush,
+      title: Text(
+        'Registrar ${widget.medication.name}',
+        style: TextStyle(color: ink, fontWeight: FontWeight.w800),
+      ),
+      content: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              'Informe quando você utilizou ${widget.medication.amount}.',
+              style: TextStyle(color: muted),
+            ),
+            const SizedBox(height: 12),
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              enabled: !saving,
+              leading: Icon(Icons.calendar_today_outlined, color: pink),
+              title: const Text('Data'),
+              subtitle: Text(
+                DateFormat('dd/MM/yyyy').format(selectedDate),
+                style: TextStyle(color: ink, fontWeight: FontWeight.w700),
+              ),
+              onTap: saving
+                  ? null
+                  : () async {
+                      final picked = await showDatePicker(
+                        context: context,
+                        initialDate: selectedDate,
+                        firstDate: DateTime(now.year - 3),
+                        lastDate: DateTime(now.year, now.month, now.day),
+                        locale: const Locale('pt', 'BR'),
+                      );
+                      if (picked != null && mounted) {
+                        setState(() {
+                          selectedDate = picked;
+                          errorMessage = null;
+                        });
+                      }
+                    },
+            ),
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              enabled: !saving,
+              leading: Icon(Icons.access_time, color: pink),
+              title: const Text('Horário'),
+              subtitle: Text(
+                selectedTime.format(context),
+                style: TextStyle(color: ink, fontWeight: FontWeight.w700),
+              ),
+              onTap: saving
+                  ? null
+                  : () async {
+                      final picked = await showTimePicker(
+                        context: context,
+                        initialTime: selectedTime,
+                      );
+                      if (picked != null && mounted) {
+                        setState(() {
+                          selectedTime = picked;
+                          errorMessage = null;
+                        });
+                      }
+                    },
+            ),
+            if (errorMessage != null)
+              Padding(
+                padding: const EdgeInsets.only(top: 6),
+                child: Text(
+                  errorMessage!,
+                  style: TextStyle(
+                      color: Theme.of(context).colorScheme.error, fontSize: 12),
+                ),
+              ),
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: saving ? null : () => Navigator.pop(context),
+          child: const Text('Cancelar'),
+        ),
+        FilledButton(
+          style: FilledButton.styleFrom(backgroundColor: pink),
+          onPressed: saving ? null : _submit,
+          child: Text(saving ? 'Salvando...' : 'Salvar registro'),
+        ),
+      ],
+    );
+  }
 }
 
 class MedicationDialog extends StatefulWidget {
@@ -401,6 +806,12 @@ class _MedicationDialogState extends State<MedicationDialog> {
               decoration:
                   const InputDecoration(labelText: 'Nome do medicamento')),
           const SizedBox(height: 8),
+          TextField(
+              controller: amount,
+              decoration: const InputDecoration(
+                  labelText: 'Dose prescrita',
+                  hintText: 'Informe a quantidade e a unidade')),
+          const SizedBox(height: 8),
           DropdownButtonFormField<MedicationForm>(
             key: ValueKey(form),
             initialValue: form,
@@ -422,68 +833,7 @@ class _MedicationDialogState extends State<MedicationDialog> {
               });
             },
           ),
-          const SizedBox(height: 8),
-          TextField(
-              controller: amount,
-              decoration: const InputDecoration(
-                  labelText: 'Dose prescrita',
-                  hintText: 'Informe a quantidade e a unidade')),
-          const SizedBox(height: 8),
-          TextField(
-              controller: note,
-              decoration:
-                  const InputDecoration(labelText: 'Observação (opcional)')),
-          const SizedBox(height: 16),
-          Align(
-              alignment: Alignment.centerLeft,
-              child: Text('Controle de estoque',
-                  style:
-                      TextStyle(color: deepPink, fontWeight: FontWeight.w800))),
-          const SizedBox(height: 5),
-          TextField(
-            controller: stockRemaining,
-            keyboardType: const TextInputType.numberWithOptions(decimal: true),
-            decoration: const InputDecoration(
-              labelText: 'Quantidade restante',
-              hintText: 'Ex.: 30 ou 120,5',
-            ),
-          ),
-          const SizedBox(height: 8),
-          TextField(
-            controller: stockUnit,
-            textCapitalization: TextCapitalization.sentences,
-            decoration: const InputDecoration(
-              labelText: 'Unidade do estoque',
-              hintText: 'Ex.: comprimidos, cápsulas ou mL',
-            ),
-          ),
-          const SizedBox(height: 8),
-          Row(children: [
-            Expanded(
-                child: TextField(
-              controller: stockAlertAt,
-              keyboardType:
-                  const TextInputType.numberWithOptions(decimal: true),
-              decoration:
-                  const InputDecoration(labelText: 'Avisar quando restarem'),
-            )),
-            const SizedBox(width: 12),
-            Expanded(
-                child: TextField(
-              controller: unitsPerDose,
-              keyboardType:
-                  const TextInputType.numberWithOptions(decimal: true),
-              decoration: const InputDecoration(labelText: 'Unidades por dose'),
-            )),
-          ]),
-          const SizedBox(height: 4),
-          Align(
-              alignment: Alignment.centerLeft,
-              child: Text(
-                'Ao marcar uma dose como tomada, o estoque será reduzido automaticamente.',
-                style: TextStyle(color: muted, fontSize: 12),
-              )),
-          const SizedBox(height: 12),
+          const SizedBox(height: 14),
           ScheduleEditor(
             initial: initialSchedule,
             times: times.map(formatTimeOfDay).toList(),
@@ -533,38 +883,6 @@ class _MedicationDialogState extends State<MedicationDialog> {
                     style: TextStyle(
                         color: deepPink, fontWeight: FontWeight.w800))),
             const SizedBox(height: 7),
-            DropdownButtonFormField<ReminderMode>(
-              initialValue: reminderMode,
-              isExpanded: true,
-              decoration: const InputDecoration(labelText: 'Tipo de lembrete'),
-              items: [
-                for (final mode in ReminderMode.values)
-                  DropdownMenuItem(value: mode, child: Text(mode.label)),
-              ],
-              onChanged: (mode) {
-                if (mode != null) setState(() => reminderMode = mode);
-              },
-            ),
-            if (reminderMode.isLoud)
-              TextButton.icon(
-                icon: const Icon(Icons.lock_clock),
-                label: const Text('Autorizar despertador em tela cheia'),
-                onPressed: () async {
-                  try {
-                    await NotificationService.initialize();
-                    final plugin =
-                        notifications.resolvePlatformSpecificImplementation<
-                            AndroidFlutterLocalNotificationsPlugin>();
-                    await plugin?.requestFullScreenIntentPermission();
-                  } catch (_) {
-                    if (context.mounted) {
-                      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-                          content: Text(
-                              'Confira a permissão de tela cheia nas configurações do Android.')));
-                    }
-                  }
-                },
-              ),
             if (schedule?.frequency == MedicationFrequency.daily)
               OutlinedButton.icon(
                 onPressed: _suggestTimes,
@@ -638,7 +956,111 @@ class _MedicationDialogState extends State<MedicationDialog> {
                   'Toque em um horário para alterá-lo ou use “Adicionar horário” para incluir outros.',
                   style: TextStyle(color: muted, fontSize: 12)),
             ],
+            const SizedBox(height: 10),
+            DropdownButtonFormField<ReminderMode>(
+              initialValue: reminderMode,
+              isExpanded: true,
+              decoration: const InputDecoration(labelText: 'Tipo de lembrete'),
+              items: [
+                for (final mode in ReminderMode.values)
+                  DropdownMenuItem(value: mode, child: Text(mode.label)),
+              ],
+              onChanged: (mode) {
+                if (mode != null) setState(() => reminderMode = mode);
+              },
+            ),
+            if (reminderMode.isLoud)
+              TextButton.icon(
+                icon: const Icon(Icons.lock_clock),
+                label: const Text('Autorizar despertador em tela cheia'),
+                onPressed: () async {
+                  try {
+                    await NotificationService.initialize();
+                    final plugin =
+                        notifications.resolvePlatformSpecificImplementation<
+                            AndroidFlutterLocalNotificationsPlugin>();
+                    await plugin?.requestFullScreenIntentPermission();
+                  } catch (_) {
+                    if (context.mounted) {
+                      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+                          content: Text(
+                              'Confira a permissão de tela cheia nas configurações do Android.')));
+                    }
+                  }
+                },
+              ),
           ],
+          const SizedBox(height: 12),
+          TextField(
+              controller: note,
+              decoration:
+                  const InputDecoration(labelText: 'Observação (opcional)')),
+          const SizedBox(height: 8),
+          ExpansionTile(
+            tilePadding: EdgeInsets.zero,
+            childrenPadding: const EdgeInsets.only(bottom: 8),
+            initiallyExpanded: widget.medication?.stockRemaining != null,
+            title: Text(
+              'Controle de estoque (opcional)',
+              style: TextStyle(color: deepPink, fontWeight: FontWeight.w800),
+            ),
+            subtitle: Text(
+              stockRemaining.text.trim().isEmpty
+                  ? 'Não cadastrado'
+                  : '${stockRemaining.text.trim()} ${stockUnit.text.trim()}',
+              style: TextStyle(color: muted, fontSize: 12),
+            ),
+            children: [
+              TextField(
+                controller: stockRemaining,
+                keyboardType:
+                    const TextInputType.numberWithOptions(decimal: true),
+                onChanged: (_) => setState(() {}),
+                decoration: const InputDecoration(
+                  labelText: 'Quantidade restante',
+                  hintText: 'Ex.: 30 ou 120,5',
+                ),
+              ),
+              const SizedBox(height: 8),
+              TextField(
+                controller: stockUnit,
+                textCapitalization: TextCapitalization.sentences,
+                onChanged: (_) => setState(() {}),
+                decoration: const InputDecoration(
+                  labelText: 'Unidade do estoque',
+                  hintText: 'Ex.: comprimidos, cápsulas ou mL',
+                ),
+              ),
+              const SizedBox(height: 8),
+              Row(children: [
+                Expanded(
+                    child: TextField(
+                  controller: stockAlertAt,
+                  keyboardType:
+                      const TextInputType.numberWithOptions(decimal: true),
+                  decoration: const InputDecoration(
+                      labelText: 'Avisar quando restarem'),
+                )),
+                const SizedBox(width: 12),
+                Expanded(
+                    child: TextField(
+                  controller: unitsPerDose,
+                  keyboardType:
+                      const TextInputType.numberWithOptions(decimal: true),
+                  decoration:
+                      const InputDecoration(labelText: 'Unidades por dose'),
+                )),
+              ]),
+              const SizedBox(height: 4),
+              Align(
+                alignment: Alignment.centerLeft,
+                child: Text(
+                  'Ao marcar uma dose como tomada, o estoque será reduzido automaticamente.',
+                  style: TextStyle(color: muted, fontSize: 12),
+                ),
+              ),
+            ],
+          ),
           if (validationError != null)
             Align(
                 alignment: Alignment.centerLeft,

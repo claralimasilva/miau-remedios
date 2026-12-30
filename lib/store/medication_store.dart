@@ -19,9 +19,19 @@ class MedicationStore extends ChangeNotifier {
   static const adHocUnlinkedMedicationId = -1;
   final List<Medication> items = [];
   final List<DoseRecord> history = [];
-  final _persistence = SerialDoseActions();
-  static const _adHocChannel = MethodChannel('miau_remedios/adhoc_storage');
-  Future<void>? _adHocWrite;
+  SerialDoseActions _persistence = SerialDoseActions();
+  static const _doseStorage = MethodChannel('miau_remedios/dose_storage');
+  Future<void>? _doseWrite;
+  @visibleForTesting
+  bool useNativeDoseStorageForTest = false;
+
+  @visibleForTesting
+  void resetPersistenceForTest() {
+    _persistence = SerialDoseActions();
+    _doseWrite = null;
+    useNativeDoseStorageForTest = false;
+  }
+
   bool isLoaded = false;
   String profileName = '';
   String themePreference = 'system'; // system, light, dark
@@ -33,7 +43,7 @@ class MedicationStore extends ChangeNotifier {
   bool get hasProfileName => profileName.trim().isNotEmpty;
 
   Future<void> setThemePreference(String value) async {
-    if (_adHocWrite != null) await _adHocWrite;
+    if (_doseWrite != null) await _doseWrite;
     if (!['system', 'light', 'dark'].contains(value)) return;
     themePreference = value;
     await _persistence.run(() async {
@@ -45,7 +55,7 @@ class MedicationStore extends ChangeNotifier {
   }
 
   Future<void> setProfileName(String value) async {
-    if (_adHocWrite != null) await _adHocWrite;
+    if (_doseWrite != null) await _doseWrite;
     final cleaned = value.trim();
     if (cleaned.isEmpty) return;
     profileName = cleaned;
@@ -199,8 +209,141 @@ class MedicationStore extends ChangeNotifier {
     await _refreshMedicationWidget();
   }
 
+  // The Android widget and Dart app share these legacy preference keys.
+  // A dose is acknowledged only when the native owner commits them together.
+  // Keep the candidate out of the live store until durable confirmation.
+  Future<bool> _commitDoseChange(bool Function() change,
+      {bool reconcile = true}) async {
+    // Queue distinct doses instead of rejecting a legitimate concurrent tap.
+    // Identity validation runs inside the queue, so duplicates remain no-ops.
+    var changed = false;
+    final task = _persistence.run(() async {
+      final prefs = await SharedPreferences.getInstance();
+      final expected = <String, Object?>{
+        _key: prefs.getString(_key),
+        _historyKey: prefs.getString(_historyKey),
+        _coinsKey: prefs.getInt(_coinsKey),
+      };
+      final beforeHistory = List<DoseRecord>.of(history);
+      final beforeCoins = coins;
+      final beforeStates = {
+        for (final item in items)
+          item: (
+            stock: item.stockRemaining,
+            taken: item.taken,
+            date: item.takenDate
+          ),
+      };
+      late List<DoseRecord> afterHistory;
+      late int afterCoins;
+      late Map<Medication, ({double? stock, bool taken, String? date})>
+          afterStates;
+      late Map<String, Object> candidate;
+      try {
+        if (!change()) return;
+        afterHistory = deduplicateDoseRecords(history);
+        afterCoins = coins;
+        afterStates = {
+          for (final item in items)
+            item: (
+              stock: item.stockRemaining,
+              taken: item.taken,
+              date: item.takenDate
+            ),
+        };
+        candidate = {
+          _key: jsonEncode(items.map((e) => e.toJson()).toList()),
+          _historyKey: jsonEncode(afterHistory.map((e) => e.toJson()).toList()),
+          _coinsKey: afterCoins,
+          widgetOccurrencesKey: widgetOccurrencesJson(DateTime.now()),
+        };
+      } finally {
+        history
+          ..clear()
+          ..addAll(beforeHistory);
+        coins = beforeCoins;
+        for (final entry in beforeStates.entries) {
+          entry.key.stockRemaining = entry.value.stock;
+          entry.key.taken = entry.value.taken;
+          entry.key.takenDate = entry.value.date;
+        }
+      }
+      if (useNativeDoseStorageForTest || (!kIsWeb && Platform.isAndroid)) {
+        final committed = await _doseStorage.invokeMethod<bool>('commit', {
+          'expected': expected,
+          'candidate': candidate,
+        });
+        if (committed != true) {
+          throw StateError('Dados alterados ou gravação não confirmada.');
+        }
+        try {
+          await prefs.reload();
+        } catch (_) {
+          debugPrint('Não foi possível atualizar o cache de preferências.');
+        }
+      } else {
+        // Non-Android test/desktop storage has no native Android transaction.
+        // Restore successful writes on failure and never acknowledge a partial save.
+        final previous = {
+          ...expected,
+          widgetOccurrencesKey: prefs.getString(widgetOccurrencesKey),
+        };
+        final written = <String>[];
+        try {
+          for (final entry in candidate.entries) {
+            final saved = entry.value is int
+                ? await prefs.setInt(entry.key, entry.value as int)
+                : await prefs.setString(entry.key, entry.value as String);
+            if (!saved) throw StateError('Não foi possível salvar a dose.');
+            written.add(entry.key);
+          }
+        } catch (_) {
+          for (final key in written.reversed) {
+            final value = previous[key];
+            final restored = value == null
+                ? await prefs.remove(key)
+                : value is int
+                    ? await prefs.setInt(key, value)
+                    : await prefs.setString(key, value as String);
+            if (!restored) {
+              throw StateError(
+                  'Gravação não confirmada; revise os dados locais.');
+            }
+          }
+          await prefs.reload();
+          rethrow;
+        }
+      }
+      history
+        ..clear()
+        ..addAll(afterHistory);
+      coins = afterCoins;
+      for (final entry in afterStates.entries) {
+        entry.key.stockRemaining = entry.value.stock;
+        entry.key.taken = entry.value.taken;
+        entry.key.takenDate = entry.value.date;
+      }
+      changed = true;
+    });
+    final pending =
+        task.then<void>((_) {}, onError: (Object _, StackTrace __) {});
+    _doseWrite = pending;
+    try {
+      await task;
+    } finally {
+      // An earlier operation must not clear a later queued write's guard.
+      if (identical(_doseWrite, pending)) _doseWrite = null;
+    }
+    if (changed) {
+      notifyListeners();
+      await _refreshMedicationWidget();
+      if (reconcile) await reconcileAlarms();
+    }
+    return changed;
+  }
+
   Future<void> add(Medication medication) async {
-    if (_adHocWrite != null) await _adHocWrite;
+    if (_doseWrite != null) await _doseWrite;
     items.add(medication);
     await _save();
     await reconcileAlarms(strict: true);
@@ -231,137 +374,63 @@ class MedicationStore extends ChangeNotifier {
     String? scheduledTime,
     String? scheduledDateKey,
     int? occurrenceUtc,
-  }) async {
-    if (_adHocWrite != null) await _adHocWrite;
-    final date = scheduledDateKey ?? doseDateKey(takenAt);
-    final doseSlot =
-        scheduledTime ?? formatTimeOfDay(TimeOfDay.fromDateTime(takenAt));
-    if (_legacyConflict(medication.id, date, doseSlot, occurrenceUtc)) {
-      return false;
-    }
-    final identity = doseIdentity(medication.id, date, doseSlot, occurrenceUtc);
-    final hasTakenRecord = history.any(
-        (record) => record.identity == identity && record.status == 'taken');
-    if (hasTakenRecord) return false;
-    history.removeWhere((record) => record.identity == identity);
-
-    // Toda tomada confirmada pelo usuário, inclusive quando registrada
-    // depois da meia-noite, recebe moedas. O histórico impede duplicidade.
-    // Uso eventual não rende moedas: sem agenda, viraria moeda ilimitada.
-    final historicalSchedule =
-        medication.schedules.versionOn(DateTime.parse(date))?.schedule;
-    final awardedCoins =
-        !(historicalSchedule?.isAsNeeded ?? medication.isAsNeeded);
-    final today = doseDateKey(DateTime.now());
-    // Registros retroativos documentam uma tomada passada, mas não podem
-    // descontar do estoque atual do aparelho.
-    final consumed =
-        doseDateKey(takenAt) == today && medication.stockRemaining != null
-            ? medication.unitsPerDose
-            : 0.0;
-    if (consumed > 0 && medication.stockRemaining != null) {
-      medication.stockRemaining =
-          (medication.stockRemaining! - consumed).clamp(0.0, 1e12).toDouble();
-    }
-    if (awardedCoins) coins += 5;
-
-    history.add(DoseRecord(
-      medicationId: medication.id,
-      medicationName: medication.name,
-      amount: medication.amount,
-      scheduledTime: doseSlot,
-      dateKey: date,
-      takenAt: takenAt,
-      occurrenceUtc: occurrenceUtc,
-      coinsAwarded: awardedCoins,
-      stockConsumed: consumed,
-    ));
-    history.sort((a, b) {
-      final dateOrder = b.dateKey.compareTo(a.dateKey);
-      if (dateOrder != 0) return dateOrder;
-      return (b.takenAt ?? DateTime(1970))
-          .compareTo(a.takenAt ?? DateTime(1970));
-    });
-
-    if (date == today) _refreshTakenToday(medication);
-    await _save();
-    await reconcileAlarms();
-    return true;
-  }
-
-  // Prepare a candidate without exposing it to the UI or sync, then commit
-  // the two legacy preference keys together in the Android storage owner.
-  // All other Dart mutations wait for this write; native widget changes are
-  // protected by the compare-and-set on the original persisted strings.
-  Future<bool> _atomicAdHocChange(bool Function() change) async {
-    if (_adHocWrite != null) {
-      throw StateError('Outro registro está sendo salvo.');
-    }
-    var changed = false;
-    final task = _persistence.run(() async {
-      final prefs = await SharedPreferences.getInstance();
-      final expectedMedications = prefs.getString(_key);
-      final expectedHistory = prefs.getString(_historyKey);
-      final beforeHistory = List<DoseRecord>.of(history);
-      final beforeStock = {
-        for (final item in items) item: item.stockRemaining,
-      };
-      late List<DoseRecord> afterHistory;
-      late Map<Medication, double?> afterStock;
-      late String medicationsJson;
-      late String historyJson;
-      try {
-        if (!change()) return;
-        afterHistory = deduplicateDoseRecords(history);
-        afterStock = {for (final item in items) item: item.stockRemaining};
-        medicationsJson = jsonEncode(items.map((e) => e.toJson()).toList());
-        historyJson = jsonEncode(afterHistory.map((e) => e.toJson()).toList());
-      } finally {
-        history
-          ..clear()
-          ..addAll(beforeHistory);
-        for (final entry in beforeStock.entries) {
-          entry.key.stockRemaining = entry.value;
+  }) =>
+      _commitDoseChange(() {
+        final date = scheduledDateKey ?? doseDateKey(takenAt);
+        final doseSlot =
+            scheduledTime ?? formatTimeOfDay(TimeOfDay.fromDateTime(takenAt));
+        if (_legacyConflict(medication.id, date, doseSlot, occurrenceUtc)) {
+          return false;
         }
-      }
+        final identity =
+            doseIdentity(medication.id, date, doseSlot, occurrenceUtc);
+        final hasTakenRecord = history.any((record) =>
+            record.identity == identity && record.status == 'taken');
+        if (hasTakenRecord) return false;
+        history.removeWhere((record) => record.identity == identity);
 
-      final saved = await _adHocChannel.invokeMethod<bool>('commit', {
-        'expectedMedications': expectedMedications,
-        'expectedHistory': expectedHistory,
-        'medications': medicationsJson,
-        'history': historyJson,
+        // Toda tomada confirmada pelo usuário, inclusive quando registrada
+        // depois da meia-noite, recebe moedas. O histórico impede duplicidade.
+        // Uso eventual não rende moedas: sem agenda, viraria moeda ilimitada.
+        final historicalSchedule =
+            medication.schedules.versionOn(DateTime.parse(date))?.schedule;
+        final awardedCoins =
+            !(historicalSchedule?.isAsNeeded ?? medication.isAsNeeded);
+        final today = doseDateKey(DateTime.now());
+        // Registros retroativos documentam uma tomada passada, mas não podem
+        // descontar do estoque atual do aparelho.
+        final consumed =
+            doseDateKey(takenAt) == today && medication.stockRemaining != null
+                ? medication.unitsPerDose
+                : 0.0;
+        if (consumed > 0 && medication.stockRemaining != null) {
+          medication.stockRemaining = (medication.stockRemaining! - consumed)
+              .clamp(0.0, 1e12)
+              .toDouble();
+        }
+        if (awardedCoins) coins += 5;
+
+        history.add(DoseRecord(
+          medicationId: medication.id,
+          medicationName: medication.name,
+          amount: medication.amount,
+          scheduledTime: doseSlot,
+          dateKey: date,
+          takenAt: takenAt,
+          occurrenceUtc: occurrenceUtc,
+          coinsAwarded: awardedCoins,
+          stockConsumed: consumed,
+        ));
+        history.sort((a, b) {
+          final dateOrder = b.dateKey.compareTo(a.dateKey);
+          if (dateOrder != 0) return dateOrder;
+          return (b.takenAt ?? DateTime(1970))
+              .compareTo(a.takenAt ?? DateTime(1970));
+        });
+
+        if (date == today) _refreshTakenToday(medication);
+        return true;
       });
-      if (saved != true) {
-        throw StateError('Dados alterados ou gravação não confirmada.');
-      }
-      // The native transaction is already durable. A refresh failure must
-      // not report the dose as unsaved or roll back a successful commit.
-      history
-        ..clear()
-        ..addAll(afterHistory);
-      for (final entry in afterStock.entries) {
-        entry.key.stockRemaining = entry.value;
-      }
-      changed = true;
-      try {
-        await prefs.reload();
-      } catch (_) {
-        debugPrint('Não foi possível atualizar o cache de preferências.');
-      }
-    });
-    _adHocWrite =
-        task.then<void>((_) {}, onError: (Object _, StackTrace __) {});
-    try {
-      await task;
-    } finally {
-      _adHocWrite = null;
-    }
-    if (changed) {
-      notifyListeners();
-      await _refreshMedicationWidget();
-    }
-    return changed;
-  }
 
   String generateAdHocId([DateTime? now]) {
     final random = math.Random.secure();
@@ -406,7 +475,7 @@ class MedicationStore extends ChangeNotifier {
     bool deductStock = false,
     String? adHocId,
   }) =>
-      _atomicAdHocChange(() {
+      _commitDoseChange(() {
         final name = medicationName.trim();
         final unit = doseUnit.trim();
         if (name.isEmpty ||
@@ -463,7 +532,7 @@ class MedicationStore extends ChangeNotifier {
 
         history.add(record);
         return true;
-      });
+      }, reconcile: false);
 
   /// Updates an existing ad-hoc dose without touching scheduled doses,
   /// treatments, or alarms. Adjusts stock only when explicitly requested.
@@ -478,7 +547,7 @@ class MedicationStore extends ChangeNotifier {
     String? note,
     bool deductStock = false,
   }) =>
-      _atomicAdHocChange(() {
+      _commitDoseChange(() {
         if (!original.isAdHoc || original.adHocId == null) return false;
         final name = medicationName.trim();
         final unit = doseUnit.trim();
@@ -558,36 +627,35 @@ class MedicationStore extends ChangeNotifier {
         );
 
         return true;
-      });
+      }, reconcile: false);
 
   Future<bool> setDoseStatus(Medication medication, String scheduledTime,
-      String dateKey, String status,
-      {int? occurrenceUtc}) async {
-    if (_adHocWrite != null) await _adHocWrite;
-    if (!['skipped', 'missed'].contains(status)) return false;
-    if (_legacyConflict(medication.id, dateKey, scheduledTime, occurrenceUtc)) {
-      return false;
-    }
-    final identity =
-        doseIdentity(medication.id, dateKey, scheduledTime, occurrenceUtc);
-    final hasTakenRecord = history.any(
-        (record) => record.identity == identity && record.status == 'taken');
-    if (hasTakenRecord) return false;
-    history.removeWhere((record) => record.identity == identity);
-    history.add(DoseRecord(
-      medicationId: medication.id,
-      medicationName: medication.name,
-      amount: medication.amount,
-      scheduledTime: scheduledTime,
-      dateKey: dateKey,
-      occurrenceUtc: occurrenceUtc,
-      status: status,
-    ));
-    history.sort((a, b) => b.dateKey.compareTo(a.dateKey));
-    await _save();
-    await reconcileAlarms();
-    return true;
-  }
+          String dateKey, String status,
+          {int? occurrenceUtc}) =>
+      _commitDoseChange(() {
+        if (!['skipped', 'missed'].contains(status)) return false;
+        if (_legacyConflict(
+            medication.id, dateKey, scheduledTime, occurrenceUtc)) {
+          return false;
+        }
+        final identity =
+            doseIdentity(medication.id, dateKey, scheduledTime, occurrenceUtc);
+        final hasTakenRecord = history.any((record) =>
+            record.identity == identity && record.status == 'taken');
+        if (hasTakenRecord) return false;
+        history.removeWhere((record) => record.identity == identity);
+        history.add(DoseRecord(
+          medicationId: medication.id,
+          medicationName: medication.name,
+          amount: medication.amount,
+          scheduledTime: scheduledTime,
+          dateKey: dateKey,
+          occurrenceUtc: occurrenceUtc,
+          status: status,
+        ));
+        history.sort((a, b) => b.dateKey.compareTo(a.dateKey));
+        return true;
+      });
 
   Future<bool> skipDose(
           Medication medication, String scheduledTime, String dateKey,
@@ -670,56 +738,32 @@ class MedicationStore extends ChangeNotifier {
   }
 
   Future<void> removeDoseRecord(DoseRecord record) async {
-    if (record.isAdHoc) {
-      final removed = await _atomicAdHocChange(() {
-        final index = history.indexWhere((item) =>
-            item.isAdHoc &&
-            item.identity == record.identity &&
-            item.takenAt == record.takenAt);
-        if (index < 0) return false;
-        final entry = history.removeAt(index);
-        final medication =
-            items.where((item) => item.id == entry.medicationId).firstOrNull;
-        if (medication != null &&
-            medication.stockRemaining != null &&
-            entry.stockConsumed > 0) {
-          medication.stockRemaining =
-              medication.stockRemaining! + entry.stockConsumed;
-        }
-        return true;
-      });
-      if (!removed) throw StateError('Registro avulso não encontrado.');
-      return;
-    }
-    if (_adHocWrite != null) await _adHocWrite;
-    final index = history.indexWhere((item) =>
-        item.identity == record.identity && item.takenAt == record.takenAt);
-    if (index < 0) return;
-    final removed = history.removeAt(index);
-    final medication =
-        items.where((item) => item.id == removed.medicationId).firstOrNull;
-    if (medication != null &&
-        medication.stockRemaining != null &&
-        removed.stockConsumed > 0) {
-      medication.stockRemaining =
-          medication.stockRemaining! + removed.stockConsumed;
-    }
-    if (removed.coinsAwarded) coins = (coins - 5).clamp(0, 1 << 30).toInt();
+    await _commitDoseChange(() {
+      final index = history.indexWhere((item) =>
+          item.identity == record.identity && item.takenAt == record.takenAt);
+      if (index < 0) return false;
+      final removed = history.removeAt(index);
+      final medication =
+          items.where((item) => item.id == removed.medicationId).firstOrNull;
+      if (medication != null &&
+          medication.stockRemaining != null &&
+          removed.stockConsumed > 0) {
+        medication.stockRemaining =
+            medication.stockRemaining! + removed.stockConsumed;
+      }
+      if (removed.coinsAwarded) coins = (coins - 5).clamp(0, 1 << 30).toInt();
 
-    if (!removed.isAdHoc &&
-        medication != null &&
-        removed.dateKey == doseDateKey(DateTime.now())) {
-      _refreshTakenToday(medication);
-    }
-    await _save();
-    if (!removed.isAdHoc) await reconcileAlarms();
+      if (!removed.isAdHoc && medication != null &&
+          removed.dateKey == doseDateKey(DateTime.now())) {
+        _refreshTakenToday(medication);
+      }
+      return true;
+    }, reconcile: !record.isAdHoc);
   }
 
   Future<void> updateDoseTime(DoseRecord record, DateTime takenAt) async {
-    if (record.isAdHoc) {
-      throw StateError('Use a edição de dose avulsa.');
-    }
-    if (_adHocWrite != null) await _adHocWrite;
+    if (record.isAdHoc) throw StateError('Use a edição de dose avulsa.');
+    if (_doseWrite != null) await _doseWrite;
     final index = history.indexWhere((item) =>
         item.identity == record.identity && item.takenAt == record.takenAt);
     if (index < 0) return;
@@ -748,7 +792,7 @@ class MedicationStore extends ChangeNotifier {
   }
 
   Future<void> update(Medication medication) async {
-    if (_adHocWrite != null) await _adHocWrite;
+    if (_doseWrite != null) await _doseWrite;
     final index = items.indexWhere((item) => item.id == medication.id);
     if (index < 0) return;
     items[index] = medication;
@@ -758,7 +802,7 @@ class MedicationStore extends ChangeNotifier {
   }
 
   Future<bool> buyItem(String id, int price) async {
-    if (_adHocWrite != null) await _adHocWrite;
+    if (_doseWrite != null) await _doseWrite;
     if (id == 'flower_crown') return false;
     if (ownedItems.contains(id)) {
       equippedItem = id;
@@ -774,7 +818,7 @@ class MedicationStore extends ChangeNotifier {
   }
 
   Future<bool> buySkin(String id, int price) async {
-    if (_adHocWrite != null) await _adHocWrite;
+    if (_doseWrite != null) await _doseWrite;
     if (ownedSkins.contains(id)) {
       equippedSkin = id;
       await _save();
@@ -790,7 +834,7 @@ class MedicationStore extends ChangeNotifier {
 
   /// The default cat is always available, even when restored data lacks it.
   Future<void> equipSkin(String id) async {
-    if (_adHocWrite != null) await _adHocWrite;
+    if (_doseWrite != null) await _doseWrite;
     if (id != 'default' && !ownedSkins.contains(id)) return;
     equippedSkin = id;
     await _save();
@@ -798,7 +842,7 @@ class MedicationStore extends ChangeNotifier {
 
   /// Equips an owned accessory, or removes it with `'default'`.
   Future<void> equipItem(String id) async {
-    if (_adHocWrite != null) await _adHocWrite;
+    if (_doseWrite != null) await _doseWrite;
     if (id == 'flower_crown') return;
     if (id != 'default' && !ownedItems.contains(id)) return;
     equippedItem = id;
@@ -821,7 +865,7 @@ class MedicationStore extends ChangeNotifier {
       items.where((item) => item.needsRestock).toList();
 
   Future<void> delete(Medication medication) async {
-    if (_adHocWrite != null) await _adHocWrite;
+    if (_doseWrite != null) await _doseWrite;
     items.removeWhere((e) => e.id == medication.id);
     await _save();
     await reconcileAlarms();
@@ -959,7 +1003,7 @@ class MedicationStore extends ChangeNotifier {
 
   Future<void> restoreBackupData(Map<String, dynamic> data,
       {bool requireAlarmSuccess = false}) async {
-    if (_adHocWrite != null) await _adHocWrite;
+    if (_doseWrite != null) await _doseWrite;
     if (data['format'] != 'miau-remedios-backup' ||
         !const [1, 2, 3, HealthSnapshot.currentSchemaVersion]
             .contains(data['schemaVersion']) ||

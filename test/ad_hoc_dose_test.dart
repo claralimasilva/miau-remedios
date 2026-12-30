@@ -13,7 +13,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
-  const channel = MethodChannel('miau_remedios/adhoc_storage');
+  const channel = MethodChannel('miau_remedios/dose_storage');
   var rejectWrite = false;
   setUpAll(() async {
     await initializeDateFormatting('pt_BR');
@@ -22,16 +22,23 @@ void main() {
   setUp(() {
     SharedPreferences.setMockInitialValues({});
     rejectWrite = false;
+    store.resetPersistenceForTest();
+    store.useNativeDoseStorageForTest = true;
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(channel, (call) async {
       expect(call.method, 'commit');
       final args = Map<String, dynamic>.from(call.arguments as Map);
       final prefs = await SharedPreferences.getInstance();
-      expect(args['expectedMedications'], prefs.getString('medications_v1'));
-      expect(args['expectedHistory'], prefs.getString('dose_history_v1'));
+      final expected = args['expected'] as Map;
+      final candidate = args['candidate'] as Map;
+      expect(expected['medications_v1'], prefs.getString('medications_v1'));
+      expect(expected['dose_history_v1'], prefs.getString('dose_history_v1'));
+      expect(expected['miau_coins_v1'], prefs.getInt('miau_coins_v1'));
       if (rejectWrite) return false;
-      await prefs.setString('medications_v1', args['medications'] as String);
-      await prefs.setString('dose_history_v1', args['history'] as String);
+      await prefs.setString('medications_v1', candidate['medications_v1'] as String);
+      await prefs.setString('dose_history_v1', candidate['dose_history_v1'] as String);
+      await prefs.setInt('miau_coins_v1', candidate['miau_coins_v1'] as int);
+      await prefs.setString('widget_occurrences_v1', candidate['widget_occurrences_v1'] as String);
       return true;
     });
     store.items.clear();
@@ -43,6 +50,7 @@ void main() {
   });
 
   tearDown(() {
+    store.useNativeDoseStorageForTest = false;
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(channel, null);
   });

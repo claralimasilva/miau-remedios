@@ -59,7 +59,9 @@ class _MiauAccountPanelState extends State<MiauAccountPanel> {
   late final account = widget.account ?? MiauAccount.shared;
   Timer? _resendTimer;
   bool _waitingOAuth = false;
-  bool busy = true;
+  String? _busyOperation = 'Carregando estado da conta...';
+  bool _loadedOnce = false;
+  bool get busy => _busyOperation != null;
   bool weekly = false;
   bool recoveryPending = false;
   DateTime? lastSync;
@@ -102,23 +104,29 @@ class _MiauAccountPanelState extends State<MiauAccountPanel> {
     });
   }
 
-  Future<void> _google() => _run(() async {
-        if (_waitingOAuth) return '';
-        final uri = await account.beginOAuth();
-        if (mounted) setState(() => _waitingOAuth = true);
-        try {
-          if (!await launchUrl(uri, mode: LaunchMode.externalApplication)) {
-            throw const MiauAuthFailure('Não foi possível abrir o acesso.');
+  Future<void> _google() => _run(
+        'Abrindo acesso com Google...',
+        () async {
+          if (_waitingOAuth) return '';
+          final uri = await account.beginOAuth();
+          if (mounted) setState(() => _waitingOAuth = true);
+          try {
+            if (!await launchUrl(uri, mode: LaunchMode.externalApplication)) {
+              throw const MiauAuthFailure('Não foi possível abrir o acesso.');
+            }
+          } catch (_) {
+            await account.cancelOAuth();
+            if (mounted) setState(() => _waitingOAuth = false);
+            rethrow;
           }
-        } catch (_) {
-          await account.cancelOAuth();
-          if (mounted) setState(() => _waitingOAuth = false);
-          rethrow;
-        }
-        return 'Conclua o acesso à Conta Miau no navegador.';
-      });
+          return 'Conclua o acesso à Conta Miau no navegador.';
+        },
+      );
 
   Future<void> _load() async {
+    if (mounted) {
+      setState(() => _busyOperation = 'Carregando estado da conta...');
+    }
     try {
       await account.load();
       await _refreshCloudStatus();
@@ -126,7 +134,10 @@ class _MiauAccountPanelState extends State<MiauAccountPanel> {
       message = 'Não foi possível recuperar a sessão.';
     }
     if (mounted) {
-      setState(() => busy = false);
+      setState(() {
+        _loadedOnce = true;
+        _busyOperation = null;
+      });
       _updateResendTimer();
     }
   }
@@ -156,10 +167,14 @@ class _MiauAccountPanelState extends State<MiauAccountPanel> {
     return 'Não foi possível concluir. Confira a conexão e os dados da conta.';
   }
 
-  Future<void> _run(Future<String> Function() action) async {
+  void _setOperation(String operation) {
+    if (mounted) setState(() => _busyOperation = operation);
+  }
+
+  Future<void> _run(String operation, Future<String> Function() action) async {
     if (busy) return;
     setState(() {
-      busy = true;
+      _busyOperation = operation;
       message = '';
     });
     try {
@@ -176,7 +191,7 @@ class _MiauAccountPanelState extends State<MiauAccountPanel> {
         recoveryPending = true;
       }
       if (mounted) {
-        setState(() => busy = false);
+        setState(() => _busyOperation = null);
         _updateResendTimer();
       }
     }
@@ -220,16 +235,19 @@ class _MiauAccountPanelState extends State<MiauAccountPanel> {
     final email = values['email']!.trim();
     final password = values['password']!;
     if (email.isEmpty || password.isEmpty) return;
-    await _run(() async {
-      if (create) {
-        final result = await account.signUp(email, password);
-        return result == MiauSignUpResult.connected
-            ? 'Conta Miau conectada.'
-            : 'Confirme seu e-mail para concluir o cadastro.';
-      }
-      await account.signIn(email, password);
-      return 'Conta Miau conectada.';
-    });
+    await _run(
+      create ? 'Criando Conta Miau...' : 'Entrando na Conta Miau...',
+      () async {
+        if (create) {
+          final result = await account.signUp(email, password);
+          return result == MiauSignUpResult.connected
+              ? 'Conta Miau conectada.'
+              : 'Confirme seu e-mail para concluir o cadastro.';
+        }
+        await account.signIn(email, password);
+        return 'Conta Miau conectada.';
+      },
+    );
   }
 
   Future<void> _confirmCode() async {
@@ -239,7 +257,7 @@ class _MiauAccountPanelState extends State<MiauAccountPanel> {
         intro: 'Digite o código enviado para $email.',
         fields: const [_codeField]);
     if (!mounted || values == null) return;
-    await _run(() async {
+    await _run('Confirmando e-mail...', () async {
       await account.confirmEmail(email, values['code']!);
       return 'E-mail confirmado. Conta Miau conectada.';
     });
@@ -248,7 +266,7 @@ class _MiauAccountPanelState extends State<MiauAccountPanel> {
   Future<void> _resendConfirmation() async {
     final email = account.pendingConfirmationEmail;
     if (email == null) return;
-    await _run(() async {
+    await _run('Reenviando e-mail de confirmação...', () async {
       await account.resendConfirmation(email);
       return 'Novo e-mail de confirmação enviado.';
     });
@@ -264,7 +282,7 @@ class _MiauAccountPanelState extends State<MiauAccountPanel> {
     final email = first['email']!.trim();
     if (email.isEmpty) return;
     var sent = false;
-    await _run(() async {
+    await _run('Enviando código de recuperação...', () async {
       await account.requestPasswordRecovery(email);
       sent = true;
       return 'Se houver uma Conta Miau com este e-mail, o código foi enviado.';
@@ -278,7 +296,7 @@ class _MiauAccountPanelState extends State<MiauAccountPanel> {
         ],
         confirm: 'Alterar senha');
     if (!mounted || second == null) return;
-    await _run(() async {
+    await _run('Alterando senha...', () async {
       await account.recoverPassword(
           email, second['code']!, second['password']!);
       return 'Senha alterada. Conta Miau conectada.';
@@ -298,7 +316,7 @@ class _MiauAccountPanelState extends State<MiauAccountPanel> {
         values['password']!.isEmpty) {
       return;
     }
-    await _run(() async {
+    await _run('Excluindo Conta Miau...', () async {
       await account.deleteAccount(values['password']!);
       return 'Conta excluída. Os dados deste aparelho foram mantidos.';
     });
@@ -308,7 +326,7 @@ class _MiauAccountPanelState extends State<MiauAccountPanel> {
     if (!account.signedIn) return;
     final vault = account.vault();
     final id = account.userId!;
-    await _run(() async {
+    await _run('Atualizando privacidade do backup...', () async {
       final consent = await vault.readConsent();
       if (!mounted) return '';
       final accepted = consent?.appliesTo(id) ?? false;
@@ -343,7 +361,8 @@ class _MiauAccountPanelState extends State<MiauAccountPanel> {
     });
   }
 
-  Future<void> _enrollTestDevice() => _run(() async {
+  Future<void> _enrollTestDevice() =>
+      _run('Autorizando dispositivo de teste...', () async {
         final values = await _form(
           'Autorizar dispositivo de teste',
           intro:
@@ -355,7 +374,8 @@ class _MiauAccountPanelState extends State<MiauAccountPanel> {
         return 'Dispositivo de teste autorizado.';
       });
 
-  Future<void> _revokeTestGlobally() => _run(() async {
+  Future<void> _revokeTestGlobally() =>
+      _run('Revogando autorização global...', () async {
         final values = await _form(
           'Revogar autorização global de teste?',
           intro:
@@ -371,7 +391,8 @@ class _MiauAccountPanelState extends State<MiauAccountPanel> {
         }
       });
 
-  Future<void> _migrateTestBackup() => _run(() async {
+  Future<void> _migrateTestBackup() =>
+      _run('Convertendo backup antigo de teste...', () async {
         final repository = await account.healthRepository();
         if (repository is! HealthGatewayRepository) {
           throw StateError('Migração indisponível.');
@@ -390,7 +411,8 @@ class _MiauAccountPanelState extends State<MiauAccountPanel> {
         return 'Backup antigo convertido para a revisão $revision.';
       });
 
-  Future<void> _forgetTestDevice() => _run(() async {
+  Future<void> _forgetTestDevice() =>
+      _run('Esquecendo autorização local...', () async {
         if (!await _confirm('Esquecer autorização deste aparelho?',
             'A sincronização local será desativada. Isso não revoga a autorização no servidor nem apaga o backup. Use a revogação global para isso.')) {
           return '';
@@ -402,7 +424,10 @@ class _MiauAccountPanelState extends State<MiauAccountPanel> {
   Future<void> _recovery({required bool importKey}) async {
     if (!account.signedIn) return;
     final vault = account.vault();
-    await _run(() async {
+    await _run(
+        importKey
+            ? 'Salvando chave de recuperação...'
+            : 'Preparando chave de recuperação...', () async {
       if (importKey) {
         final values = await _form('Recuperar chave',
             fields: const [
@@ -536,7 +561,7 @@ class _MiauAccountPanelState extends State<MiauAccountPanel> {
     }
   }
 
-  Future<void> _backup() => _run(() async {
+  Future<void> _backup() => _run('Enviando backup...', () async {
         final service = await _service();
         final revision = await _withPermission(
             service,
@@ -547,7 +572,8 @@ class _MiauAccountPanelState extends State<MiauAccountPanel> {
         return revision == null ? '' : 'Backup enviado.';
       });
 
-  Future<void> _syncAndReview() => _run(() async {
+  Future<void> _syncAndReview() =>
+      _run('Preparando revisão de sincronização...', () async {
         final service = await _service();
         final review = await _withPermission(
             service,
@@ -560,13 +586,14 @@ class _MiauAccountPanelState extends State<MiauAccountPanel> {
             .push<Map<String, HealthConflictChoice>>(MaterialPageRoute(
                 builder: (_) => HealthSyncReviewPage(review: review)));
         if (choices == null) return 'Sincronização cancelada. Nada mudou.';
+        _setOperation('Aplicando alterações e sincronizando...');
         final outcome = await service.commitReview(review, choices);
         return outcome.localChanged
             ? 'Sincronização aplicada. Confira os dados e os lembretes e finalize abaixo.'
             : 'Sincronização concluída.';
       });
 
-  Future<void> _restore() => _run(() async {
+  Future<void> _restore() => _run('Preparando prévia do backup...', () async {
         final service = await _service();
         final preview = await service.restorePreview();
         if (preview == null) return 'Nenhum backup disponível.';
@@ -581,11 +608,13 @@ class _MiauAccountPanelState extends State<MiauAccountPanel> {
             action: 'Restaurar')) {
           return '';
         }
+        _setOperation('Restaurando backup...');
         await service.restore(preview.backup);
         return 'Restauração aplicada. Confira os dados e os lembretes e finalize abaixo.';
       });
 
-  Future<void> _deleteBackup() => _run(() async {
+  Future<void> _deleteBackup() =>
+      _run('Verificando backup na nuvem...', () async {
         final service = await _service();
         final preview = await service.restorePreview();
         if (preview == null) return 'Nenhum backup disponível.';
@@ -594,11 +623,13 @@ class _MiauAccountPanelState extends State<MiauAccountPanel> {
             action: 'Excluir backup')) {
           return '';
         }
+        _setOperation('Excluindo backup...');
         await service.deleteBackup(preview.backup);
         return 'Backup excluído. Sincronização desativada e autorização revogada neste aparelho.';
       });
 
-  Future<void> _setWeekly(bool value) => _run(() async {
+  Future<void> _setWeekly(bool value) =>
+      _run('Atualizando backup automático...', () async {
         if (!value) {
           await account.vault().setWeeklyEnabled(false);
           return 'Backup automático desativado.';
@@ -611,26 +642,31 @@ class _MiauAccountPanelState extends State<MiauAccountPanel> {
         return 'Backup automático semanal ativado. O app não sobrescreve seus dados locais sem revisão.';
       });
 
-  Future<void> _resolveJournal({required bool recover}) => _run(() async {
-        if (!account.signedIn || widget.restoreLocal == null) return '';
-        final vault = account.vault();
-        final previous = await vault.readRestoreJournal();
-        if (previous == null) return 'Nenhuma restauração pendente.';
-        if (!await _confirm(
-            recover ? 'Recuperar cópia anterior?' : 'Finalizar?',
-            recover
-                ? 'Os dados atuais serão substituídos pela cópia anterior. Registros feitos depois da restauração podem ser perdidos.'
-                : 'Confirme somente se já conferiu os dados e os lembretes. A cópia anterior será removida.')) {
-          return '';
-        }
-        if (recover) {
-          await widget.restoreLocal!(previous);
-          // Preserve the journal and checkpoint for review after rollback.
-          return 'Cópia anterior aplicada. Confira os dados antes de finalizar.';
-        }
-        await vault.clearRestoreJournal();
-        return 'Cópia de recuperação removida.';
-      });
+  Future<void> _resolveJournal({required bool recover}) => _run(
+        recover
+            ? 'Recuperando cópia anterior...'
+            : 'Finalizando conferência...',
+        () async {
+          if (!account.signedIn || widget.restoreLocal == null) return '';
+          final vault = account.vault();
+          final previous = await vault.readRestoreJournal();
+          if (previous == null) return 'Nenhuma restauração pendente.';
+          if (!await _confirm(
+              recover ? 'Recuperar cópia anterior?' : 'Finalizar?',
+              recover
+                  ? 'Os dados atuais serão substituídos pela cópia anterior. Registros feitos depois da restauração podem ser perdidos.'
+                  : 'Confirme somente se já conferiu os dados e os lembretes. A cópia anterior será removida.')) {
+            return '';
+          }
+          if (recover) {
+            await widget.restoreLocal!(previous);
+            // Preserve the journal and checkpoint for review after rollback.
+            return 'Cópia anterior aplicada. Confira os dados antes de finalizar.';
+          }
+          await vault.clearRestoreJournal();
+          return 'Cópia de recuperação removida.';
+        },
+      );
 
   String? get _reviewMessage => switch (reviewReason) {
         HealthVault.reviewDeleted =>
@@ -645,26 +681,29 @@ class _MiauAccountPanelState extends State<MiauAccountPanel> {
   List<Widget> _signedOut() {
     final pending = account.pendingConfirmationEmail;
     final remaining = account.confirmationResendRemaining.inSeconds;
+    final locked = busy || _waitingOAuth;
     return [
       if (account.oauthAvailable) ...[
         SizedBox(
           width: double.infinity,
           child: FilledButton.tonalIcon(
-            onPressed: _waitingOAuth ? null : _google,
+            onPressed: locked ? null : _google,
             icon: const GoogleMark(size: 24),
             label: const Text('Continuar com Google'),
           ),
         ),
         if (_waitingOAuth) ...[
           OutlinedButton(
-              onPressed: MiauOAuthReturn.consume,
+              onPressed: busy ? null : MiauOAuthReturn.consume,
               child: const Text('Concluir acesso')),
           TextButton(
-              onPressed: () => _run(() async {
-                    await account.cancelOAuth();
-                    if (mounted) setState(() => _waitingOAuth = false);
-                    return 'Acesso cancelado.';
-                  }),
+              onPressed: busy
+                  ? null
+                  : () => _run('Cancelando acesso pelo navegador...', () async {
+                        await account.cancelOAuth();
+                        if (mounted) setState(() => _waitingOAuth = false);
+                        return 'Acesso cancelado.';
+                      }),
               child: const Text('Cancelar acesso pelo navegador')),
         ],
         const Text('O acesso central também permite entrar com e-mail.'),
@@ -680,19 +719,23 @@ class _MiauAccountPanelState extends State<MiauAccountPanel> {
             'Enviamos uma confirmação para $pending. Digite o código recebido ou abra o link do e-mail e depois entre.'),
         Wrap(spacing: 8, children: [
           TextButton(
-              onPressed: _confirmCode, child: const Text('Digitar código')),
+              onPressed: busy ? null : _confirmCode,
+              child: const Text('Digitar código')),
           TextButton(
-              onPressed: account.confirmationResendRemaining > Duration.zero
-                  ? null
-                  : _resendConfirmation,
+              onPressed:
+                  busy || account.confirmationResendRemaining > Duration.zero
+                      ? null
+                      : _resendConfirmation,
               child: Text(remaining > 0
                   ? 'Reenviar em ${remaining}s'
                   : 'Reenviar e-mail')),
           TextButton(
-              onPressed: () => _run(() async {
-                    await account.cancelPendingConfirmation();
-                    return '';
-                  }),
+              onPressed: busy
+                  ? null
+                  : () => _run('Cancelando confirmação pendente...', () async {
+                        await account.cancelPendingConfirmation();
+                        return '';
+                      }),
               child: const Text('Usar outro e-mail')),
         ]),
       ],
@@ -700,14 +743,14 @@ class _MiauAccountPanelState extends State<MiauAccountPanel> {
         spacing: 8,
         children: [
           TextButton(
-              onPressed: _waitingOAuth ? null : () => _signIn(),
+              onPressed: locked ? null : () => _signIn(),
               child: const Text('Entrar')),
           TextButton(
-              onPressed: _waitingOAuth ? null : () => _signIn(create: true),
+              onPressed: locked ? null : () => _signIn(create: true),
               child: const Text('Criar conta')),
           if (widget.passwordRecoveryEnabled)
             TextButton(
-                onPressed: _waitingOAuth ? null : _recoverPassword,
+                onPressed: locked ? null : _recoverPassword,
                 child: const Text('Esqueci minha senha')),
         ],
       ),
@@ -726,25 +769,29 @@ class _MiauAccountPanelState extends State<MiauAccountPanel> {
         const Text(
             'Dados restaurados ou sincronizados aguardando conferência. Confira medicamentos, histórico e lembretes.'),
         TextButton(
-            onPressed: () => _resolveJournal(recover: true),
+            onPressed: busy ? null : () => _resolveJournal(recover: true),
             child: const Text('Recuperar cópia anterior')),
         TextButton(
-            onPressed: () => _resolveJournal(recover: false),
+            onPressed: busy ? null : () => _resolveJournal(recover: false),
             child: const Text('Finalizar')),
       ] else ...[
-        TextButton(onPressed: _backup, child: const Text('Fazer backup agora')),
         TextButton(
-            onPressed: _syncAndReview,
+            onPressed: busy ? null : _backup,
+            child: const Text('Fazer backup agora')),
+        TextButton(
+            onPressed: busy ? null : _syncAndReview,
             child: const Text('Sincronizar e revisar')),
-        TextButton(onPressed: _restore, child: const Text('Restaurar backup')),
+        TextButton(
+            onPressed: busy ? null : _restore,
+            child: const Text('Restaurar backup')),
         SwitchListTile(
             contentPadding: EdgeInsets.zero,
             value: weekly,
-            onChanged: _setWeekly,
+            onChanged: busy ? null : _setWeekly,
             title: const Text('Backup automático semanal'),
             subtitle: const Text('Ao abrir o aplicativo, se houver internet.')),
         TextButton(
-            onPressed: _deleteBackup,
+            onPressed: busy ? null : _deleteBackup,
             child: const Text('Excluir backup do Miau Remédios')),
       ],
       const Divider(),
@@ -758,7 +805,7 @@ class _MiauAccountPanelState extends State<MiauAccountPanel> {
         leading: const Icon(Icons.cloud_outlined),
         title:
             Text(widget.welcome ? 'Conta Miau (opcional)' : 'Conta e backup'),
-        subtitle: !busy && account.email != null
+        subtitle: _loadedOnce && account.email != null
             ? Text('Conectada: ${account.email}')
             : null,
         expandedCrossAxisAlignment: CrossAxisAlignment.start,
@@ -766,9 +813,22 @@ class _MiauAccountPanelState extends State<MiauAccountPanel> {
           Text(cloudAvailable
               ? 'Conta opcional. Faça um backup manual ou ative o automático. Para recuperar seus dados em outro aparelho, entre na mesma conta e use sua chave de recuperação.'
               : 'Conta opcional. Os medicamentos continuam armazenados neste aparelho. Backup e sincronização de saúde indisponíveis até validação de segurança.'),
-          if (busy) const LinearProgressIndicator(),
-          if (!busy && !account.signedIn) ..._signedOut(),
-          if (!busy && account.signedIn) ...[
+          if (busy) ...[
+            const SizedBox(height: 8),
+            const LinearProgressIndicator(),
+            const SizedBox(height: 4),
+            Semantics(
+              liveRegion: true,
+              child: Text(
+                _busyOperation!,
+                key: const Key('operacao-conta'),
+                style: const TextStyle(fontWeight: FontWeight.w600),
+              ),
+            ),
+            const SizedBox(height: 4),
+          ],
+          if (_loadedOnce && !account.signedIn) ..._signedOut(),
+          if (_loadedOnce && account.signedIn) ...[
             if (account.displayName != null)
               Text(account.displayName!,
                   style: Theme.of(context).textTheme.titleMedium),
@@ -776,42 +836,44 @@ class _MiauAccountPanelState extends State<MiauAccountPanel> {
                 style: const TextStyle(fontWeight: FontWeight.w700)),
             if (!widget.welcome) ...[
               TextButton(
-                  onPressed: _privacy,
+                  onPressed: busy ? null : _privacy,
                   child: const Text('Privacidade e consentimento')),
               TextButton(
-                  onPressed: () => _recovery(importKey: false),
+                  onPressed: busy ? null : () => _recovery(importKey: false),
                   child: const Text('Preparar chave de recuperação')),
               TextButton(
-                  onPressed: () => _recovery(importKey: true),
+                  onPressed: busy ? null : () => _recovery(importKey: true),
                   child: const Text('Recuperar chave')),
               if (cloudAvailable && MiauAccount.stagingConfigured) ...[
                 const Text('Ambiente de teste: use somente dados fictícios.'),
                 TextButton(
-                    onPressed: _enrollTestDevice,
+                    onPressed: busy ? null : _enrollTestDevice,
                     child: const Text('Autorizar dispositivo de teste')),
                 TextButton(
-                    onPressed: _revokeTestGlobally,
+                    onPressed: busy ? null : _revokeTestGlobally,
                     child: const Text('Revogar autorização global de teste')),
                 TextButton(
-                    onPressed: _forgetTestDevice,
+                    onPressed: busy ? null : _forgetTestDevice,
                     child: const Text('Esquecer autorização local de teste')),
                 TextButton(
-                    onPressed: _migrateTestBackup,
+                    onPressed: busy ? null : _migrateTestBackup,
                     child: const Text('Converter backup antigo de teste')),
               ],
               if (cloudAvailable) ..._cloud(),
               TextButton(
-                  onPressed: () => _run(() async {
-                        if (!await _confirm('Sair da Conta Miau?',
-                            'A sessão deste aplicativo será encerrada. Seus medicamentos, lembretes e backups permanecerão intactos.')) {
-                          return '';
-                        }
-                        await account.signOut();
-                        return 'Sessão encerrada neste aparelho. Os dados locais foram mantidos.';
-                      }),
+                  onPressed: busy
+                      ? null
+                      : () => _run('Encerrando sessão...', () async {
+                            if (!await _confirm('Sair da Conta Miau?',
+                                'A sessão deste aplicativo será encerrada. Seus medicamentos, lembretes e backups permanecerão intactos.')) {
+                              return '';
+                            }
+                            await account.signOut();
+                            return 'Sessão encerrada neste aparelho. Os dados locais foram mantidos.';
+                          }),
                   child: const Text('Sair')),
               TextButton(
-                  onPressed: _deleteAccount,
+                  onPressed: busy ? null : _deleteAccount,
                   child: const Text('Excluir Conta Miau')),
             ],
           ],

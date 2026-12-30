@@ -272,49 +272,7 @@ class MainActivity : FlutterActivity() {
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
-        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "miau_remedios/adhoc_storage")
-            .setMethodCallHandler { call, result ->
-                if (call.method != "commit") {
-                    result.notImplemented()
-                } else {
-                    try {
-                        val prefs = getSharedPreferences("FlutterSharedPreferences", MODE_PRIVATE)
-                        val medicationKey = "flutter.medications_v1"
-                        val historyKey = "flutter.dose_history_v1"
-                        val oldMedications = prefs.getString(medicationKey, null)
-                        val oldHistory = prefs.getString(historyKey, null)
-                        val medications = call.argument<String>("medications") ?: error("Missing medications")
-                        val history = call.argument<String>("history") ?: error("Missing history")
-                        if (oldMedications != call.argument<String>("expectedMedications") ||
-                            oldHistory != call.argument<String>("expectedHistory")) {
-                            result.success(false)
-                        } else {
-                            // Validate both before changing either. The widget uses the same
-                            // preferences on the main thread, so this check and the editor
-                            // transaction cannot interleave with a widget action.
-                            org.json.JSONArray(medications)
-                            org.json.JSONArray(history)
-                            val committed = prefs.edit()
-                                .putString(medicationKey, medications)
-                                .putString(historyKey, history)
-                                .commit()
-                            if (!committed) {
-                                // SharedPreferences can update its in-memory map even when
-                                // disk commit fails. Restore the exact prior values together.
-                                val rollback = prefs.edit()
-                                if (oldMedications == null) rollback.remove(medicationKey)
-                                else rollback.putString(medicationKey, oldMedications)
-                                if (oldHistory == null) rollback.remove(historyKey)
-                                else rollback.putString(historyKey, oldHistory)
-                                rollback.commit()
-                            }
-                            result.success(committed)
-                        }
-                    } catch (error: Exception) {
-                        result.error("ADHOC_STORAGE", "Não foi possível confirmar a gravação.", null)
-                    }
-                }
-            }
+        DoseStorageChannel.register(applicationContext, flutterEngine)
         oauthChannel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "miau_remedios/oauth")
         oauthChannel?.setMethodCallHandler { call, result ->
             if (call.method == "consumeCallback") {
