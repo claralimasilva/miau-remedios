@@ -211,9 +211,8 @@ class MedicationStore extends ChangeNotifier {
   // A dose is acknowledged only when the native owner commits them together.
   // Keep the candidate out of the live store until durable confirmation.
   Future<bool> _commitDoseChange(bool Function() change) async {
-    if (_doseWrite != null) {
-      throw StateError('Outra dose está sendo registrada.');
-    }
+    // Queue distinct doses instead of rejecting a legitimate concurrent tap.
+    // Identity validation runs inside the queue, so duplicates remain no-ops.
     var changed = false;
     final task = _persistence.run(() async {
       final prefs = await SharedPreferences.getInstance();
@@ -323,11 +322,14 @@ class MedicationStore extends ChangeNotifier {
       }
       changed = true;
     });
-    _doseWrite = task.then<void>((_) {}, onError: (Object _, StackTrace __) {});
+    final pending =
+        task.then<void>((_) {}, onError: (Object _, StackTrace __) {});
+    _doseWrite = pending;
     try {
       await task;
     } finally {
-      _doseWrite = null;
+      // An earlier operation must not clear a later queued write's guard.
+      if (identical(_doseWrite, pending)) _doseWrite = null;
     }
     if (changed) {
       notifyListeners();
