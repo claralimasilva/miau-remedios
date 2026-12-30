@@ -84,7 +84,8 @@ void main() {
       () => HealthSnapshot.restoreCandidate({...upgraded, 'schemaVersion': 3}),
       throwsFormatException,
     );
-    final history = upgraded['history'] as Map;
+    final history = Map<String, dynamic>.from(upgraded['history'] as Map);
+    upgraded['history'] = history;
     history[HealthSnapshot.occurrenceId(adHoc)] = null;
     expect(HealthSnapshot.restoreCandidate(upgraded)['history'], hasLength(1));
     expect(
