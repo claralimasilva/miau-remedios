@@ -42,7 +42,8 @@ class HealthSnapshot {
   static Map<String, dynamic> stageLegacy(Map<String, dynamic> data) {
     // v1: daily legacy; v2: schedule history; v3: intervals; v4: ad-hoc.
     if (data['format'] != 'miau-remedios-backup' ||
-        !const [1, 2, 3, currentSchemaVersion].contains(data['schemaVersion'])) {
+        !const [1, 2, 3, currentSchemaVersion]
+            .contains(data['schemaVersion'])) {
       throw const FormatException('Versão de backup incompatível.');
     }
     final copy = jsonDecode(jsonEncode(data)) as Map<String, dynamic>;

@@ -211,7 +211,8 @@ void main() {
       expect(prefs.getString('dose_history_v1'), beforeHistory);
       final rejectedDelete = store.history
           .firstWhere((record) => record.adHocId == 'adhoc-with-stock');
-      await expectLater(store.removeDoseRecord(rejectedDelete), throwsStateError);
+      await expectLater(
+          store.removeDoseRecord(rejectedDelete), throwsStateError);
       expect(med.stockRemaining, 8.5);
       expect(store.history, hasLength(3));
       expect(prefs.getString('medications_v1'), beforeMedications);

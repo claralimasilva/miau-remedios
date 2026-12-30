@@ -76,7 +76,8 @@ void main() {
     final upgraded = HealthSnapshot.stageLegacy(legacy);
     expect(upgraded['schemaVersion'], 4);
     expect(upgraded['history'], hasLength(2));
-    expect(HealthSnapshot.restoreCandidate(upgraded)['history'], legacy['history']);
+    expect(HealthSnapshot.restoreCandidate(upgraded)['history'],
+        legacy['history']);
     // The released v3 client accepts only schema 2 or 3.
     expect([2, 3].contains(upgraded['schemaVersion']), isFalse);
     expect(
