@@ -8,7 +8,7 @@ void main() {
         'medications': [
           {'id': 1, 'name': 'synthetic'}
         ],
-        'history': [
+        'history': <Map<String, dynamic>>[
           {
             'medicationId': 1,
             'dateKey': '2026-12-14',

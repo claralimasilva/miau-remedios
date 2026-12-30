@@ -548,7 +548,7 @@ void main() {
               frequency: MedicationFrequency.monthly,
               start: DateTime(2026, 1, 31))));
       final backup = store.createBackupData();
-      expect(backup['schemaVersion'], 3);
+      expect(backup['schemaVersion'], 4);
 
       final other = MedicationStore();
       await other.restoreBackupData(
