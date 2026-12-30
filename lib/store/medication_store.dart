@@ -753,7 +753,8 @@ class MedicationStore extends ChangeNotifier {
       }
       if (removed.coinsAwarded) coins = (coins - 5).clamp(0, 1 << 30).toInt();
 
-      if (!removed.isAdHoc && medication != null &&
+      if (!removed.isAdHoc &&
+          medication != null &&
           removed.dateKey == doseDateKey(DateTime.now())) {
         _refreshTakenToday(medication);
       }

@@ -389,7 +389,8 @@ class _MedicationListState extends State<MedicationList> {
                       final saved = await openAdHocDoseDialog(context);
                       if (saved && context.mounted) {
                         ScaffoldMessenger.of(context).showSnackBar(
-                          const SnackBar(content: Text('Dose avulsa salva no histórico.')),
+                          const SnackBar(
+                              content: Text('Dose avulsa salva no histórico.')),
                         );
                       }
                     },

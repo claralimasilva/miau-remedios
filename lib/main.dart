@@ -1786,7 +1786,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       } catch (_) {
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(content: Text('Não foi possível excluir a dose avulsa.')),
+            const SnackBar(
+                content: Text('Não foi possível excluir a dose avulsa.')),
           );
         }
       }

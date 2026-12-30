@@ -35,10 +35,13 @@ void main() {
       expect(expected['dose_history_v1'], prefs.getString('dose_history_v1'));
       expect(expected['miau_coins_v1'], prefs.getInt('miau_coins_v1'));
       if (rejectWrite) return false;
-      await prefs.setString('medications_v1', candidate['medications_v1'] as String);
-      await prefs.setString('dose_history_v1', candidate['dose_history_v1'] as String);
+      await prefs.setString(
+          'medications_v1', candidate['medications_v1'] as String);
+      await prefs.setString(
+          'dose_history_v1', candidate['dose_history_v1'] as String);
       await prefs.setInt('miau_coins_v1', candidate['miau_coins_v1'] as int);
-      await prefs.setString('widget_occurrences_v1', candidate['widget_occurrences_v1'] as String);
+      await prefs.setString('widget_occurrences_v1',
+          candidate['widget_occurrences_v1'] as String);
       return true;
     });
     store.items.clear();
