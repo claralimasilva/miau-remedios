@@ -226,11 +226,16 @@ class MedicationStore extends ChangeNotifier {
       final beforeCoins = coins;
       final beforeStates = {
         for (final item in items)
-          item: (stock: item.stockRemaining, taken: item.taken, date: item.takenDate),
+          item: (
+            stock: item.stockRemaining,
+            taken: item.taken,
+            date: item.takenDate
+          ),
       };
       late List<DoseRecord> afterHistory;
       late int afterCoins;
-      late Map<Medication, ({double? stock, bool taken, String? date})> afterStates;
+      late Map<Medication, ({double? stock, bool taken, String? date})>
+          afterStates;
       late Map<String, Object> candidate;
       try {
         if (!change()) return;
@@ -238,7 +243,11 @@ class MedicationStore extends ChangeNotifier {
         afterCoins = coins;
         afterStates = {
           for (final item in items)
-            item: (stock: item.stockRemaining, taken: item.taken, date: item.takenDate),
+            item: (
+              stock: item.stockRemaining,
+              taken: item.taken,
+              date: item.takenDate
+            ),
         };
         candidate = {
           _key: jsonEncode(items.map((e) => e.toJson()).toList()),
@@ -295,7 +304,8 @@ class MedicationStore extends ChangeNotifier {
                     ? await prefs.setInt(key, value)
                     : await prefs.setString(key, value as String);
             if (!restored) {
-              throw StateError('Gravação não confirmada; revise os dados locais.');
+              throw StateError(
+                  'Gravação não confirmada; revise os dados locais.');
             }
           }
           await prefs.reload();
@@ -357,86 +367,91 @@ class MedicationStore extends ChangeNotifier {
     String? scheduledTime,
     String? scheduledDateKey,
     int? occurrenceUtc,
-  }) => _commitDoseChange(() {
-    final date = scheduledDateKey ?? doseDateKey(takenAt);
-    final doseSlot =
-        scheduledTime ?? formatTimeOfDay(TimeOfDay.fromDateTime(takenAt));
-    if (_legacyConflict(medication.id, date, doseSlot, occurrenceUtc)) {
-      return false;
-    }
-    final identity = doseIdentity(medication.id, date, doseSlot, occurrenceUtc);
-    final hasTakenRecord = history.any(
-        (record) => record.identity == identity && record.status == 'taken');
-    if (hasTakenRecord) return false;
-    history.removeWhere((record) => record.identity == identity);
+  }) =>
+      _commitDoseChange(() {
+        final date = scheduledDateKey ?? doseDateKey(takenAt);
+        final doseSlot =
+            scheduledTime ?? formatTimeOfDay(TimeOfDay.fromDateTime(takenAt));
+        if (_legacyConflict(medication.id, date, doseSlot, occurrenceUtc)) {
+          return false;
+        }
+        final identity =
+            doseIdentity(medication.id, date, doseSlot, occurrenceUtc);
+        final hasTakenRecord = history.any((record) =>
+            record.identity == identity && record.status == 'taken');
+        if (hasTakenRecord) return false;
+        history.removeWhere((record) => record.identity == identity);
 
-    // Toda tomada confirmada pelo usuário, inclusive quando registrada
-    // depois da meia-noite, recebe moedas. O histórico impede duplicidade.
-    // Uso eventual não rende moedas: sem agenda, viraria moeda ilimitada.
-    final historicalSchedule =
-        medication.schedules.versionOn(DateTime.parse(date))?.schedule;
-    final awardedCoins =
-        !(historicalSchedule?.isAsNeeded ?? medication.isAsNeeded);
-    final today = doseDateKey(DateTime.now());
-    // Registros retroativos documentam uma tomada passada, mas não podem
-    // descontar do estoque atual do aparelho.
-    final consumed =
-        doseDateKey(takenAt) == today && medication.stockRemaining != null
-            ? medication.unitsPerDose
-            : 0.0;
-    if (consumed > 0 && medication.stockRemaining != null) {
-      medication.stockRemaining =
-          (medication.stockRemaining! - consumed).clamp(0.0, 1e12).toDouble();
-    }
-    if (awardedCoins) coins += 5;
+        // Toda tomada confirmada pelo usuário, inclusive quando registrada
+        // depois da meia-noite, recebe moedas. O histórico impede duplicidade.
+        // Uso eventual não rende moedas: sem agenda, viraria moeda ilimitada.
+        final historicalSchedule =
+            medication.schedules.versionOn(DateTime.parse(date))?.schedule;
+        final awardedCoins =
+            !(historicalSchedule?.isAsNeeded ?? medication.isAsNeeded);
+        final today = doseDateKey(DateTime.now());
+        // Registros retroativos documentam uma tomada passada, mas não podem
+        // descontar do estoque atual do aparelho.
+        final consumed =
+            doseDateKey(takenAt) == today && medication.stockRemaining != null
+                ? medication.unitsPerDose
+                : 0.0;
+        if (consumed > 0 && medication.stockRemaining != null) {
+          medication.stockRemaining = (medication.stockRemaining! - consumed)
+              .clamp(0.0, 1e12)
+              .toDouble();
+        }
+        if (awardedCoins) coins += 5;
 
-    history.add(DoseRecord(
-      medicationId: medication.id,
-      medicationName: medication.name,
-      amount: medication.amount,
-      scheduledTime: doseSlot,
-      dateKey: date,
-      takenAt: takenAt,
-      occurrenceUtc: occurrenceUtc,
-      coinsAwarded: awardedCoins,
-      stockConsumed: consumed,
-    ));
-    history.sort((a, b) {
-      final dateOrder = b.dateKey.compareTo(a.dateKey);
-      if (dateOrder != 0) return dateOrder;
-      return (b.takenAt ?? DateTime(1970))
-          .compareTo(a.takenAt ?? DateTime(1970));
-    });
+        history.add(DoseRecord(
+          medicationId: medication.id,
+          medicationName: medication.name,
+          amount: medication.amount,
+          scheduledTime: doseSlot,
+          dateKey: date,
+          takenAt: takenAt,
+          occurrenceUtc: occurrenceUtc,
+          coinsAwarded: awardedCoins,
+          stockConsumed: consumed,
+        ));
+        history.sort((a, b) {
+          final dateOrder = b.dateKey.compareTo(a.dateKey);
+          if (dateOrder != 0) return dateOrder;
+          return (b.takenAt ?? DateTime(1970))
+              .compareTo(a.takenAt ?? DateTime(1970));
+        });
 
-    if (date == today) _refreshTakenToday(medication);
-    return true;
-  });
+        if (date == today) _refreshTakenToday(medication);
+        return true;
+      });
 
   Future<bool> setDoseStatus(Medication medication, String scheduledTime,
-      String dateKey, String status,
-      {int? occurrenceUtc}) => _commitDoseChange(() {
-    if (!['skipped', 'missed'].contains(status)) return false;
-    if (_legacyConflict(medication.id, dateKey, scheduledTime, occurrenceUtc)) {
-      return false;
-    }
-    final identity =
-        doseIdentity(medication.id, dateKey, scheduledTime, occurrenceUtc);
-    final hasTakenRecord = history.any(
-        (record) => record.identity == identity && record.status == 'taken');
-    if (hasTakenRecord) return false;
-    history.removeWhere((record) => record.identity == identity);
-    history.add(DoseRecord(
-      medicationId: medication.id,
-      medicationName: medication.name,
-      amount: medication.amount,
-      scheduledTime: scheduledTime,
-      dateKey: dateKey,
-      occurrenceUtc: occurrenceUtc,
-      status: status,
-    ));
-    history.sort((a, b) => b.dateKey.compareTo(a.dateKey));
-    return true;
-  });
+          String dateKey, String status,
+          {int? occurrenceUtc}) =>
+      _commitDoseChange(() {
+        if (!['skipped', 'missed'].contains(status)) return false;
+        if (_legacyConflict(
+            medication.id, dateKey, scheduledTime, occurrenceUtc)) {
+          return false;
+        }
+        final identity =
+            doseIdentity(medication.id, dateKey, scheduledTime, occurrenceUtc);
+        final hasTakenRecord = history.any((record) =>
+            record.identity == identity && record.status == 'taken');
+        if (hasTakenRecord) return false;
+        history.removeWhere((record) => record.identity == identity);
+        history.add(DoseRecord(
+          medicationId: medication.id,
+          medicationName: medication.name,
+          amount: medication.amount,
+          scheduledTime: scheduledTime,
+          dateKey: dateKey,
+          occurrenceUtc: occurrenceUtc,
+          status: status,
+        ));
+        history.sort((a, b) => b.dateKey.compareTo(a.dateKey));
+        return true;
+      });
 
   Future<bool> skipDose(
           Medication medication, String scheduledTime, String dateKey,
@@ -520,24 +535,25 @@ class MedicationStore extends ChangeNotifier {
 
   Future<void> removeDoseRecord(DoseRecord record) async {
     await _commitDoseChange(() {
-    final index = history.indexWhere((item) =>
-        item.identity == record.identity && item.takenAt == record.takenAt);
-    if (index < 0) return false;
-    final removed = history.removeAt(index);
-    final medication =
-        items.where((item) => item.id == removed.medicationId).firstOrNull;
-    if (medication != null &&
-        medication.stockRemaining != null &&
-        removed.stockConsumed > 0) {
-      medication.stockRemaining =
-          medication.stockRemaining! + removed.stockConsumed;
-    }
-    if (removed.coinsAwarded) coins = (coins - 5).clamp(0, 1 << 30).toInt();
+      final index = history.indexWhere((item) =>
+          item.identity == record.identity && item.takenAt == record.takenAt);
+      if (index < 0) return false;
+      final removed = history.removeAt(index);
+      final medication =
+          items.where((item) => item.id == removed.medicationId).firstOrNull;
+      if (medication != null &&
+          medication.stockRemaining != null &&
+          removed.stockConsumed > 0) {
+        medication.stockRemaining =
+            medication.stockRemaining! + removed.stockConsumed;
+      }
+      if (removed.coinsAwarded) coins = (coins - 5).clamp(0, 1 << 30).toInt();
 
-    if (medication != null && removed.dateKey == doseDateKey(DateTime.now())) {
-      _refreshTakenToday(medication);
-    }
-    return true;
+      if (medication != null &&
+          removed.dateKey == doseDateKey(DateTime.now())) {
+        _refreshTakenToday(medication);
+      }
+      return true;
     });
   }
 

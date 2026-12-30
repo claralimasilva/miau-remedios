@@ -170,9 +170,11 @@ void main() {
   });
 
   group('store safety and write failures', () {
-    test('native transaction rejection preserves persisted dose state', () async {
+    test('native transaction rejection preserves persisted dose state',
+        () async {
       const channel = MethodChannel('miau_remedios/dose_storage');
-      final messenger = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+      final messenger =
+          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
       store.useNativeDoseStorageForTest = true;
       final med = Medication(
         id: 100,
@@ -185,10 +187,12 @@ void main() {
       );
       store.items.add(med);
       final prefs = await SharedPreferences.getInstance();
-      await prefs.setString(MedicationStore.medicationsKey, jsonEncode([med.toJson()]));
+      await prefs.setString(
+          MedicationStore.medicationsKey, jsonEncode([med.toJson()]));
       await prefs.setString('dose_history_v1', '[]');
       await prefs.setInt('miau_coins_v1', 20);
-      final originalMedications = prefs.getString(MedicationStore.medicationsKey);
+      final originalMedications =
+          prefs.getString(MedicationStore.medicationsKey);
       var calls = 0;
       messenger.setMockMethodCallHandler(channel, (call) async {
         calls++;
@@ -198,7 +202,8 @@ void main() {
         final candidate = args['candidate'] as Map;
         expect(expected['miau_coins_v1'], 20);
         expect(candidate['miau_coins_v1'], 25);
-        expect(jsonDecode(candidate['dose_history_v1'] as String), hasLength(1));
+        expect(
+            jsonDecode(candidate['dose_history_v1'] as String), hasLength(1));
         // The sync/UI view must still be the old state during the write.
         expect(store.history, isEmpty);
         expect(store.coins, 20);
@@ -215,7 +220,8 @@ void main() {
       );
       expect(calls, 1);
       await prefs.reload();
-      expect(prefs.getString(MedicationStore.medicationsKey), originalMedications);
+      expect(
+          prefs.getString(MedicationStore.medicationsKey), originalMedications);
       expect(prefs.getString('dose_history_v1'), '[]');
       expect(prefs.getInt('miau_coins_v1'), 20);
       expect(store.history, isEmpty);
