@@ -262,7 +262,7 @@ class MedicationWidgetProvider : AppWidgetProvider() {
         prefs.edit()
             .putString(KEY_MEDICATIONS, medications.toString())
             .putString(KEY_HISTORY, orderedHistory.toString())
-            .putInt(KEY_COINS, prefs.getInt(KEY_COINS, 0) + 5)
+            .putLong(KEY_COINS, ((prefs.all[KEY_COINS] as? Number)?.toLong() ?: 0L) + 5L)
             .apply()
 
         val cancelIds = occurrence.optJSONArray("cancelIds") ?: JSONArray()

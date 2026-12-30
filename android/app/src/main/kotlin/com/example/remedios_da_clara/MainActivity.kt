@@ -272,6 +272,7 @@ class MainActivity : FlutterActivity() {
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        DoseStorageChannel.register(applicationContext, flutterEngine)
         oauthChannel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "miau_remedios/oauth")
         oauthChannel?.setMethodCallHandler { call, result ->
             if (call.method == "consumeCallback") {
