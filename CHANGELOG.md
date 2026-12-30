@@ -2,6 +2,19 @@
 
 ## [Não lançado]
 
+## [1.0.55] - 2026-12-30
+
+### Novidades
+
+- Registro de dose avulsa
+
+### Correções
+
+- Protect ad-hoc stock units and confirm save results
+- Atomic ad-hoc persistence and versioned health sync compatibility
+
+[Comparação completa](https://github.com/claralimasilva/miau-remedios/compare/v1.0.54...aa6622aefa912665174b8029fa2f556f7618b27c)
+
 ## [1.0.54] - 2026-12-30
 
 ### Correções
