@@ -330,13 +330,24 @@ class _AdHocDoseDialogState extends State<AdHocDoseDialog> {
     });
 
     final linked = _linkedMedication;
-    final canDeduct = linked != null && (_availableStock(linked) ?? 0) > 0;
-    final shouldDeduct = _deductStock && canDeduct;
+    final shouldDeduct = _deductStock;
+    if (shouldDeduct &&
+        (linked == null ||
+            !store._adHocStockUnitMatches(linked, unit) ||
+            (_availableStock(linked) ?? 0) < doseValue)) {
+      setState(() {
+        _saving = false;
+        _saveError =
+            'Confira a unidade e a quantidade do estoque ou desmarque o abatimento.';
+      });
+      return;
+    }
 
     try {
+      final bool saved;
       if (_isEditing) {
         final updater = widget.onUpdate ?? store.updateAdHocDose;
-        await updater(
+        saved = await updater(
           original: widget.record!,
           medicationName: name,
           doseValue: doseValue,
@@ -349,7 +360,7 @@ class _AdHocDoseDialogState extends State<AdHocDoseDialog> {
         );
       } else {
         final creator = widget.onCreate ?? store.recordAdHocDose;
-        await creator(
+        saved = await creator(
           medicationName: name,
           doseValue: doseValue,
           doseUnit: unit,
@@ -361,6 +372,7 @@ class _AdHocDoseDialogState extends State<AdHocDoseDialog> {
           adHocId: _submissionId,
         );
       }
+      if (!saved) throw StateError('Registro não confirmado.');
       if (mounted) Navigator.pop(context, true);
     } catch (_) {
       if (!mounted) return;
@@ -376,7 +388,6 @@ class _AdHocDoseDialogState extends State<AdHocDoseDialog> {
   Widget build(BuildContext context) {
     final linked = _linkedMedication;
     final availableStock = linked == null ? null : _availableStock(linked);
-    final parsedDose = parseAdHocDoseValue(_doseController.text);
     final matches = _matchingMedications();
     final isLargeText = MediaQuery.textScalerOf(context).scale(1) >= 1.4;
 
@@ -584,7 +595,7 @@ class _AdHocDoseDialogState extends State<AdHocDoseDialog> {
                   title: Text(
                     availableStock <= 0
                         ? 'Estoque zerado (${linked.stockUnit})'
-                        : 'Abater ${formatQuantity(math.min(parsedDose ?? 0, availableStock))} ${linked.stockUnit} do estoque',
+                        : 'Abater do estoque (${linked.stockUnit})',
                     style: TextStyle(color: ink, fontSize: 13),
                   ),
                   subtitle: Text(

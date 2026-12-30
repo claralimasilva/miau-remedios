@@ -138,6 +138,21 @@ void main() {
       expect(med.stockRemaining, 10.0);
       expect(store.history, hasLength(2));
 
+      // An incompatible stock unit must never mutate the record or stock.
+      await expectLater(
+        store.recordAdHocDose(
+          medicationName: med.name,
+          doseValue: 1,
+          doseUnit: 'mg',
+          takenAt: DateTime(2026, 12, 28, 14, 0),
+          linkedMedicationId: med.id,
+          deductStock: true,
+        ),
+        throwsStateError,
+      );
+      expect(med.stockRemaining, 10.0);
+      expect(store.history, hasLength(2));
+
       // Ad-hoc WITH explicit stock deduction
       await store.recordAdHocDose(
         medicationName: med.name,
@@ -154,6 +169,21 @@ void main() {
       // Edit ad-hoc dose to change quantity (restores old 1.5, deducts new 0.5)
       final withStock = store.history
           .firstWhere((record) => record.adHocId == 'adhoc-with-stock');
+      await expectLater(
+        store.updateAdHocDose(
+          original: withStock,
+          medicationName: med.name,
+          doseValue: 1,
+          doseUnit: 'mg',
+          takenAt: DateTime(2026, 12, 28, 15, 30),
+          linkedMedicationId: med.id,
+          deductStock: true,
+        ),
+        throwsStateError,
+      );
+      expect(med.stockRemaining, 8.5);
+      expect(store.history, contains(withStock));
+
       await store.updateAdHocDose(
         original: withStock,
         medicationName: med.name,
@@ -348,7 +378,7 @@ void main() {
 
     testWidgets('validates invalid inputs inline and preserves form on failure',
         (tester) async {
-      var failFirst = true;
+      var attempts = 0;
       Map<String, Object?>? savedPayload;
       await pumpHost(
         tester,
@@ -371,10 +401,11 @@ void main() {
                   deductStock = false,
                   adHocId,
                 }) async {
-                  if (failFirst) {
-                    failFirst = false;
+                  attempts++;
+                  if (attempts == 1) {
                     throw StateError('Falha simulada');
                   }
+                  if (attempts == 2) return false;
                   savedPayload = {
                     'name': medicationName,
                     'dose': doseValue,
@@ -423,6 +454,13 @@ void main() {
       expect(find.text('Ibuprofeno teste'), findsOneWidget);
       expect(find.text('0,5'), findsOneWidget);
       expect(find.text('Dor muscular'), findsOneWidget);
+
+      // A false return is not a success either.
+      await tester.ensureVisible(find.byKey(const ValueKey('adhoc-save')));
+      await tester.tap(find.byKey(const ValueKey('adhoc-save')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('adhoc-save-error')), findsOneWidget);
+      expect(find.text('Ibuprofeno teste'), findsOneWidget);
 
       // Retry succeeds and closes dialog
       await tester.ensureVisible(find.byKey(const ValueKey('adhoc-save')));

@@ -20,7 +20,6 @@ class MedicationStore extends ChangeNotifier {
   final List<Medication> items = [];
   final List<DoseRecord> history = [];
   final _persistence = SerialDoseActions();
-  int _adHocSequence = 0;
   bool isLoaded = false;
   String profileName = '';
   String themePreference = 'system'; // system, light, dark
@@ -102,7 +101,8 @@ class MedicationStore extends ChangeNotifier {
           // Migra somente o estado antigo que ainda existe. Versões anteriores
           // não guardavam histórico diário; portanto, não inventamos datas/horas.
           final recordedDays = {
-            for (final record in history) (record.medicationId, record.dateKey)
+            for (final record in history)
+              if (!record.isAdHoc) (record.medicationId, record.dateKey)
           };
           for (final medication in items) {
             final oldDate = medication.takenDate;
@@ -202,6 +202,7 @@ class MedicationStore extends ChangeNotifier {
   }
 
   bool get hasLegacyContinuousHistory => history.any((record) =>
+      !record.isAdHoc &&
       record.occurrenceUtc == null &&
       items.any((med) =>
           med.id == record.medicationId &&
@@ -213,6 +214,7 @@ class MedicationStore extends ChangeNotifier {
   bool _legacyConflict(int id, String day, String time, int? utc) =>
       utc != null &&
       history.any((record) =>
+          !record.isAdHoc &&
           record.medicationId == id &&
           record.occurrenceUtc == null &&
           record.dateKey == day &&
@@ -281,8 +283,34 @@ class MedicationStore extends ChangeNotifier {
     return true;
   }
 
-  String generateAdHocId([DateTime? now]) =>
-      '${(now ?? DateTime.now()).microsecondsSinceEpoch}_${_adHocSequence++}';
+  String generateAdHocId([DateTime? now]) {
+    final random = math.Random.secure();
+    final suffix = List.generate(
+      16,
+      (_) => random.nextInt(256).toRadixString(16).padLeft(2, '0'),
+    ).join();
+    return '${(now ?? DateTime.now()).microsecondsSinceEpoch}_$suffix';
+  }
+
+  bool _adHocStockUnitMatches(Medication medication, String unit) =>
+      medication.stockUnit.trim().isNotEmpty &&
+      medication.stockUnit.trim().toLowerCase() == unit.trim().toLowerCase();
+
+  void _validateAdHocStock(
+    Medication? medication,
+    String unit,
+    double doseValue, {
+    double restoredStock = 0,
+  }) {
+    final remaining = medication?.stockRemaining;
+    if (medication == null ||
+        remaining == null ||
+        !_adHocStockUnitMatches(medication, unit) ||
+        !remaining.isFinite ||
+        remaining + restoredStock < doseValue) {
+      throw StateError('Unidade ou quantidade incompatível com o estoque.');
+    }
+  }
 
   /// Records a single occasional (ad-hoc) dose without creating a recurring
   /// medication or scheduling alarms. Stock is only deducted when linked to an
@@ -315,6 +343,9 @@ class MedicationStore extends ChangeNotifier {
     final linked = linkedMedicationId == null
         ? null
         : items.where((item) => item.id == linkedMedicationId).firstOrNull;
+    if (deductStock) {
+      _validateAdHocStock(linked, unit, doseValue);
+    }
     final previousStock = linked?.stockRemaining;
     var consumed = 0.0;
     if (deductStock && linked != null && linked.stockRemaining != null) {
@@ -394,6 +425,15 @@ class MedicationStore extends ChangeNotifier {
         ? null
         : items.where((item) => item.id == linkedMedicationId).firstOrNull;
 
+    if (deductStock) {
+      _validateAdHocStock(
+        nextLinked,
+        unit,
+        doseValue,
+        restoredStock:
+            nextLinked == previousLinked ? previousRecord.stockConsumed : 0,
+      );
+    }
     final previousLinkedStock = previousLinked?.stockRemaining;
     final nextLinkedStock = nextLinked?.stockRemaining;
 
