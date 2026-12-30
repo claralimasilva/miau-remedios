@@ -47,6 +47,7 @@ part 'models/medication.dart';
 part 'store/medication_store.dart';
 part 'reports/history_export.dart';
 part 'screens/medication_dialog.dart';
+part 'screens/ad_hoc_dose_dialog.dart';
 part 'screens/schedule_editor.dart';
 part 'screens/pens_page.dart';
 part 'mascot/cat_painter.dart';
@@ -1755,36 +1756,139 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     if (selected != null) setState(() => _historyDate = selected);
   }
 
+  Future<void> _confirmDeleteAdHocDose(DoseRecord record) async {
+    final confirmed = await showMiauDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        backgroundColor: blush,
+        title: Text('Excluir dose avulsa?',
+            style: TextStyle(color: ink, fontWeight: FontWeight.w800)),
+        content: Text(
+          record.stockConsumed > 0
+              ? 'Deseja excluir o registro avulso de ${record.medicationName}? A quantidade descontada do estoque será devolvida.'
+              : 'Deseja excluir o registro avulso de ${record.medicationName} do histórico?',
+          style: TextStyle(color: muted),
+        ),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.pop(dialogContext, false),
+              child: const Text('Cancelar')),
+          FilledButton(
+              style: FilledButton.styleFrom(backgroundColor: pink),
+              onPressed: () => Navigator.pop(dialogContext, true),
+              child: const Text('Excluir')),
+        ],
+      ),
+    );
+    if (confirmed == true) {
+      try {
+        await store.removeDoseRecord(record);
+      } catch (_) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+                content: Text('Não foi possível excluir a dose avulsa.')),
+          );
+        }
+      }
+    }
+  }
+
   Widget _historyRecordTile(DoseRecord record) {
-    final actual = record.status == 'skipped'
-        ? 'Dose pulada'
-        : record.status == 'missed'
-            ? 'Dose esquecida'
-            : record.takenAt == null
-                ? 'Horário não registrado na versão anterior'
-                : 'Tomado às ${DateFormat('HH:mm').format(record.takenAt!)}';
+    final isAdHoc = record.isAdHoc;
+    final actual = isAdHoc
+        ? (record.takenAt == null
+            ? 'Dose avulsa'
+            : 'Tomada às ${DateFormat('HH:mm').format(record.takenAt!)}')
+        : record.status == 'skipped'
+            ? 'Dose pulada'
+            : record.status == 'missed'
+                ? 'Dose esquecida'
+                : record.takenAt == null
+                    ? 'Horário não registrado na versão anterior'
+                    : 'Tomado às ${DateFormat('HH:mm').format(record.takenAt!)}';
     return Container(
       margin: const EdgeInsets.only(bottom: 10),
       padding: const EdgeInsets.all(15),
       decoration: BoxDecoration(
           color: surfaceColor, borderRadius: BorderRadius.circular(20)),
-      child: Row(children: [
+      child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Container(
             width: 42,
             height: 42,
             decoration: BoxDecoration(color: softPink, shape: BoxShape.circle),
-            child: Icon(Icons.medication_outlined, color: deepPink)),
+            child: Icon(
+              isAdHoc ? Icons.post_add_outlined : Icons.medication_outlined,
+              color: deepPink,
+            )),
         const SizedBox(width: 12),
         Expanded(
             child:
                 Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text(record.medicationName,
-              style: TextStyle(color: ink, fontWeight: FontWeight.w800)),
+          Wrap(
+            spacing: 6,
+            runSpacing: 4,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              Text(record.medicationName,
+                  style: TextStyle(color: ink, fontWeight: FontWeight.w800)),
+              if (isAdHoc)
+                Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                  decoration: BoxDecoration(
+                    color: softPink,
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: Text(
+                    'Avulsa',
+                    style: TextStyle(
+                      color: deepPink,
+                      fontSize: 11,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ),
+            ],
+          ),
           Text(record.amount, style: TextStyle(color: muted, fontSize: 12)),
-          Text('$actual · Horário previsto ${record.scheduledTime}',
-              style: TextStyle(color: muted, fontSize: 12)),
+          Text(
+            isAdHoc
+                ? actual
+                : '$actual · Horário previsto ${record.scheduledTime}',
+            style: TextStyle(color: muted, fontSize: 12),
+          ),
+          if (isAdHoc && (record.reason?.trim().isNotEmpty ?? false))
+            Padding(
+              padding: const EdgeInsets.only(top: 2),
+              child: Text(
+                'Motivo: ${record.reason!.trim()}',
+                style: TextStyle(color: muted, fontSize: 12),
+              ),
+            ),
+          if (isAdHoc && (record.note?.trim().isNotEmpty ?? false))
+            Padding(
+              padding: const EdgeInsets.only(top: 2),
+              child: Text(
+                'Obs.: ${record.note!.trim()}',
+                style: TextStyle(color: muted, fontSize: 12),
+              ),
+            ),
         ])),
-        if (record.status == 'taken')
+        if (isAdHoc)
+          Row(mainAxisSize: MainAxisSize.min, children: [
+            IconButton(
+              tooltip: 'Corrigir dose avulsa',
+              onPressed: () => openAdHocDoseDialog(context, record: record),
+              icon: Icon(Icons.edit_outlined, color: pink),
+            ),
+            IconButton(
+              tooltip: 'Excluir dose avulsa',
+              onPressed: () => _confirmDeleteAdHocDose(record),
+              icon: Icon(Icons.delete_outline, color: muted),
+            ),
+          ])
+        else if (record.status == 'taken')
           IconButton(
             tooltip: 'Corrigir horário da tomada',
             onPressed: () => _editDoseTime(record),
@@ -1975,8 +2079,9 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       medications: store.items,
       records: takenRecords,
     );
-    final punctualityRecords =
-        takenRecords.where((record) => record.takenAt != null).toList();
+    final punctualityRecords = takenRecords
+        .where((record) => !record.isAdHoc && record.takenAt != null)
+        .toList();
     var earlyCount = 0,
         onTimeCount = 0,
         lateUnderHourCount = 0,
@@ -1999,6 +2104,10 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       }
     }
     final medicationRanking = medicationNames;
+    final dayAdHocCount = dayRecords.where((record) => record.isAdHoc).length;
+    final dayTakenCount = dayRecords
+        .where((record) => !record.isAdHoc && record.status == 'taken')
+        .length;
 
     return ListView(
         padding: const EdgeInsets.fromLTRB(22, 22, 22, 96),
@@ -2055,7 +2164,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
             child:
                 Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Text(
-                  '${dayRecords.where((record) => record.status == 'taken').length} tomada(s) · ${dayRecords.where((record) => record.status == 'skipped').length} pulada(s) · ${dayRecords.where((record) => record.status == 'missed').length} esquecida(s)',
+                  '$dayTakenCount tomada(s) · ${dayRecords.where((record) => record.status == 'skipped').length} pulada(s) · ${dayRecords.where((record) => record.status == 'missed').length} esquecida(s)${dayAdHocCount > 0 ? ' · $dayAdHocCount avulsa(s)' : ''}',
                   style: TextStyle(
                       color: ink, fontSize: 18, fontWeight: FontWeight.w800)),
               const SizedBox(height: 4),

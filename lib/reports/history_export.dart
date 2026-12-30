@@ -20,13 +20,15 @@ Uint8List buildHistoryCsv(Iterable<DoseRecord> history) {
       record.dateKey,
       record.medicationName,
       record.amount,
-      record.scheduledTime,
+      record.isAdHoc ? 'Avulsa' : record.scheduledTime,
       record.takenAt == null ? '' : timeFormat.format(record.takenAt!),
-      record.status == 'taken'
-          ? 'Tomada'
-          : record.status == 'skipped'
-              ? 'Pulada'
-              : 'Esquecida',
+      record.isAdHoc
+          ? 'Avulsa'
+          : record.status == 'taken'
+              ? 'Tomada'
+              : record.status == 'skipped'
+                  ? 'Pulada'
+                  : 'Esquecida',
     ]);
   }
   return Uint8List.fromList(utf8.encode(buffer.toString()));
@@ -57,8 +59,13 @@ Future<Uint8List> buildHistoryPdf({
 
   final adherenceLookup = DoseAdherenceLookup(medications);
   final takenRecords = <DoseRecord>[];
-  var skipped = 0, missed = 0, total = 0, countedTaken = 0;
+  var skipped = 0, missed = 0, total = 0, countedTaken = 0, adHocCount = 0;
   for (final record in periodRecords) {
+    if (record.isAdHoc) {
+      adHocCount++;
+      takenRecords.add(record);
+      continue;
+    }
     final counts = adherenceLookup.counts(record);
     if (counts) total++;
     switch (record.status) {
@@ -155,17 +162,26 @@ Future<Uint8List> buildHistoryPdf({
       final date = DateTime.tryParse(record.dateKey);
       return date == null ? record.dateKey : dateFormat.format(date);
     });
-    final status = switch (record.status) {
-      'taken' => 'Tomada',
-      'skipped' => 'Pulada',
-      'missed' => 'Esquecida',
-      _ => 'Sem confirmação',
-    };
+    final status = record.isAdHoc
+        ? 'Avulsa'
+        : switch (record.status) {
+            'taken' => 'Tomada',
+            'skipped' => 'Pulada',
+            'missed' => 'Esquecida',
+            _ => 'Sem confirmação',
+          };
+    final medDetails = <String>[
+      record.medicationName,
+      if (record.isAdHoc && (record.reason?.trim().isNotEmpty ?? false))
+        'Motivo: ${record.reason!.trim()}',
+      if (record.isAdHoc && (record.note?.trim().isNotEmpty ?? false))
+        'Obs.: ${record.note!.trim()}',
+    ].join('\n');
     return [
       dateLabel,
-      record.medicationName,
+      medDetails,
       record.amount.isEmpty ? '-' : record.amount,
-      record.scheduledTime,
+      record.isAdHoc ? 'Avulsa' : record.scheduledTime,
       record.takenAt == null ? '-' : timeFormat.format(record.takenAt!),
       status,
     ];
@@ -284,7 +300,10 @@ Future<Uint8List> buildHistoryPdf({
         ),
         child: pw.Row(children: [
           pw.Expanded(
-              child: pw.Text('Total de doses com registro',
+              child: pw.Text(
+                  adHocCount > 0
+                      ? 'Total de doses com registro (fora $adHocCount avulsa(s))'
+                      : 'Total de doses com registro',
                   style: const pw.TextStyle(color: muted, fontSize: 8))),
           pw.Text('$total',
               style: pw.TextStyle(

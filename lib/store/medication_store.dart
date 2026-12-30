@@ -16,6 +16,7 @@ class MedicationStore extends ChangeNotifier {
   static const _equippedKey = 'miau_equipped_item_v1';
   static const _ownedSkinsKey = 'miau_owned_skins_v1';
   static const _equippedSkinKey = 'miau_equipped_skin_v1';
+  static const adHocUnlinkedMedicationId = -1;
   final List<Medication> items = [];
   final List<DoseRecord> history = [];
   SerialDoseActions _persistence = SerialDoseActions();
@@ -114,7 +115,8 @@ class MedicationStore extends ChangeNotifier {
           // Migra somente o estado antigo que ainda existe. Versões anteriores
           // não guardavam histórico diário; portanto, não inventamos datas/horas.
           final recordedDays = {
-            for (final record in history) (record.medicationId, record.dateKey)
+            for (final record in history)
+              if (!record.isAdHoc) (record.medicationId, record.dateKey)
           };
           for (final medication in items) {
             final oldDate = medication.takenDate;
@@ -210,7 +212,8 @@ class MedicationStore extends ChangeNotifier {
   // The Android widget and Dart app share these legacy preference keys.
   // A dose is acknowledged only when the native owner commits them together.
   // Keep the candidate out of the live store until durable confirmation.
-  Future<bool> _commitDoseChange(bool Function() change) async {
+  Future<bool> _commitDoseChange(bool Function() change,
+      {bool reconcile = true}) async {
     // Queue distinct doses instead of rejecting a legitimate concurrent tap.
     // Identity validation runs inside the queue, so duplicates remain no-ops.
     var changed = false;
@@ -334,7 +337,7 @@ class MedicationStore extends ChangeNotifier {
     if (changed) {
       notifyListeners();
       await _refreshMedicationWidget();
-      await reconcileAlarms();
+      if (reconcile) await reconcileAlarms();
     }
     return changed;
   }
@@ -347,6 +350,7 @@ class MedicationStore extends ChangeNotifier {
   }
 
   bool get hasLegacyContinuousHistory => history.any((record) =>
+      !record.isAdHoc &&
       record.occurrenceUtc == null &&
       items.any((med) =>
           med.id == record.medicationId &&
@@ -358,6 +362,7 @@ class MedicationStore extends ChangeNotifier {
   bool _legacyConflict(int id, String day, String time, int? utc) =>
       utc != null &&
       history.any((record) =>
+          !record.isAdHoc &&
           record.medicationId == id &&
           record.occurrenceUtc == null &&
           record.dateKey == day &&
@@ -426,6 +431,203 @@ class MedicationStore extends ChangeNotifier {
         if (date == today) _refreshTakenToday(medication);
         return true;
       });
+
+  String generateAdHocId([DateTime? now]) {
+    final random = math.Random.secure();
+    final suffix = List.generate(
+      16,
+      (_) => random.nextInt(256).toRadixString(16).padLeft(2, '0'),
+    ).join();
+    return '${(now ?? DateTime.now()).microsecondsSinceEpoch}_$suffix';
+  }
+
+  bool _adHocStockUnitMatches(Medication medication, String unit) =>
+      medication.stockUnit.trim().isNotEmpty &&
+      medication.stockUnit.trim().toLowerCase() == unit.trim().toLowerCase();
+
+  void _validateAdHocStock(
+    Medication? medication,
+    String unit,
+    double doseValue, {
+    double restoredStock = 0,
+  }) {
+    final remaining = medication?.stockRemaining;
+    if (medication == null ||
+        remaining == null ||
+        !_adHocStockUnitMatches(medication, unit) ||
+        !remaining.isFinite ||
+        remaining + restoredStock < doseValue) {
+      throw StateError('Unidade ou quantidade incompatível com o estoque.');
+    }
+  }
+
+  /// Records a single occasional (ad-hoc) dose without creating a recurring
+  /// medication or scheduling alarms. Stock is only deducted when linked to an
+  /// existing medication with stock AND [deductStock] is explicitly true.
+  Future<bool> recordAdHocDose({
+    required String medicationName,
+    required double doseValue,
+    required String doseUnit,
+    required DateTime takenAt,
+    int? linkedMedicationId,
+    String? reason,
+    String? note,
+    bool deductStock = false,
+    String? adHocId,
+  }) =>
+      _commitDoseChange(() {
+        final name = medicationName.trim();
+        final unit = doseUnit.trim();
+        if (name.isEmpty ||
+            unit.isEmpty ||
+            !doseValue.isFinite ||
+            doseValue <= 0) {
+          throw ArgumentError('Informe nome, dose maior que zero e unidade.');
+        }
+        final cleanedReason = reason?.trim();
+        final cleanedNote = note?.trim();
+        final id = (adHocId != null && adHocId.trim().isNotEmpty)
+            ? adHocId.trim()
+            : generateAdHocId(takenAt);
+        if (history.any((record) => record.isAdHoc && record.adHocId == id)) {
+          return false;
+        }
+
+        final linked = linkedMedicationId == null
+            ? null
+            : items.where((item) => item.id == linkedMedicationId).firstOrNull;
+        if (deductStock) {
+          _validateAdHocStock(linked, unit, doseValue);
+        }
+        var consumed = 0.0;
+        if (deductStock && linked != null && linked.stockRemaining != null) {
+          consumed = math
+              .min(doseValue, linked.stockRemaining!)
+              .clamp(0.0, 1e12)
+              .toDouble();
+          linked.stockRemaining =
+              (linked.stockRemaining! - consumed).clamp(0.0, 1e12).toDouble();
+        }
+
+        final record = DoseRecord(
+          medicationId: linked?.id ?? adHocUnlinkedMedicationId,
+          medicationName: name,
+          amount: '${formatQuantity(doseValue)} $unit',
+          scheduledTime: formatTimeOfDay(TimeOfDay.fromDateTime(takenAt)),
+          dateKey: doseDateKey(takenAt),
+          takenAt: takenAt,
+          coinsAwarded: false,
+          stockConsumed: consumed,
+          status: 'taken',
+          isAdHoc: true,
+          adHocId: id,
+          reason: (cleanedReason == null || cleanedReason.isEmpty)
+              ? null
+              : cleanedReason,
+          note:
+              (cleanedNote == null || cleanedNote.isEmpty) ? null : cleanedNote,
+          doseValue: doseValue,
+          doseUnit: unit,
+        );
+
+        history.add(record);
+        return true;
+      }, reconcile: false);
+
+  /// Updates an existing ad-hoc dose without touching scheduled doses,
+  /// treatments, or alarms. Adjusts stock only when explicitly requested.
+  Future<bool> updateAdHocDose({
+    required DoseRecord original,
+    required String medicationName,
+    required double doseValue,
+    required String doseUnit,
+    required DateTime takenAt,
+    int? linkedMedicationId,
+    String? reason,
+    String? note,
+    bool deductStock = false,
+  }) =>
+      _commitDoseChange(() {
+        if (!original.isAdHoc || original.adHocId == null) return false;
+        final name = medicationName.trim();
+        final unit = doseUnit.trim();
+        if (name.isEmpty ||
+            unit.isEmpty ||
+            !doseValue.isFinite ||
+            doseValue <= 0) {
+          throw ArgumentError('Informe nome, dose maior que zero e unidade.');
+        }
+        final index = history.indexWhere(
+            (item) => item.isAdHoc && item.adHocId == original.adHocId);
+        if (index < 0) return false;
+
+        final previousRecord = history[index];
+        final previousLinked =
+            previousRecord.medicationId == adHocUnlinkedMedicationId
+                ? null
+                : items
+                    .where((item) => item.id == previousRecord.medicationId)
+                    .firstOrNull;
+        final nextLinked = linkedMedicationId == null
+            ? null
+            : items.where((item) => item.id == linkedMedicationId).firstOrNull;
+
+        if (deductStock) {
+          _validateAdHocStock(
+            nextLinked,
+            unit,
+            doseValue,
+            restoredStock:
+                nextLinked == previousLinked ? previousRecord.stockConsumed : 0,
+          );
+        }
+        if (previousLinked != null &&
+            previousLinked.stockRemaining != null &&
+            previousRecord.stockConsumed > 0) {
+          previousLinked.stockRemaining =
+              (previousLinked.stockRemaining! + previousRecord.stockConsumed)
+                  .clamp(0.0, 1e12)
+                  .toDouble();
+        }
+
+        var consumed = 0.0;
+        if (deductStock &&
+            nextLinked != null &&
+            nextLinked.stockRemaining != null) {
+          consumed = math
+              .min(doseValue, nextLinked.stockRemaining!)
+              .clamp(0.0, 1e12)
+              .toDouble();
+          nextLinked.stockRemaining = (nextLinked.stockRemaining! - consumed)
+              .clamp(0.0, 1e12)
+              .toDouble();
+        }
+
+        final cleanedReason = reason?.trim();
+        final cleanedNote = note?.trim();
+        history[index] = DoseRecord(
+          medicationId: nextLinked?.id ?? adHocUnlinkedMedicationId,
+          medicationName: name,
+          amount: '${formatQuantity(doseValue)} $unit',
+          scheduledTime: formatTimeOfDay(TimeOfDay.fromDateTime(takenAt)),
+          dateKey: doseDateKey(takenAt),
+          takenAt: takenAt,
+          coinsAwarded: false,
+          stockConsumed: consumed,
+          status: 'taken',
+          isAdHoc: true,
+          adHocId: previousRecord.adHocId,
+          reason: (cleanedReason == null || cleanedReason.isEmpty)
+              ? null
+              : cleanedReason,
+          note:
+              (cleanedNote == null || cleanedNote.isEmpty) ? null : cleanedNote,
+          doseValue: doseValue,
+          doseUnit: unit,
+        );
+
+        return true;
+      }, reconcile: false);
 
   Future<bool> setDoseStatus(Medication medication, String scheduledTime,
           String dateKey, String status,
@@ -551,15 +753,17 @@ class MedicationStore extends ChangeNotifier {
       }
       if (removed.coinsAwarded) coins = (coins - 5).clamp(0, 1 << 30).toInt();
 
-      if (medication != null &&
+      if (!removed.isAdHoc &&
+          medication != null &&
           removed.dateKey == doseDateKey(DateTime.now())) {
         _refreshTakenToday(medication);
       }
       return true;
-    });
+    }, reconcile: !record.isAdHoc);
   }
 
   Future<void> updateDoseTime(DoseRecord record, DateTime takenAt) async {
+    if (record.isAdHoc) throw StateError('Use a edição de dose avulsa.');
     if (_doseWrite != null) await _doseWrite;
     final index = history.indexWhere((item) =>
         item.identity == record.identity && item.takenAt == record.takenAt);
@@ -763,6 +967,7 @@ class MedicationStore extends ChangeNotifier {
   /// Whether a record counts for adherence: only days the schedule in force
   /// expected doses. Records of deleted medications keep counting.
   bool countsForAdherence(DoseRecord record) {
+    if (record.isAdHoc) return false;
     final medication =
         items.where((item) => item.id == record.medicationId).firstOrNull;
     if (medication == null) return true;
@@ -783,7 +988,7 @@ class MedicationStore extends ChangeNotifier {
 
   Map<String, dynamic> createBackupData() => {
         'format': 'miau-remedios-backup',
-        // v3 requires interval-aware clients; legacy v1/v2 still restore.
+        // v4 adds independent ad-hoc identities; legacy v1/v2/v3 restore.
         'schemaVersion': HealthSnapshot.currentSchemaVersion,
         'exportedAt': DateTime.now().toIso8601String(),
         'medications': items.map((item) => item.toJson()).toList(),
@@ -801,7 +1006,7 @@ class MedicationStore extends ChangeNotifier {
       {bool requireAlarmSuccess = false}) async {
     if (_doseWrite != null) await _doseWrite;
     if (data['format'] != 'miau-remedios-backup' ||
-        !const [1, 2, HealthSnapshot.currentSchemaVersion]
+        !const [1, 2, 3, HealthSnapshot.currentSchemaVersion]
             .contains(data['schemaVersion']) ||
         data['medications'] is! List ||
         data['history'] is! List) {

@@ -32,7 +32,7 @@ void main() {
       },
     );
     final snapshot = <String, dynamic>{
-      'schemaVersion': 3,
+      'schemaVersion': 4,
       'medications': {
         '1': {'name': 'private-name'}
       },

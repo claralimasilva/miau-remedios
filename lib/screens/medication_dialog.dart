@@ -372,13 +372,35 @@ class _MedicationListState extends State<MedicationList> {
                 ),
               ),
             const SizedBox(height: 14),
-            OutlinedButton.icon(
-                onPressed: widget.onAdd,
-                icon: const Icon(Icons.add),
-                label: const Text('Adicionar'),
-                style: OutlinedButton.styleFrom(
-                  minimumSize: const Size(0, 48),
-                )),
+            Wrap(
+              spacing: 10,
+              runSpacing: 10,
+              children: [
+                OutlinedButton.icon(
+                    onPressed: widget.onAdd,
+                    icon: const Icon(Icons.add),
+                    label: const Text('Adicionar'),
+                    style: OutlinedButton.styleFrom(
+                      minimumSize: const Size(0, 48),
+                    )),
+                OutlinedButton.icon(
+                    key: const ValueKey('medications-record-adhoc'),
+                    onPressed: () async {
+                      final saved = await openAdHocDoseDialog(context);
+                      if (saved && context.mounted) {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          const SnackBar(
+                              content: Text('Dose avulsa salva no histórico.')),
+                        );
+                      }
+                    },
+                    icon: const Icon(Icons.post_add_outlined),
+                    label: const Text('Registrar dose avulsa'),
+                    style: OutlinedButton.styleFrom(
+                      minimumSize: const Size(0, 48),
+                    )),
+              ],
+            ),
           ],
         ),
       );
