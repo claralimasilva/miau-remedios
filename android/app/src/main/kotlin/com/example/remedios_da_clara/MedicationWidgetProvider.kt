@@ -66,7 +66,8 @@ class MedicationWidgetProvider : AppWidgetProvider() {
         )
 
         private fun sameDose(record: JSONObject, id: Int, dateKey: String, time: String, utc: Long?): Boolean =
-            record.optInt("medicationId", -1) == id &&
+            !record.optBoolean("isAdHoc", false) &&
+                record.optInt("medicationId", -1) == id &&
                 if (utc != null) utcOf(record) == utc else utcOf(record) == null &&
                     record.optString("dateKey") == dateKey && record.optString("scheduledTime") == time
 
@@ -246,7 +247,8 @@ class MedicationWidgetProvider : AppWidgetProvider() {
         val takenKeys = HashSet<String>()
         for (j in 0 until updated.length()) {
             val record = updated.optJSONObject(j) ?: continue
-            if (record.optInt("medicationId", -1) == medicationId &&
+            if (!record.optBoolean("isAdHoc", false) &&
+                record.optInt("medicationId", -1) == medicationId &&
                 record.optString("status", "taken") == "taken") {
                 takenKeys.add(recordKey(record))
             }
@@ -310,6 +312,7 @@ class MedicationWidgetProvider : AppWidgetProvider() {
             }
             for (k in 0 until history.length()) {
                 val record = history.optJSONObject(k) ?: continue
+                if (record.optBoolean("isAdHoc", false)) continue
                 val key = recordKey(record)
                 if (key in relevantKeys && !statuses.containsKey(key)) {
                     statuses[key] = record.optString("status", "taken")

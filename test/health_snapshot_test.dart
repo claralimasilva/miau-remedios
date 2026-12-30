@@ -23,7 +23,7 @@ void main() {
     final legacy = source();
     final snapshot = HealthSnapshot.stageLegacy(legacy);
     expect(legacy['schemaVersion'], 1);
-    expect(snapshot['schemaVersion'], 3);
+    expect(snapshot['schemaVersion'], 4);
     expect((snapshot['history'] as Map).length, 1);
     expect(snapshot['preferences'], {
       'ownedSkins': ['default']
@@ -48,15 +48,48 @@ void main() {
       ],
     };
     final staged = HealthSnapshot.stageLegacy(backup);
-    expect(staged['schemaVersion'], 3);
+    expect(staged['schemaVersion'], 4);
     expect(HealthSnapshot.restoreCandidate(staged)['medications'],
         backup['medications']);
     expect(
         () => HealthSnapshot.restoreCandidate({
               ...staged,
-              'schemaVersion': 4,
+              'schemaVersion': 5,
             }),
         throwsFormatException);
+  });
+
+  test('v4 keeps ad-hoc and scheduled identities distinct and reads v3', () {
+    final legacy = source();
+    final old = HealthSnapshot.stageLegacy(legacy);
+    old['schemaVersion'] = 3;
+    expect(HealthSnapshot.restoreCandidate(old)['schemaVersion'], 4);
+    final scheduled = (legacy['history'] as List).single as Map;
+    final adHoc = <String, dynamic>{
+      ...Map<String, dynamic>.from(scheduled),
+      'isAdHoc': true,
+      'adHocId': 'independent-id',
+      'doseValue': 1,
+      'doseUnit': 'comprimido',
+    };
+    (legacy['history'] as List).add(adHoc);
+    final upgraded = HealthSnapshot.stageLegacy(legacy);
+    expect(upgraded['schemaVersion'], 4);
+    expect(upgraded['history'], hasLength(2));
+    expect(HealthSnapshot.restoreCandidate(upgraded)['history'], legacy['history']);
+    // The released v3 client accepts only schema 2 or 3.
+    expect([2, 3].contains(upgraded['schemaVersion']), isFalse);
+    expect(
+      () => HealthSnapshot.restoreCandidate({...upgraded, 'schemaVersion': 3}),
+      throwsFormatException,
+    );
+    final history = upgraded['history'] as Map;
+    history[HealthSnapshot.occurrenceId(adHoc)] = null;
+    expect(HealthSnapshot.restoreCandidate(upgraded)['history'], hasLength(1));
+    expect(
+      () => HealthSnapshot.restoreCandidate({...upgraded, 'schemaVersion': 3}),
+      throwsFormatException,
+    );
   });
 
   test('UTC identity survives zone changes and preserves repeated hours', () {
@@ -108,14 +141,14 @@ void main() {
       ],
     };
     final staged = HealthSnapshot.stageLegacy(backup);
-    expect(staged['schemaVersion'], 3);
+    expect(staged['schemaVersion'], 4);
     final restored = HealthSnapshot.restoreCandidate(staged);
-    expect(restored['schemaVersion'], 3);
+    expect(restored['schemaVersion'], 4);
     expect(restored['medications'], backup['medications']);
     expect(restored['history'], backup['history']);
     // v1 still stages; unknown versions are refused.
-    expect(HealthSnapshot.stageLegacy(source())['schemaVersion'], 3);
-    expect(() => HealthSnapshot.stageLegacy({...source(), 'schemaVersion': 4}),
+    expect(HealthSnapshot.stageLegacy(source())['schemaVersion'], 4);
+    expect(() => HealthSnapshot.stageLegacy({...source(), 'schemaVersion': 5}),
         throwsFormatException);
   });
 }

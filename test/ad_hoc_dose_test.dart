@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
@@ -11,18 +12,39 @@ import 'package:remedios_da_clara/pens/pen_store.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  const channel = MethodChannel('miau_remedios/adhoc_storage');
+  var rejectWrite = false;
   setUpAll(() async {
     await initializeDateFormatting('pt_BR');
   });
 
   setUp(() {
     SharedPreferences.setMockInitialValues({});
+    rejectWrite = false;
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(channel, (call) async {
+      expect(call.method, 'commit');
+      final args = Map<String, dynamic>.from(call.arguments as Map);
+      final prefs = await SharedPreferences.getInstance();
+      expect(args['expectedMedications'], prefs.getString('medications_v1'));
+      expect(args['expectedHistory'], prefs.getString('dose_history_v1'));
+      if (rejectWrite) return false;
+      await prefs.setString('medications_v1', args['medications'] as String);
+      await prefs.setString('dose_history_v1', args['history'] as String);
+      return true;
+    });
     store.items.clear();
     store.history.clear();
     store.coins = 0;
     store.themePreference = 'light';
     store.profileName = 'Clara';
     store.isLoaded = true;
+  });
+
+  tearDown(() {
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(channel, null);
   });
 
   group('DoseRecord ad-hoc model & isolation', () {
@@ -165,6 +187,52 @@ void main() {
       );
       expect(med.stockRemaining, 8.5);
       expect(store.history, hasLength(3));
+
+      // A failed atomic commit leaves both persisted values and the live
+      // state unchanged; reload must see the same stock and history.
+      final prefs = await SharedPreferences.getInstance();
+      final beforeMedications = prefs.getString('medications_v1');
+      final beforeHistory = prefs.getString('dose_history_v1');
+      rejectWrite = true;
+      await expectLater(
+        store.recordAdHocDose(
+          medicationName: med.name,
+          doseValue: 1,
+          doseUnit: 'comprimidos',
+          takenAt: DateTime(2026, 12, 28, 14, 0),
+          linkedMedicationId: med.id,
+          deductStock: true,
+        ),
+        throwsStateError,
+      );
+      expect(med.stockRemaining, 8.5);
+      expect(store.history, hasLength(3));
+      expect(prefs.getString('medications_v1'), beforeMedications);
+      expect(prefs.getString('dose_history_v1'), beforeHistory);
+      final rejectedDelete = store.history
+          .firstWhere((record) => record.adHocId == 'adhoc-with-stock');
+      await expectLater(store.removeDoseRecord(rejectedDelete), throwsStateError);
+      expect(med.stockRemaining, 8.5);
+      expect(store.history, hasLength(3));
+      expect(prefs.getString('medications_v1'), beforeMedications);
+      expect(prefs.getString('dose_history_v1'), beforeHistory);
+      await expectLater(
+        store.updateAdHocDose(
+          original: rejectedDelete,
+          medicationName: med.name,
+          doseValue: 2,
+          doseUnit: 'comprimidos',
+          takenAt: DateTime(2026, 12, 28, 15, 0),
+          linkedMedicationId: med.id,
+          deductStock: true,
+        ),
+        throwsStateError,
+      );
+      expect(med.stockRemaining, 8.5);
+      expect(store.history, contains(rejectedDelete));
+      expect(prefs.getString('medications_v1'), beforeMedications);
+      expect(prefs.getString('dose_history_v1'), beforeHistory);
+      rejectWrite = false;
 
       // Edit ad-hoc dose to change quantity (restores old 1.5, deducts new 0.5)
       final withStock = store.history

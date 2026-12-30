@@ -8,7 +8,7 @@ void main() {
   final credential = HealthGatewayCredential(
       '30000000-0000-4000-8000-00000000000a', List.filled(64, 'a').join());
   const snapshot = <String, dynamic>{
-    'schemaVersion': 3,
+    'schemaVersion': 4,
     'medications': {
       '1': {'name': 'ficticio'}
     },

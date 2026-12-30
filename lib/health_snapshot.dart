@@ -3,12 +3,13 @@ import 'dart:convert';
 /// Stages a copy only. Never writes legacy preferences or schedules alarms.
 /// Legacy IDs remain unchanged until an atomic native migration is available.
 class HealthSnapshot {
-  // v3 is the first format that requires interval-aware clients. The
-  // structure remains readable from v1/v2; never emit the old version.
-  static const currentSchemaVersion = 3;
+  // v4 is required for independent ad-hoc identities. Older clients must
+  // reject it rather than treating an occasional dose as a scheduled one.
+  // v1/v2/v3 local backups and v2/v3 cloud snapshots remain readable.
+  static const currentSchemaVersion = 4;
 
   static bool supportsSnapshotVersion(Object? version) =>
-      version == 2 || version == currentSchemaVersion;
+      version == 2 || version == 3 || version == currentSchemaVersion;
 
   static String occurrenceId(Map<String, dynamic> row) {
     final id = row['medicationId'];
@@ -39,9 +40,9 @@ class HealthSnapshot {
   }
 
   static Map<String, dynamic> stageLegacy(Map<String, dynamic> data) {
-    // v1: daily legacy; v2: schedule history; v3: interval-aware clients.
+    // v1: daily legacy; v2: schedule history; v3: intervals; v4: ad-hoc.
     if (data['format'] != 'miau-remedios-backup' ||
-        !const [1, 2, currentSchemaVersion].contains(data['schemaVersion'])) {
+        !const [1, 2, 3, currentSchemaVersion].contains(data['schemaVersion'])) {
       throw const FormatException('Versão de backup incompatível.');
     }
     final copy = jsonDecode(jsonEncode(data)) as Map<String, dynamic>;
@@ -99,6 +100,11 @@ class HealthSnapshot {
       for (final entry in entries.entries) {
         if (entry.key is! String) {
           throw const FormatException('Identidade inválida.');
+        }
+        if (group == 'history' &&
+            snapshot['schemaVersion'] != currentSchemaVersion &&
+            (entry.key as String).startsWith('["adhoc",')) {
+          throw const FormatException('Dose avulsa exige backup v4.');
         }
         if (entry.value == null) continue;
         final row = Map<String, dynamic>.from(entry.value as Map);
