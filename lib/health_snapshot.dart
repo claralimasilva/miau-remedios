@@ -21,6 +21,13 @@ class HealthSnapshot {
         !RegExp(r'^(?:[01]\d|2[0-3]):[0-5]\d$').hasMatch(time)) {
       throw const FormatException('Ocorrência inválida.');
     }
+    if (row['isAdHoc'] == true) {
+      final adHocId = row['adHocId'];
+      if (adHocId is! String || adHocId.trim().isEmpty) {
+        throw const FormatException('Identidade de dose avulsa inválida.');
+      }
+      return jsonEncode(['adhoc', adHocId.trim()]);
+    }
     final utc = row['occurrenceUtc'];
     if (utc != null) {
       if (utc is! int || utc.abs() > 8640000000000000) {

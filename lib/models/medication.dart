@@ -276,6 +276,12 @@ class DoseRecord {
     this.coinsAwarded = false,
     this.stockConsumed = 0,
     this.status = 'taken',
+    this.isAdHoc = false,
+    this.adHocId,
+    this.reason,
+    this.note,
+    this.doseValue,
+    this.doseUnit,
   });
 
   final int medicationId;
@@ -285,8 +291,16 @@ class DoseRecord {
   final String dateKey;
   final DateTime? takenAt;
   final int? occurrenceUtc;
+  final bool isAdHoc;
+  final String? adHocId;
+  final String? reason;
+  final String? note;
+  final double? doseValue;
+  final String? doseUnit;
   String get identity =>
-      doseIdentity(medicationId, dateKey, scheduledTime, occurrenceUtc);
+      isAdHoc && adHocId != null && adHocId!.trim().isNotEmpty
+          ? 'adhoc:${adHocId!.trim()}'
+          : doseIdentity(medicationId, dateKey, scheduledTime, occurrenceUtc);
   final bool coinsAwarded;
   final double stockConsumed;
   final String status;
@@ -302,6 +316,15 @@ class DoseRecord {
         'coinsAwarded': coinsAwarded,
         'stockConsumed': stockConsumed,
         'status': status,
+        if (isAdHoc) 'isAdHoc': true,
+        if (adHocId != null && adHocId!.trim().isNotEmpty)
+          'adHocId': adHocId!.trim(),
+        if (reason != null && reason!.trim().isNotEmpty)
+          'reason': reason!.trim(),
+        if (note != null && note!.trim().isNotEmpty) 'note': note!.trim(),
+        if (doseValue != null) 'doseValue': doseValue,
+        if (doseUnit != null && doseUnit!.trim().isNotEmpty)
+          'doseUnit': doseUnit!.trim(),
       };
 
   factory DoseRecord.fromJson(Map<String, dynamic> json) => DoseRecord(
@@ -317,6 +340,12 @@ class DoseRecord {
         coinsAwarded: json['coinsAwarded'] as bool? ?? false,
         stockConsumed: (json['stockConsumed'] as num?)?.toDouble() ?? 0,
         status: json['status'] as String? ?? 'taken',
+        isAdHoc: json['isAdHoc'] as bool? ?? false,
+        adHocId: json['adHocId'] as String?,
+        reason: json['reason'] as String?,
+        note: json['note'] as String?,
+        doseValue: (json['doseValue'] as num?)?.toDouble(),
+        doseUnit: json['doseUnit'] as String?,
       );
 }
 
@@ -325,6 +354,7 @@ class DoseHistoryIndex {
   DoseHistoryIndex(Iterable<DoseRecord> records) {
     for (final record in records) {
       _byIdentity.putIfAbsent(record.identity, () => record);
+      if (record.isAdHoc) continue;
       if (record.status == 'taken') _taken.add(record.identity);
       _byMedicationDay.putIfAbsent(
           (record.medicationId, record.dateKey), () => []).add(record);
@@ -362,7 +392,9 @@ bool hasHistoricalScheduleMismatchForDay({
   required String dateKey,
 }) {
   final relevant = records.where((record) =>
-      record.medicationId == medication.id && record.dateKey == dateKey);
+      !record.isAdHoc &&
+      record.medicationId == medication.id &&
+      record.dateKey == dateKey);
   if (relevant.isEmpty) return false;
   final day = DateTime.parse(dateKey);
   final times = medication.timesOn(day).toSet();
@@ -412,6 +444,7 @@ List<DoseRecord> deduplicateDoseRecords(Iterable<DoseRecord> records) {
 
 /// Operation-local lookup for reports with many records on the same day.
 /// Deleted medications keep counting, as in MedicationStore.
+/// Ad-hoc doses never count toward scheduled adherence.
 class DoseAdherenceLookup {
   DoseAdherenceLookup(Iterable<Medication> medications) {
     for (final medication in medications) {
@@ -423,6 +456,7 @@ class DoseAdherenceLookup {
   final _counts = <(int, String), bool>{};
 
   bool counts(DoseRecord record) {
+    if (record.isAdHoc) return false;
     final medication = _medications[record.medicationId];
     if (medication == null) return true;
     return _counts.putIfAbsent((record.medicationId, record.dateKey),
@@ -458,7 +492,9 @@ List<DoseTimeSuggestion> buildDoseTimeSuggestions({
   final suggestions = <DoseTimeSuggestion>[];
   final bySlot = <(int, String), List<DoseRecord>>{};
   for (final record in records) {
-    if (record.status != 'taken' || record.takenAt == null) continue;
+    if (record.isAdHoc || record.status != 'taken' || record.takenAt == null) {
+      continue;
+    }
     bySlot.putIfAbsent(
         (record.medicationId, record.scheduledTime), () => []).add(record);
   }
