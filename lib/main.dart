@@ -13,6 +13,8 @@ import 'notifications/alarm_planner.dart';
 import 'notifications/android_daily_alarm.dart';
 import 'notifications/notification_work_queue.dart';
 import 'medication_schedule.dart';
+import 'travel_medication_plan.dart';
+import 'screens/travel_medication_page.dart';
 import 'notifications/timezone.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:package_info_plus/package_info_plus.dart';
@@ -3304,6 +3306,32 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                     readLocal: store.createBackupData,
                     restoreLocal: (data) => store.restoreBackupData(data,
                         requireAlarmSuccess: true),
+                  ),
+                  const Divider(height: 22),
+                  _settingsCategoryHeader('Viagem'),
+                  OutlinedButton(
+                    onPressed: store.isLoaded
+                        ? () {
+                            Navigator.pop(dialogContext);
+                            Navigator.of(context).push<void>(
+                              MaterialPageRoute<void>(
+                                builder: (_) => TravelMedicationPage(
+                                  changes: store,
+                                  readTreatments: () => [
+                                    if (store.isLoaded)
+                                      for (final medication in store.items)
+                                        PackingTreatment(
+                                          id: medication.id,
+                                          name: medication.name,
+                                          schedules: medication.schedules,
+                                        ),
+                                  ],
+                                ),
+                              ),
+                            );
+                          }
+                        : null,
+                    child: const Text('Medicamentos para viagem'),
                   ),
                   const Divider(height: 22),
                   _settingsCategoryHeader('Aplicativo'),
